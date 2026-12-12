@@ -1,0 +1,160 @@
+databaseChangeLog:
+  - changeSet:
+      id: 014-seed-categorias-padrao
+      author: italo
+      comment: "Seed das 10 categorias padrão do sistema (globais, USUARIO_ID nulo, tipo DESPESA). Investimentos representa categoria de planejamento de saídas no MVP."
+      changes:
+        - insert:
+            tableName: CATEGORIAS
+            columns:
+              - column:
+                  name: USUARIO_ID
+                  value: null
+              - column:
+                  name: NOME
+                  value: "Moradia"
+              - column:
+                  name: TIPO
+                  value: "DESPESA"
+              - column:
+                  name: ATIVO
+                  valueBoolean: true
+        - insert:
+            tableName: CATEGORIAS
+            columns:
+              - column:
+                  name: USUARIO_ID
+                  value: null
+              - column:
+                  name: NOME
+                  value: "Alimentação"
+              - column:
+                  name: TIPO
+                  value: "DESPESA"
+              - column:
+                  name: ATIVO
+                  valueBoolean: true
+        - insert:
+            tableName: CATEGORIAS
+            columns:
+              - column:
+                  name: USUARIO_ID
+                  value: null
+              - column:
+                  name: NOME
+                  value: "Transporte"
+              - column:
+                  name: TIPO
+                  value: "DESPESA"
+              - column:
+                  name: ATIVO
+                  valueBoolean: true
+        - insert:
+            tableName: CATEGORIAS
+            columns:
+              - column:
+                  name: USUARIO_ID
+                  value: null
+              - column:
+                  name: NOME
+                  value: "Saúde"
+              - column:
+                  name: TIPO
+                  value: "DESPESA"
+              - column:
+                  name: ATIVO
+                  valueBoolean: true
+        - insert:
+            tableName: CATEGORIAS
+            columns:
+              - column:
+                  name: USUARIO_ID
+                  value: null
+              - column:
+                  name: NOME
+                  value: "Lazer"
+              - column:
+                  name: TIPO
+                  value: "DESPESA"
+              - column:
+                  name: ATIVO
+                  valueBoolean: true
+        - insert:
+            tableName: CATEGORIAS
+            columns:
+              - column:
+                  name: USUARIO_ID
+                  value: null
+              - column:
+                  name: NOME
+                  value: "Pessoal"
+              - column:
+                  name: TIPO
+                  value: "DESPESA"
+              - column:
+                  name: ATIVO
+                  valueBoolean: true
+        - insert:
+            tableName: CATEGORIAS
+            columns:
+              - column:
+                  name: USUARIO_ID
+                  value: null
+              - column:
+                  name: NOME
+                  value: "Casa"
+              - column:
+                  name: TIPO
+                  value: "DESPESA"
+              - column:
+                  name: ATIVO
+                  valueBoolean: true
+        - insert:
+            tableName: CATEGORIAS
+            columns:
+              - column:
+                  name: USUARIO_ID
+                  value: null
+              - column:
+                  name: NOME
+                  value: "Educação"
+              - column:
+                  name: TIPO
+                  value: "DESPESA"
+              - column:
+                  name: ATIVO
+                  valueBoolean: true
+        - insert:
+            tableName: CATEGORIAS
+            columns:
+              - column:
+                  name: USUARIO_ID
+                  value: null
+              - column:
+                  name: NOME
+                  value: "Investimentos"
+              - column:
+                  name: TIPO
+                  value: "DESPESA"
+              - column:
+                  name: ATIVO
+                  valueBoolean: true
+        - insert:
+            tableName: CATEGORIAS
+            columns:
+              - column:
+                  name: USUARIO_ID
+                  value: null
+              - column:
+                  name: NOME
+                  value: "Dívidas"
+              - column:
+                  name: TIPO
+                  value: "DESPESA"
+              - column:
+                  name: ATIVO
+                  valueBoolean: true
+      rollback:
+        - sql:
+            comment: "Remove apenas as 10 categorias padrão do sistema do tipo DESPESA inseridas neste changeset, evitando afetar eventuais categorias de RECEITA homônimas. A restrição referencial padrão (NO ACTION / RESTRICT) impedirá a exclusão caso já existam transações ou orçamentos referenciando estas categorias."
+            sql: "DELETE FROM CATEGORIAS WHERE USUARIO_ID IS NULL AND TIPO = 'DESPESA' AND NOME IN ('Moradia', 'Alimentação', 'Transporte', 'Saúde', 'Lazer', 'Pessoal', 'Casa', 'Educação', 'Investimentos', 'Dívidas');"

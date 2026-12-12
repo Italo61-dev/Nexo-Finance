@@ -25,3 +25,5 @@ databaseChangeLog:
       file: db/changelog/migrations/012-create-table-lancamentos.yaml
   - include:
       file: db/changelog/migrations/013-update-check-status-alerta.yaml
+  - include:
+      file: db/changelog/migrations/014-seed-categorias-padrao.yaml
