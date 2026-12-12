@@ -7,3 +7,21 @@ databaseChangeLog:
       file: db/changelog/migrations/003-add-oauth2-provider-to-users.yaml
   - include:
       file: db/changelog/migrations/004-add-role-to-users.yaml
+  - include:
+      file: db/changelog/migrations/005-create-table-financial-profiles.yaml
+  - include:
+      file: db/changelog/migrations/006-create-table-fixed-expenses.yaml
+  - include:
+      file: db/changelog/migrations/007-create-table-categories.yaml
+  - include:
+      file: db/changelog/migrations/008-create-table-subcategories.yaml
+  - include:
+      file: db/changelog/migrations/009-create-table-financial-accounts.yaml
+  - include:
+      file: db/changelog/migrations/010-create-table-category-budgets.yaml
+  - include:
+      file: db/changelog/migrations/011-create-table-category-alerts.yaml
+  - include:
+      file: db/changelog/migrations/012-create-table-transactions.yaml
+  - include:
+      file: db/changelog/migrations/013-update-check-alert-status.yaml

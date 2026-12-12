@@ -1,0 +1,57 @@
+databaseChangeLog:
+  - changeSet:
+      id: 008-create-table-subcategories
+      author: italo
+      changes:
+        - createTable:
+            tableName: SUBCATEGORIES
+            remarks: "Subcategories linked to a parent category for finer classification of financial transactions."
+            columns:
+              - column:
+                  name: ID
+                  type: BIGSERIAL
+                  remarks: "Unique identifier of the subcategory (auto-increment primary key)."
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: CATEGORY_ID
+                  type: BIGINT
+                  remarks: "Identifier of the parent category to which this subcategory belongs."
+                  constraints:
+                    nullable: false
+                    foreignKeyName: FK_SUBCATEGORY_CATEGORY
+                    references: CATEGORIES(ID)
+              - column:
+                  name: NAME
+                  type: VARCHAR(100)
+                  remarks: "Display name of the subcategory. Case-insensitively unique within its parent category."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ACTIVE
+                  type: BOOLEAN
+                  defaultValueBoolean: true
+                  remarks: "Logical activation flag (soft delete). True when active, false when deactivated."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  remarks: "Timestamp when the record was created."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: UPDATED_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  remarks: "Timestamp when the record was last updated."
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: >
+              ALTER TABLE SUBCATEGORIES
+                ADD CONSTRAINT CK_SUBCATEGORY_NAME CHECK (LENGTH(TRIM(NAME)) > 0);
+              CREATE UNIQUE INDEX UK_SUBCATEGORY_CATEGORY_NAME
+                ON SUBCATEGORIES (CATEGORY_ID, LOWER(NAME));

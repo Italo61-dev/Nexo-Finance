@@ -1,0 +1,74 @@
+databaseChangeLog:
+  - changeSet:
+      id: 005-create-table-financial-profiles
+      author: italo
+      changes:
+        - createTable:
+            tableName: FINANCIAL_PROFILES
+            remarks: "User financial profile storing monthly income, extra income, default alert percentage, and onboarding completion status."
+            columns:
+              - column:
+                  name: ID
+                  type: BIGSERIAL
+                  remarks: "Unique identifier of the financial profile (auto-increment primary key)."
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: USER_ID
+                  type: BIGINT
+                  remarks: "Identifier of the owning user (1:1 relationship with USERS)."
+                  constraints:
+                    nullable: false
+                    foreignKeyName: FK_FINANCIAL_PROFILE_USER
+                    references: USERS(ID)
+                    deleteCascade: true
+                    unique: true
+              - column:
+                  name: MONTHLY_INCOME
+                  type: NUMERIC(15,2)
+                  defaultValueNumeric: 0
+                  remarks: "Primary net monthly income of the user (fixed salary or recurring base income)."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: EXTRA_INCOME
+                  type: NUMERIC(15,2)
+                  defaultValueNumeric: 0
+                  remarks: "Average monthly variable or extra income (freelance work, bonuses, or side earnings)."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: DEFAULT_ALERT_PERCENTAGE
+                  type: NUMERIC(5,2)
+                  defaultValueNumeric: 80
+                  remarks: "Default budget consumption percentage (0 to 100%) at which preventive alerts are triggered. Default: 80%."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ONBOARDING_COMPLETED
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  remarks: "Indicates whether the user has completed the initial financial onboarding flow."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  remarks: "Timestamp when the record was created."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: UPDATED_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  remarks: "Timestamp when the record was last updated."
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: >
+              ALTER TABLE FINANCIAL_PROFILES
+                ADD CONSTRAINT CK_FINANCIAL_PROFILE_MONTHLY_INCOME CHECK (MONTHLY_INCOME >= 0),
+                ADD CONSTRAINT CK_FINANCIAL_PROFILE_EXTRA_INCOME CHECK (EXTRA_INCOME >= 0),
+                ADD CONSTRAINT CK_FINANCIAL_PROFILE_ALERT_PERCENTAGE CHECK (DEFAULT_ALERT_PERCENTAGE > 0 AND DEFAULT_ALERT_PERCENTAGE <= 100);

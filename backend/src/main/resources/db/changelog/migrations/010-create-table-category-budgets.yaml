@@ -1,0 +1,79 @@
+databaseChangeLog:
+  - changeSet:
+      id: 010-create-table-category-budgets
+      author: italo
+      changes:
+        - createTable:
+            tableName: CATEGORY_BUDGETS
+            remarks: "Monthly spending limits and budget goals defined by the user per category and reference month."
+            columns:
+              - column:
+                  name: ID
+                  type: BIGSERIAL
+                  remarks: "Unique identifier of the category budget (auto-increment primary key)."
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: USER_ID
+                  type: BIGINT
+                  remarks: "Identifier of the owning user."
+                  constraints:
+                    nullable: false
+                    foreignKeyName: FK_BUDGET_USER
+                    references: USERS(ID)
+                    deleteCascade: true
+              - column:
+                  name: CATEGORY_ID
+                  type: BIGINT
+                  remarks: "Identifier of the category to which this spending limit applies."
+                  constraints:
+                    nullable: false
+                    foreignKeyName: FK_BUDGET_CATEGORY
+                    references: CATEGORIES(ID)
+              - column:
+                  name: REFERENCE_MONTH
+                  type: VARCHAR(7)
+                  remarks: "Reference year and month in YYYY-MM format (e.g., 2026-11)."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: LIMIT_AMOUNT
+                  type: NUMERIC(15,2)
+                  remarks: "Maximum monetary limit configured for this category in the reference month (must be greater than zero)."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ALERT_PERCENTAGE
+                  type: NUMERIC(5,2)
+                  remarks: "Optional category-specific consumption percentage (0 to 100%) to trigger alerts. When null, inherits the user profile default."
+              - column:
+                  name: CREATED_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  remarks: "Timestamp when the record was created."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: UPDATED_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  remarks: "Timestamp when the record was last updated."
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: >
+              ALTER TABLE CATEGORY_BUDGETS
+                ADD CONSTRAINT CK_BUDGET_MONTH CHECK (REFERENCE_MONTH ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+                ADD CONSTRAINT CK_BUDGET_LIMIT_AMOUNT CHECK (LIMIT_AMOUNT > 0),
+                ADD CONSTRAINT CK_BUDGET_ALERT_PERCENTAGE CHECK (ALERT_PERCENTAGE IS NULL OR (ALERT_PERCENTAGE > 0 AND ALERT_PERCENTAGE <= 100));
+        - addUniqueConstraint:
+            constraintName: UK_BUDGET_USER_CATEGORY_MONTH
+            tableName: CATEGORY_BUDGETS
+            columnNames: USER_ID, CATEGORY_ID, REFERENCE_MONTH
+        - createIndex:
+            indexName: IDX_CATEGORY_BUDGETS_CATEGORY
+            tableName: CATEGORY_BUDGETS
+            columns:
+              - column:
+                  name: CATEGORY_ID
