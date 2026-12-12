@@ -13,7 +13,7 @@ O Nexo Finance é uma aplicação de gestão financeira pessoal para organizar g
 - **Fase 4 — Núcleo financeiro (em andamento):** contas, tetos e alertas, lançamentos, planejamento mensal, cartões e faturas. A [issue #86](https://github.com/Italo61-dev/Nexo-Finance/issues/86) é a fonte única das regras de planejamento, cartões e faturas.
 - **Fase 5 — Frontend financeiro:** começa pela [issue #89](https://github.com/Italo61-dev/Nexo-Finance/issues/89), com as telas de categorias e subcategorias.
 
-> **Em especificação:** o mês de planejamento da fatura define qual teto a compra consome; pagar a fatura não consome o teto novamente.
+> **Regra definida; implementação pendente:** o mês de planejamento da fatura define qual teto a compra consome; pagar a fatura não consome o teto novamente.
 
 ## Stack Tecnológica
 
