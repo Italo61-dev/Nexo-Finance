@@ -4,6 +4,11 @@ import com.nexofinance.backend.domain.admin.exception.SelfModificationException;
 import com.nexofinance.backend.domain.auth.exception.InvalidCredentialsException;
 import com.nexofinance.backend.domain.auth.exception.InvalidPasswordException;
 import com.nexofinance.backend.domain.auth.exception.InvalidTokenException;
+import com.nexofinance.backend.domain.category.exception.CategoryAlreadyExistsException;
+import com.nexofinance.backend.domain.category.exception.CategoryNotFoundException;
+import com.nexofinance.backend.domain.category.exception.GlobalCategoryModificationException;
+import com.nexofinance.backend.domain.category.exception.SubcategoryAlreadyExistsException;
+import com.nexofinance.backend.domain.category.exception.SubcategoryNotFoundException;
 import com.nexofinance.backend.domain.user.exception.EmailAlreadyExistsException;
 import com.nexofinance.backend.domain.user.exception.UserNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -82,6 +87,34 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponseDTO);
     }
 
+    @ExceptionHandler(CategoryNotFoundException.class)
+    public ResponseEntity<ErrorResponseDTO> handleCategoryNotFoundException(
+            CategoryNotFoundException exception,
+            HttpServletRequest request
+    ) {
+        ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(
+                HttpStatus.NOT_FOUND.value(),
+                "Not Found",
+                exception.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponseDTO);
+    }
+
+    @ExceptionHandler(SubcategoryNotFoundException.class)
+    public ResponseEntity<ErrorResponseDTO> handleSubcategoryNotFoundException(
+            SubcategoryNotFoundException exception,
+            HttpServletRequest request
+    ) {
+        ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(
+                HttpStatus.NOT_FOUND.value(),
+                "Not Found",
+                exception.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponseDTO);
+    }
+
     @ExceptionHandler(EmailAlreadyExistsException.class)
     public ResponseEntity<ErrorResponseDTO> handleEmailAlreadyExistsException(
             EmailAlreadyExistsException exception,
@@ -94,6 +127,49 @@ public class GlobalExceptionHandler {
                 request.getRequestURI()
         );
         return ResponseEntity.status(HttpStatus.CONFLICT).body(errorResponseDTO);
+    }
+
+    @ExceptionHandler(CategoryAlreadyExistsException.class)
+    public ResponseEntity<ErrorResponseDTO> handleCategoryAlreadyExistsException(
+            CategoryAlreadyExistsException exception,
+            HttpServletRequest request
+    ) {
+        ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(
+                HttpStatus.CONFLICT.value(),
+                "Conflict",
+                exception.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(errorResponseDTO);
+    }
+
+    @ExceptionHandler(SubcategoryAlreadyExistsException.class)
+    public ResponseEntity<ErrorResponseDTO> handleSubcategoryAlreadyExistsException(
+            SubcategoryAlreadyExistsException exception,
+            HttpServletRequest request
+    ) {
+        ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(
+                HttpStatus.CONFLICT.value(),
+                "Conflict",
+                exception.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(errorResponseDTO);
+    }
+
+    @ExceptionHandler(GlobalCategoryModificationException.class)
+    public ResponseEntity<ErrorResponseDTO> handleGlobalCategoryModificationException(
+            GlobalCategoryModificationException exception,
+            HttpServletRequest request
+    ) {
+        log.warn("Blocked operation on global category/subcategory [{}]: {}", request.getRequestURI(), exception.getMessage());
+        ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(
+                HttpStatus.FORBIDDEN.value(),
+                "Forbidden",
+                exception.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(errorResponseDTO);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

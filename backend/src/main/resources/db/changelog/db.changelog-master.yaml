@@ -25,3 +25,5 @@ databaseChangeLog:
       file: db/changelog/migrations/012-create-table-transactions.yaml
   - include:
       file: db/changelog/migrations/013-update-check-alert-status.yaml
+  - include:
+      file: db/changelog/migrations/014-seed-default-categories.yaml
