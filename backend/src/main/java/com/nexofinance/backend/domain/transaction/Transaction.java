@@ -1,0 +1,108 @@
+package com.nexofinance.backend.domain.transaction;
+
+import com.nexofinance.backend.domain.account.FinancialAccount;
+import com.nexofinance.backend.domain.account.PaymentMethod;
+import com.nexofinance.backend.domain.category.Category;
+import com.nexofinance.backend.domain.category.Subcategory;
+import com.nexofinance.backend.domain.user.User;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
+import jakarta.persistence.Table;
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.EqualsAndHashCode;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+
+@Entity
+@Table(name = "TRANSACTIONS")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+@EqualsAndHashCode(of = "id")
+public class Transaction {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "USER_ID", nullable = false)
+    private User user;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "TYPE", nullable = false, length = 20)
+    private TransactionType type;
+
+    @Column(name = "DESCRIPTION", nullable = false, length = 255)
+    private String description;
+
+    @Column(name = "AMOUNT", nullable = false, precision = 15, scale = 2)
+    private BigDecimal amount;
+
+    @Column(name = "REFERENCE_DATE", nullable = false)
+    private LocalDate referenceDate;
+
+    @Column(name = "PAYMENT_DATE")
+    private LocalDate paymentDate;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "CATEGORY_ID", nullable = false)
+    private Category category;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "SUBCATEGORY_ID")
+    private Subcategory subcategory;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "FINANCIAL_ACCOUNT_ID")
+    private FinancialAccount financialAccount;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "PAYMENT_METHOD", length = 30)
+    private PaymentMethod paymentMethod;
+
+    @Builder.Default
+    @Enumerated(EnumType.STRING)
+    @Column(name = "TRANSACTION_STATUS", nullable = false, length = 20)
+    private TransactionStatus status = TransactionStatus.PENDING;
+
+    @Column(name = "CREATED_AT", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @Column(name = "UPDATED_AT", nullable = false)
+    private LocalDateTime updatedAt;
+
+    @PrePersist
+    protected void onCreate() {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        this.createdAt = now;
+        this.updatedAt = now;
+        if (this.status == null) {
+            this.status = TransactionStatus.PENDING;
+        }
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        this.updatedAt = LocalDateTime.now(ZoneOffset.UTC);
+    }
+}

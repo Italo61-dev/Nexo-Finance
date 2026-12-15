@@ -14,6 +14,7 @@ import com.nexofinance.backend.domain.category.exception.CategoryNotFoundExcepti
 import com.nexofinance.backend.domain.category.exception.GlobalCategoryModificationException;
 import com.nexofinance.backend.domain.category.exception.SubcategoryAlreadyExistsException;
 import com.nexofinance.backend.domain.category.exception.SubcategoryNotFoundException;
+import com.nexofinance.backend.domain.transaction.exception.TransactionNotFoundException;
 import com.nexofinance.backend.domain.user.exception.EmailAlreadyExistsException;
 import com.nexofinance.backend.domain.user.exception.UserNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -137,6 +138,20 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AlertNotFoundException.class)
     public ResponseEntity<ErrorResponseDTO> handleAlertNotFoundException(
             AlertNotFoundException exception,
+            HttpServletRequest request
+    ) {
+        ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(
+                HttpStatus.NOT_FOUND.value(),
+                "Not Found",
+                exception.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponseDTO);
+    }
+
+    @ExceptionHandler(TransactionNotFoundException.class)
+    public ResponseEntity<ErrorResponseDTO> handleTransactionNotFoundException(
+            TransactionNotFoundException exception,
             HttpServletRequest request
     ) {
         ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(
