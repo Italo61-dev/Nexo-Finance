@@ -28,6 +28,7 @@ frontend/dist/
 
 # Agents & regras locais de IA
 .agents/
+.ua/
 
 # Protótipos e rascunhos de design
 prototipo/
