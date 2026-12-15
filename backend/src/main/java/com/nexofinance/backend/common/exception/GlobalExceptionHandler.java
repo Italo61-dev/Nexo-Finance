@@ -6,6 +6,9 @@ import com.nexofinance.backend.domain.account.exception.FinancialAccountNotFound
 import com.nexofinance.backend.domain.auth.exception.InvalidCredentialsException;
 import com.nexofinance.backend.domain.auth.exception.InvalidPasswordException;
 import com.nexofinance.backend.domain.auth.exception.InvalidTokenException;
+import com.nexofinance.backend.domain.budget.exception.AlertNotFoundException;
+import com.nexofinance.backend.domain.budget.exception.BudgetAlreadyExistsException;
+import com.nexofinance.backend.domain.budget.exception.BudgetNotFoundException;
 import com.nexofinance.backend.domain.category.exception.CategoryAlreadyExistsException;
 import com.nexofinance.backend.domain.category.exception.CategoryNotFoundException;
 import com.nexofinance.backend.domain.category.exception.GlobalCategoryModificationException;
@@ -117,6 +120,34 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponseDTO);
     }
 
+    @ExceptionHandler(BudgetNotFoundException.class)
+    public ResponseEntity<ErrorResponseDTO> handleBudgetNotFoundException(
+            BudgetNotFoundException exception,
+            HttpServletRequest request
+    ) {
+        ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(
+                HttpStatus.NOT_FOUND.value(),
+                "Not Found",
+                exception.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponseDTO);
+    }
+
+    @ExceptionHandler(AlertNotFoundException.class)
+    public ResponseEntity<ErrorResponseDTO> handleAlertNotFoundException(
+            AlertNotFoundException exception,
+            HttpServletRequest request
+    ) {
+        ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(
+                HttpStatus.NOT_FOUND.value(),
+                "Not Found",
+                exception.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponseDTO);
+    }
+
     @ExceptionHandler(SubcategoryNotFoundException.class)
     public ResponseEntity<ErrorResponseDTO> handleSubcategoryNotFoundException(
             SubcategoryNotFoundException exception,
@@ -176,6 +207,20 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(FinancialAccountAlreadyExistsException.class)
     public ResponseEntity<ErrorResponseDTO> handleFinancialAccountAlreadyExistsException(
             FinancialAccountAlreadyExistsException exception,
+            HttpServletRequest request
+    ) {
+        ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(
+                HttpStatus.CONFLICT.value(),
+                "Conflict",
+                exception.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(errorResponseDTO);
+    }
+
+    @ExceptionHandler(BudgetAlreadyExistsException.class)
+    public ResponseEntity<ErrorResponseDTO> handleBudgetAlreadyExistsException(
+            BudgetAlreadyExistsException exception,
             HttpServletRequest request
     ) {
         ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(
