@@ -1,6 +1,8 @@
 package com.nexofinance.backend.common.exception;
 
 import com.nexofinance.backend.domain.admin.exception.SelfModificationException;
+import com.nexofinance.backend.domain.account.exception.FinancialAccountAlreadyExistsException;
+import com.nexofinance.backend.domain.account.exception.FinancialAccountNotFoundException;
 import com.nexofinance.backend.domain.auth.exception.InvalidCredentialsException;
 import com.nexofinance.backend.domain.auth.exception.InvalidPasswordException;
 import com.nexofinance.backend.domain.auth.exception.InvalidTokenException;
@@ -101,6 +103,20 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponseDTO);
     }
 
+    @ExceptionHandler(FinancialAccountNotFoundException.class)
+    public ResponseEntity<ErrorResponseDTO> handleFinancialAccountNotFoundException(
+            FinancialAccountNotFoundException exception,
+            HttpServletRequest request
+    ) {
+        ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(
+                HttpStatus.NOT_FOUND.value(),
+                "Not Found",
+                exception.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponseDTO);
+    }
+
     @ExceptionHandler(SubcategoryNotFoundException.class)
     public ResponseEntity<ErrorResponseDTO> handleSubcategoryNotFoundException(
             SubcategoryNotFoundException exception,
@@ -146,6 +162,20 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(SubcategoryAlreadyExistsException.class)
     public ResponseEntity<ErrorResponseDTO> handleSubcategoryAlreadyExistsException(
             SubcategoryAlreadyExistsException exception,
+            HttpServletRequest request
+    ) {
+        ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(
+                HttpStatus.CONFLICT.value(),
+                "Conflict",
+                exception.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(errorResponseDTO);
+    }
+
+    @ExceptionHandler(FinancialAccountAlreadyExistsException.class)
+    public ResponseEntity<ErrorResponseDTO> handleFinancialAccountAlreadyExistsException(
+            FinancialAccountAlreadyExistsException exception,
             HttpServletRequest request
     ) {
         ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(
