@@ -383,15 +383,16 @@ class BudgetIntegrationTest {
     ) {
         entityManager.createNativeQuery("""
                 INSERT INTO transactions (
-                    user_id, type, description, amount, reference_date, category_id, transaction_status
+                    user_id, type, description, amount, reference_date, planning_month, category_id, transaction_status
                 ) VALUES (
-                    :userId, :type, 'Lançamento de teste', :amount, :referenceDate, :categoryId, :status
+                    :userId, :type, 'Lançamento de teste', :amount, :referenceDate, :planningMonth, :categoryId, :status
                 )
                 """)
                 .setParameter("userId", userId)
                 .setParameter("type", type)
                 .setParameter("amount", amount)
                 .setParameter("referenceDate", referenceDate)
+                .setParameter("planningMonth", java.time.YearMonth.from(referenceDate).toString())
                 .setParameter("categoryId", categoryId)
                 .setParameter("status", status)
                 .executeUpdate();

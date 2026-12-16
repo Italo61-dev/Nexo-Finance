@@ -185,10 +185,10 @@ class FinancialAccountIntegrationTest {
 
         entityManager.createNativeQuery("""
                 INSERT INTO transactions (
-                    user_id, type, description, amount, reference_date,
+                    user_id, type, description, amount, reference_date, planning_month,
                     category_id, financial_account_id, payment_method, transaction_status
                 ) VALUES (
-                    :userId, 'EXPENSE', 'Supermercado histórico', :amount, :referenceDate,
+                    :userId, 'EXPENSE', 'Supermercado histórico', :amount, :referenceDate, '2026-12',
                     :categoryId, :accountId, :paymentMethod, 'PAID'
                 )
                 """)

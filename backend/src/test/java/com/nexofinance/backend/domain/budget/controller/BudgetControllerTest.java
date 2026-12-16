@@ -8,6 +8,7 @@ import com.nexofinance.backend.domain.budget.dto.BudgetDetailResponseDTO;
 import com.nexofinance.backend.domain.budget.dto.BudgetRequestDTO;
 import com.nexofinance.backend.domain.budget.dto.BudgetResponseDTO;
 import com.nexofinance.backend.domain.budget.dto.BudgetUpdateRequestDTO;
+import com.nexofinance.backend.domain.budget.dto.MonthlyPlanningSummaryResponseDTO;
 import com.nexofinance.backend.domain.budget.exception.AlertNotFoundException;
 import com.nexofinance.backend.domain.budget.exception.BudgetAlreadyExistsException;
 import com.nexofinance.backend.domain.budget.exception.BudgetNotFoundException;
@@ -108,6 +109,34 @@ class BudgetControllerTest {
                 .andExpect(jsonPath("$[0].budget.id").value(15L))
                 .andExpect(jsonPath("$[0].alertStatus").value("WARNING"))
                 .andExpect(jsonPath("$[0].spentAmount").value(800.00));
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/budgets/summary?month=YYYY-MM returns consolidated monthly planning summary")
+    void shouldReturnMonthlySummary() throws Exception {
+        MonthlyPlanningSummaryResponseDTO summary = new MonthlyPlanningSummaryResponseDTO(
+                "2026-12",
+                new BigDecimal("5000.00"),
+                new BigDecimal("800.00"),
+                new BigDecimal("4200.00"),
+                new BigDecimal("1000.00"),
+                new BigDecimal("800.00"),
+                new BigDecimal("200.00"),
+                1,
+                1,
+                List.of(detailResponse(15L, AlertStatus.WARNING))
+        );
+        when(budgetService.getMonthlySummary(1L, "2026-12")).thenReturn(summary);
+
+        mockMvc.perform(get("/api/v1/budgets/summary")
+                        .contextPath("/api/v1")
+                        .param("month", "2026-12"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.planningMonth").value("2026-12"))
+                .andExpect(jsonPath("$.totalIncome").value(5000.00))
+                .andExpect(jsonPath("$.totalBudgetCommitted").value(800.00))
+                .andExpect(jsonPath("$.totalBudgetRemaining").value(200.00))
+                .andExpect(jsonPath("$.activeAlertCount").value(1));
     }
 
     @Test

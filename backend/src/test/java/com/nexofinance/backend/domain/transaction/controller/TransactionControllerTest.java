@@ -228,6 +228,7 @@ class TransactionControllerTest {
                 "Supermercado",
                 new BigDecimal("120.00"),
                 LocalDate.of(2026, 12, 14),
+                "2026-12",
                 LocalDate.of(2026, 12, 14),
                 10L,
                 "Alimentação",

@@ -7,6 +7,7 @@ import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
@@ -39,6 +40,24 @@ public record TransactionRequestDTO(
 
         PaymentMethod paymentMethod,
 
-        TransactionStatus status
+        TransactionStatus status,
+
+        @Pattern(regexp = "^\\d{4}-(0[1-9]|1[0-2])$", message = "O mês de planejamento deve estar no formato YYYY-MM")
+        String planningMonth
 ) {
+    public TransactionRequestDTO(
+            TransactionType type,
+            String description,
+            BigDecimal amount,
+            LocalDate referenceDate,
+            LocalDate paymentDate,
+            Long categoryId,
+            Long subcategoryId,
+            Long financialAccountId,
+            PaymentMethod paymentMethod,
+            TransactionStatus status
+    ) {
+        this(type, description, amount, referenceDate, paymentDate, categoryId, subcategoryId,
+                financialAccountId, paymentMethod, status, null);
+    }
 }

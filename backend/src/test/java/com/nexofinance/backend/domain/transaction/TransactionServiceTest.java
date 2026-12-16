@@ -1,11 +1,13 @@
 package com.nexofinance.backend.domain.transaction;
 
+import com.nexofinance.backend.common.concurrency.ConcurrencyRetryExecutor;
 import com.nexofinance.backend.domain.account.AccountType;
 import com.nexofinance.backend.domain.account.FinancialAccount;
 import com.nexofinance.backend.domain.account.FinancialAccountRepository;
 import com.nexofinance.backend.domain.account.PaymentMethod;
 import com.nexofinance.backend.domain.account.exception.FinancialAccountNotFoundException;
-import com.nexofinance.backend.domain.budget.BudgetService;
+import com.nexofinance.backend.domain.budget.BudgetCalculationService;
+import com.nexofinance.backend.domain.budget.PlanningContext;
 import com.nexofinance.backend.domain.category.Category;
 import com.nexofinance.backend.domain.category.CategoryRepository;
 import com.nexofinance.backend.domain.category.CategoryType;
@@ -22,21 +24,22 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InOrder;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -58,9 +61,8 @@ class TransactionServiceTest {
     private FinancialAccountRepository financialAccountRepository;
 
     @Mock
-    private BudgetService budgetService;
+    private BudgetCalculationService budgetCalculationService;
 
-    @InjectMocks
     private TransactionService transactionService;
 
     private User user;
@@ -74,6 +76,25 @@ class TransactionServiceTest {
 
     @BeforeEach
     void setUp() {
+        ConcurrencyRetryExecutor passThroughRetry = new ConcurrencyRetryExecutor(mock(PlatformTransactionManager.class)) {
+            @Override
+            public <T> T executeInTransactionWithRetry(Supplier<T> operation) {
+                return operation.get();
+            }
+
+            @Override
+            public void runInTransactionWithRetry(Runnable operation) {
+                operation.run();
+            }
+        };
+        transactionService = new TransactionService(
+                transactionRepository,
+                categoryRepository,
+                subcategoryRepository,
+                financialAccountRepository,
+                budgetCalculationService,
+                passThroughRetry
+        );
         user = User.builder().id(1L).name("Usuário").email("user@test.com").role(Role.ROLE_USER).active(true).build();
         otherUser = User.builder().id(2L).name("Outro").email("other@test.com").role(Role.ROLE_USER).active(true).build();
 
@@ -133,7 +154,8 @@ class TransactionServiceTest {
         assertThat(response.amount()).isEqualByComparingTo("250.50");
         assertThat(response.status()).isEqualTo(TransactionStatus.PENDING);
         assertThat(response.financialAccountId()).isEqualTo(50L);
-        verify(budgetService).recalculateAlertForCategoryMonth(1L, 10L, "2026-12");
+        assertThat(response.planningMonth()).isEqualTo("2026-12");
+        verify(budgetCalculationService).recalculateContexts(1L, List.of(new PlanningContext(10L, "2026-12")));
     }
 
     @Test
@@ -162,7 +184,7 @@ class TransactionServiceTest {
         TransactionResponseDTO response = transactionService.createTransaction(request, user);
 
         assertThat(response.type()).isEqualTo(TransactionType.INCOME);
-        verifyNoInteractions(budgetService);
+        verifyNoInteractions(budgetCalculationService);
     }
 
     @Test
@@ -246,12 +268,13 @@ class TransactionServiceTest {
                 .description("Original")
                 .amount(new BigDecimal("100.00"))
                 .referenceDate(LocalDate.of(2026, 12, 10))
+                .planningMonth("2026-12")
                 .category(secondExpenseCategory) // ID 20
                 .subcategory(validSubcategory)
                 .status(TransactionStatus.PAID)
                 .build();
 
-        // Moving from (cat 20, 2026-12) -> (cat 10, 2027-01): deterministic order must lock cat 10 BEFORE cat 20
+        // Moving from (cat 20, 2026-12) -> (cat 10, 2027-01)
         TransactionRequestDTO updateRequest = new TransactionRequestDTO(
                 TransactionType.EXPENSE,
                 "Movido para Alimentação",
@@ -274,9 +297,53 @@ class TransactionServiceTest {
         assertThat(updated.categoryId()).isEqualTo(10L);
         assertThat(updated.amount()).isEqualByComparingTo("150.00");
 
-        InOrder order = inOrder(budgetService);
-        order.verify(budgetService).recalculateAlertForCategoryMonth(1L, 10L, "2027-01");
-        order.verify(budgetService).recalculateAlertForCategoryMonth(1L, 20L, "2026-12");
+        verify(budgetCalculationService).recalculateContexts(
+                1L,
+                List.of(new PlanningContext(20L, "2026-12"), new PlanningContext(10L, "2027-01"))
+        );
+    }
+
+    @Test
+    @DisplayName("Preserves custom credit-cycle planningMonth on update when planningMonth is omitted and referenceDate month is unchanged")
+    void shouldPreserveCustomPlanningMonthWhenOmittedOnSameMonthUpdate() {
+        Transaction existing = Transaction.builder()
+                .id(601L)
+                .user(user)
+                .type(TransactionType.EXPENSE)
+                .description("Compra após fechamento")
+                .amount(new BigDecimal("100.00"))
+                .referenceDate(LocalDate.of(2026, 6, 21))
+                .planningMonth("2026-07")
+                .category(globalExpenseCategory)
+                .status(TransactionStatus.PENDING)
+                .build();
+
+        // Client edits description/amount without sending planningMonth, keeping June referenceDate
+        TransactionRequestDTO updateRequest = new TransactionRequestDTO(
+                TransactionType.EXPENSE,
+                "Compra após fechamento corrigida",
+                new BigDecimal("120.00"),
+                LocalDate.of(2026, 6, 21),
+                null,
+                10L,
+                null,
+                null,
+                PaymentMethod.CREDIT_CARD,
+                TransactionStatus.PENDING
+        );
+
+        when(transactionRepository.findByIdAndUserIdWithDetails(601L, 1L)).thenReturn(Optional.of(existing));
+        when(categoryRepository.findById(10L)).thenReturn(Optional.of(globalExpenseCategory));
+        when(transactionRepository.saveAndFlush(any(Transaction.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        TransactionResponseDTO updated = transactionService.updateTransaction(601L, updateRequest, 1L);
+
+        assertThat(updated.referenceDate()).isEqualTo(LocalDate.of(2026, 6, 21));
+        assertThat(updated.planningMonth()).isEqualTo("2026-07");
+        verify(budgetCalculationService).recalculateContexts(
+                1L,
+                List.of(new PlanningContext(10L, "2026-07"), new PlanningContext(10L, "2026-07"))
+        );
     }
 
     @Test
@@ -289,6 +356,7 @@ class TransactionServiceTest {
                 .description("Almoço")
                 .amount(new BigDecimal("45.00"))
                 .referenceDate(LocalDate.of(2026, 12, 14))
+                .planningMonth("2026-12")
                 .category(globalExpenseCategory)
                 .status(TransactionStatus.PAID)
                 .build();
@@ -298,7 +366,7 @@ class TransactionServiceTest {
 
         transactionService.cancelTransaction(700L, 1L);
         assertThat(existing.getStatus()).isEqualTo(TransactionStatus.CANCELED);
-        verify(budgetService).recalculateAlertForCategoryMonth(1L, 10L, "2026-12");
+        verify(budgetCalculationService).recalculateContexts(1L, List.of(new PlanningContext(10L, "2026-12")));
 
         // Second cancel does nothing
         transactionService.cancelTransaction(700L, 1L);
