@@ -28,6 +28,7 @@ import lombok.Setter;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.time.ZoneOffset;
 
 @Entity
@@ -60,6 +61,9 @@ public class Transaction {
 
     @Column(name = "REFERENCE_DATE", nullable = false)
     private LocalDate referenceDate;
+
+    @Column(name = "PLANNING_MONTH", nullable = false, length = 7)
+    private String planningMonth;
 
     @Column(name = "PAYMENT_DATE")
     private LocalDate paymentDate;
@@ -98,6 +102,9 @@ public class Transaction {
         this.updatedAt = now;
         if (this.status == null) {
             this.status = TransactionStatus.PENDING;
+        }
+        if ((this.planningMonth == null || this.planningMonth.isBlank()) && this.referenceDate != null) {
+            this.planningMonth = YearMonth.from(this.referenceDate).toString();
         }
     }
 

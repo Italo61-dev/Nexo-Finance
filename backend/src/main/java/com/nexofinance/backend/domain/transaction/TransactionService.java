@@ -1,9 +1,11 @@
 package com.nexofinance.backend.domain.transaction;
 
+import com.nexofinance.backend.common.concurrency.ConcurrencyRetryExecutor;
 import com.nexofinance.backend.domain.account.FinancialAccount;
 import com.nexofinance.backend.domain.account.FinancialAccountRepository;
 import com.nexofinance.backend.domain.account.exception.FinancialAccountNotFoundException;
-import com.nexofinance.backend.domain.budget.BudgetService;
+import com.nexofinance.backend.domain.budget.BudgetCalculationService;
+import com.nexofinance.backend.domain.budget.PlanningContext;
 import com.nexofinance.backend.domain.category.Category;
 import com.nexofinance.backend.domain.category.CategoryRepository;
 import com.nexofinance.backend.domain.category.CategoryType;
@@ -32,11 +34,9 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.regex.Pattern;
 
 @Slf4j
@@ -45,16 +45,18 @@ import java.util.regex.Pattern;
 public class TransactionService {
 
     private static final int MAX_PAGE_SIZE = 100;
-    private static final Pattern REFERENCE_MONTH_PATTERN = Pattern.compile("^\\d{4}-(0[1-9]|1[0-2])$");
+    private static final Pattern PLANNING_MONTH_PATTERN = Pattern.compile("^\\d{4}-(0[1-9]|1[0-2])$");
     private static final Set<String> ALLOWED_SORT_PROPERTIES = Set.of(
-            "id", "type", "description", "amount", "referenceDate", "paymentDate", "status", "createdAt", "updatedAt"
+            "id", "type", "description", "amount", "referenceDate", "planningMonth", "paymentDate",
+            "status", "createdAt", "updatedAt"
     );
 
     private final TransactionRepository transactionRepository;
     private final CategoryRepository categoryRepository;
     private final SubcategoryRepository subcategoryRepository;
     private final FinancialAccountRepository financialAccountRepository;
-    private final BudgetService budgetService;
+    private final BudgetCalculationService budgetCalculationService;
+    private final ConcurrencyRetryExecutor concurrencyRetryExecutor;
 
     @Transactional(readOnly = true)
     public Page<TransactionResponseDTO> listTransactions(
@@ -63,26 +65,19 @@ public class TransactionService {
             Pageable pageable
     ) {
         Pageable safePageable = sanitizePageable(pageable);
-        LocalDate startDate = null;
-        LocalDate endDate = null;
-
+        String normalizedMonth = null;
         if (filter != null && filter.month() != null && !filter.month().isBlank()) {
-            String normalizedMonth = validateReferenceMonth(filter.month());
-            YearMonth yearMonth = YearMonth.parse(normalizedMonth);
-            startDate = yearMonth.atDay(1);
-            endDate = yearMonth.atEndOfMonth();
+            normalizedMonth = validatePlanningMonth(filter.month());
         }
 
-        final LocalDate finalStartDate = startDate;
-        final LocalDate finalEndDate = endDate;
+        final String finalPlanningMonth = normalizedMonth;
 
         Specification<Transaction> spec = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
             predicates.add(cb.equal(root.get("user").get("id"), userId));
 
-            if (finalStartDate != null && finalEndDate != null) {
-                predicates.add(cb.greaterThanOrEqualTo(root.get("referenceDate"), finalStartDate));
-                predicates.add(cb.lessThanOrEqualTo(root.get("referenceDate"), finalEndDate));
+            if (finalPlanningMonth != null) {
+                predicates.add(cb.equal(root.get("planningMonth"), finalPlanningMonth));
             }
             if (filter != null && filter.type() != null) {
                 predicates.add(cb.equal(root.get("type"), filter.type()));
@@ -110,11 +105,23 @@ public class TransactionService {
         return TransactionResponseDTO.fromEntity(transaction);
     }
 
-    @Transactional
     public TransactionResponseDTO createTransaction(TransactionRequestDTO request, User user) {
+        return concurrencyRetryExecutor.executeInTransactionWithRetry(() -> createTransactionInTransaction(request, user));
+    }
+
+    public TransactionResponseDTO updateTransaction(Long id, TransactionRequestDTO request, Long userId) {
+        return concurrencyRetryExecutor.executeInTransactionWithRetry(() -> updateTransactionInTransaction(id, request, userId));
+    }
+
+    public void cancelTransaction(Long id, Long userId) {
+        concurrencyRetryExecutor.runInTransactionWithRetry(() -> cancelTransactionInTransaction(id, userId));
+    }
+
+    private TransactionResponseDTO createTransactionInTransaction(TransactionRequestDTO request, User user) {
         String description = normalizeDescription(request.description());
         BigDecimal amount = validateAndNormalizeAmount(request.amount());
         validateRequiredFields(request.type(), request.referenceDate());
+        String planningMonth = resolvePlanningMonth(request.planningMonth(), request.referenceDate());
 
         Category category = resolveAllowedCategory(request.categoryId(), user.getId(), request.type(), null);
         Subcategory subcategory = resolveAllowedSubcategory(request.subcategoryId(), category, user.getId(), null);
@@ -127,6 +134,7 @@ public class TransactionService {
                 .description(description)
                 .amount(amount)
                 .referenceDate(request.referenceDate())
+                .planningMonth(planningMonth)
                 .paymentDate(request.paymentDate())
                 .category(category)
                 .subcategory(subcategory)
@@ -138,17 +146,17 @@ public class TransactionService {
         Transaction saved = transactionRepository.saveAndFlush(transaction);
 
         if (saved.getType() == TransactionType.EXPENSE && saved.getStatus() != TransactionStatus.CANCELED) {
-            recalculateBudgetContexts(user.getId(), List.of(
-                    new BudgetContext(saved.getCategory().getId(), formatReferenceMonth(saved.getReferenceDate()))
+            budgetCalculationService.recalculateContexts(user.getId(), List.of(
+                    new PlanningContext(saved.getCategory().getId(), saved.getPlanningMonth())
             ));
         }
 
-        log.info("Lançamento financeiro ID {} ({}) criado para usuário {}", saved.getId(), saved.getType(), user.getId());
+        log.info("Lançamento financeiro ID {} ({}) criado para usuário {} no planejamento {}",
+                saved.getId(), saved.getType(), user.getId(), saved.getPlanningMonth());
         return TransactionResponseDTO.fromEntity(saved);
     }
 
-    @Transactional
-    public TransactionResponseDTO updateTransaction(Long id, TransactionRequestDTO request, Long userId) {
+    private TransactionResponseDTO updateTransactionInTransaction(Long id, TransactionRequestDTO request, Long userId) {
         String description = normalizeDescription(request.description());
         BigDecimal amount = validateAndNormalizeAmount(request.amount());
         validateRequiredFields(request.type(), request.referenceDate());
@@ -156,11 +164,18 @@ public class TransactionService {
         Transaction existing = transactionRepository.findByIdAndUserIdWithDetails(id, userId)
                 .orElseThrow(() -> new TransactionNotFoundException(id));
 
+        String newPlanningMonth = resolvePlanningMonthForUpdate(
+                request.planningMonth(),
+                request.referenceDate(),
+                existing.getReferenceDate(),
+                existing.getPlanningMonth()
+        );
+
         TransactionType oldType = existing.getType();
         Long oldCategoryId = existing.getCategory().getId();
         Long oldSubcategoryId = existing.getSubcategory() != null ? existing.getSubcategory().getId() : null;
         Long oldAccountId = existing.getFinancialAccount() != null ? existing.getFinancialAccount().getId() : null;
-        String oldMonth = formatReferenceMonth(existing.getReferenceDate());
+        String oldPlanningMonth = existing.getPlanningMonth();
 
         Category category = resolveAllowedCategory(request.categoryId(), userId, request.type(), oldCategoryId);
         Subcategory subcategory = resolveAllowedSubcategory(request.subcategoryId(), category, userId, oldSubcategoryId);
@@ -171,6 +186,7 @@ public class TransactionService {
         existing.setDescription(description);
         existing.setAmount(amount);
         existing.setReferenceDate(request.referenceDate());
+        existing.setPlanningMonth(newPlanningMonth);
         existing.setPaymentDate(request.paymentDate());
         existing.setCategory(category);
         existing.setSubcategory(subcategory);
@@ -180,24 +196,23 @@ public class TransactionService {
 
         Transaction updated = transactionRepository.saveAndFlush(existing);
 
-        List<BudgetContext> contextsToRecalculate = new ArrayList<>();
+        List<PlanningContext> contextsToRecalculate = new ArrayList<>();
         if (oldType == TransactionType.EXPENSE) {
-            contextsToRecalculate.add(new BudgetContext(oldCategoryId, oldMonth));
+            contextsToRecalculate.add(new PlanningContext(oldCategoryId, oldPlanningMonth));
         }
         if (updated.getType() == TransactionType.EXPENSE) {
-            contextsToRecalculate.add(new BudgetContext(
+            contextsToRecalculate.add(new PlanningContext(
                     updated.getCategory().getId(),
-                    formatReferenceMonth(updated.getReferenceDate())
+                    updated.getPlanningMonth()
             ));
         }
-        recalculateBudgetContexts(userId, contextsToRecalculate);
+        budgetCalculationService.recalculateContexts(userId, contextsToRecalculate);
 
         log.info("Lançamento financeiro ID {} atualizado pelo usuário {}", id, userId);
         return TransactionResponseDTO.fromEntity(updated);
     }
 
-    @Transactional
-    public void cancelTransaction(Long id, Long userId) {
+    private void cancelTransactionInTransaction(Long id, Long userId) {
         Transaction existing = transactionRepository.findByIdAndUserIdWithDetails(id, userId)
                 .orElseThrow(() -> new TransactionNotFoundException(id));
 
@@ -209,29 +224,12 @@ public class TransactionService {
         transactionRepository.saveAndFlush(existing);
 
         if (existing.getType() == TransactionType.EXPENSE) {
-            recalculateBudgetContexts(userId, List.of(
-                    new BudgetContext(existing.getCategory().getId(), formatReferenceMonth(existing.getReferenceDate()))
+            budgetCalculationService.recalculateContexts(userId, List.of(
+                    new PlanningContext(existing.getCategory().getId(), existing.getPlanningMonth())
             ));
         }
 
         log.info("Lançamento financeiro ID {} cancelado logicamente pelo usuário {}", id, userId);
-    }
-
-    /**
-     * Sorts affected (categoryId, referenceMonth) contexts deterministically before acquiring
-     * PESSIMISTIC_WRITE locks in BudgetService, preventing deadlocks under concurrent edits.
-     */
-    private void recalculateBudgetContexts(Long userId, List<BudgetContext> contexts) {
-        if (contexts.isEmpty()) {
-            return;
-        }
-        TreeSet<BudgetContext> sortedUnique = new TreeSet<>(
-                Comparator.comparing(BudgetContext::categoryId).thenComparing(BudgetContext::referenceMonth)
-        );
-        sortedUnique.addAll(contexts);
-        for (BudgetContext context : sortedUnique) {
-            budgetService.recalculateAlertForCategoryMonth(userId, context.categoryId(), context.referenceMonth());
-        }
     }
 
     private Category resolveAllowedCategory(
@@ -338,6 +336,31 @@ public class TransactionService {
         return PageRequest.of(pageable.getPageNumber(), boundedSize, sort);
     }
 
+    private String resolvePlanningMonth(String requestedPlanningMonth, LocalDate referenceDate) {
+        if (requestedPlanningMonth != null && !requestedPlanningMonth.isBlank()) {
+            return validatePlanningMonth(requestedPlanningMonth);
+        }
+        return YearMonth.from(referenceDate).toString();
+    }
+
+    private String resolvePlanningMonthForUpdate(
+            String requestedPlanningMonth,
+            LocalDate newReferenceDate,
+            LocalDate existingReferenceDate,
+            String existingPlanningMonth
+    ) {
+        if (requestedPlanningMonth != null && !requestedPlanningMonth.isBlank()) {
+            return validatePlanningMonth(requestedPlanningMonth);
+        }
+        if (existingReferenceDate != null
+                && existingPlanningMonth != null
+                && !existingPlanningMonth.isBlank()
+                && YearMonth.from(existingReferenceDate).equals(YearMonth.from(newReferenceDate))) {
+            return existingPlanningMonth;
+        }
+        return YearMonth.from(newReferenceDate).toString();
+    }
+
     private String normalizeDescription(String description) {
         if (description == null || description.isBlank()) {
             throw new IllegalArgumentException("A descrição do lançamento é obrigatória");
@@ -365,17 +388,10 @@ public class TransactionService {
         }
     }
 
-    private String validateReferenceMonth(String month) {
-        if (!REFERENCE_MONTH_PATTERN.matcher(month.trim()).matches()) {
+    private String validatePlanningMonth(String month) {
+        if (!PLANNING_MONTH_PATTERN.matcher(month.trim()).matches()) {
             throw new IllegalArgumentException("O mês de planejamento deve estar no formato YYYY-MM");
         }
         return month.trim();
-    }
-
-    private String formatReferenceMonth(LocalDate referenceDate) {
-        return YearMonth.from(referenceDate).toString();
-    }
-
-    private record BudgetContext(Long categoryId, String referenceMonth) {
     }
 }

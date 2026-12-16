@@ -7,7 +7,6 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -82,15 +81,27 @@ public interface CategoryBudgetRepository extends JpaRepository<CategoryBudget, 
             FROM transactions t
             WHERE t.user_id = :userId
               AND t.category_id = :categoryId
+              AND t.planning_month = :planningMonth
               AND t.type = 'EXPENSE'
               AND t.transaction_status <> 'CANCELED'
-              AND t.reference_date >= :startDate
-              AND t.reference_date <= :endDate
             """, nativeQuery = true)
-    BigDecimal sumExpenseAmountByUserAndCategoryBetweenDates(
+    BigDecimal sumExpenseAmountByUserAndCategoryAndPlanningMonth(
             @Param("userId") Long userId,
             @Param("categoryId") Long categoryId,
-            @Param("startDate") LocalDate startDate,
-            @Param("endDate") LocalDate endDate
+            @Param("planningMonth") String planningMonth
+    );
+
+    @Query(value = """
+            SELECT COALESCE(SUM(t.amount), 0)
+            FROM transactions t
+            WHERE t.user_id = :userId
+              AND t.planning_month = :planningMonth
+              AND t.type = :transactionType
+              AND t.transaction_status <> 'CANCELED'
+            """, nativeQuery = true)
+    BigDecimal sumTransactionAmountByUserAndPlanningMonthAndType(
+            @Param("userId") Long userId,
+            @Param("planningMonth") String planningMonth,
+            @Param("transactionType") String transactionType
     );
 }

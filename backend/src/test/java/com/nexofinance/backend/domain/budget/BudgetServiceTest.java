@@ -1,5 +1,6 @@
 package com.nexofinance.backend.domain.budget;
 
+import com.nexofinance.backend.common.concurrency.ConcurrencyRetryExecutor;
 import com.nexofinance.backend.domain.budget.dto.AlertResponseDTO;
 import com.nexofinance.backend.domain.budget.dto.BudgetDetailResponseDTO;
 import com.nexofinance.backend.domain.budget.dto.BudgetRequestDTO;
@@ -20,19 +21,21 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import org.springframework.transaction.PlatformTransactionManager;
+
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -59,11 +62,23 @@ class BudgetServiceTest {
     @BeforeEach
     void setUp() {
         fixedClock = Clock.fixed(Instant.parse("2026-12-14T15:00:00Z"), ZoneOffset.UTC);
+        BudgetCalculationService calculationService = new BudgetCalculationService(
+                categoryBudgetRepository,
+                categoryAlertRepository,
+                fixedClock
+        );
+        ConcurrencyRetryExecutor passThroughRetry = new ConcurrencyRetryExecutor(mock(PlatformTransactionManager.class)) {
+            @Override
+            public <T> T executeInTransactionWithRetry(Supplier<T> operation) {
+                return operation.get();
+            }
+        };
         budgetService = new BudgetService(
                 categoryBudgetRepository,
                 categoryAlertRepository,
                 categoryRepository,
-                fixedClock
+                calculationService,
+                passThroughRetry
         );
 
         user = User.builder()
@@ -150,8 +165,7 @@ class BudgetServiceTest {
         });
         when(categoryBudgetRepository.findDefaultAlertPercentageByUserId(1L))
                 .thenReturn(Optional.of(new BigDecimal("70.00")));
-        when(categoryBudgetRepository.sumExpenseAmountByUserAndCategoryBetweenDates(
-                1L, 10L, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)))
+        when(categoryBudgetRepository.sumExpenseAmountByUserAndCategoryAndPlanningMonth(1L, 10L, "2026-12"))
                 .thenReturn(new BigDecimal("700.00"));
         when(categoryAlertRepository.findByUser_IdAndCategory_IdAndReferenceMonth(1L, 10L, "2026-12"))
                 .thenReturn(Optional.empty());
@@ -187,8 +201,7 @@ class BudgetServiceTest {
             return b;
         });
         when(categoryBudgetRepository.findDefaultAlertPercentageByUserId(1L)).thenReturn(Optional.empty());
-        when(categoryBudgetRepository.sumExpenseAmountByUserAndCategoryBetweenDates(
-                1L, 20L, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 31)))
+        when(categoryBudgetRepository.sumExpenseAmountByUserAndCategoryAndPlanningMonth(1L, 20L, "2026-12"))
                 .thenReturn(BigDecimal.ZERO);
         when(categoryAlertRepository.findByUser_IdAndCategory_IdAndReferenceMonth(1L, 20L, "2026-12"))
                 .thenReturn(Optional.empty());
@@ -282,8 +295,8 @@ class BudgetServiceTest {
         when(categoryAlertRepository.saveAndFlush(any(CategoryAlert.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // 1. Same severity tier (WARNING -> WARNING): preserves read=true and notifiedAt
-        when(categoryBudgetRepository.sumExpenseAmountByUserAndCategoryBetweenDates(
-                eq(1L), eq(10L), any(), any())).thenReturn(new BigDecimal("850.00"));
+        when(categoryBudgetRepository.sumExpenseAmountByUserAndCategoryAndPlanningMonth(1L, 10L, "2026-12"))
+                .thenReturn(new BigDecimal("850.00"));
         BudgetDetailResponseDTO maintained = budgetService.updateBudget(
                 50L, new BudgetUpdateRequestDTO(new BigDecimal("950.00"), new BigDecimal("80.00")), 1L);
         assertThat(maintained.alertStatus()).isEqualTo(AlertStatus.WARNING);
@@ -376,8 +389,8 @@ class BudgetServiceTest {
         when(categoryBudgetRepository.findByUserIdAndCategoryIdAndReferenceMonthForUpdate(1L, 10L, "2026-12"))
                 .thenReturn(Optional.of(budget));
         when(categoryBudgetRepository.findDefaultAlertPercentageByUserId(1L)).thenReturn(Optional.empty());
-        when(categoryBudgetRepository.sumExpenseAmountByUserAndCategoryBetweenDates(
-                eq(1L), eq(10L), any(), any())).thenReturn(new BigDecimal("100000.00"));
+        when(categoryBudgetRepository.sumExpenseAmountByUserAndCategoryAndPlanningMonth(1L, 10L, "2026-12"))
+                .thenReturn(new BigDecimal("100000.00"));
         when(categoryAlertRepository.findByUser_IdAndCategory_IdAndReferenceMonth(1L, 10L, "2026-12"))
                 .thenReturn(Optional.empty());
         when(categoryAlertRepository.saveAndFlush(any(CategoryAlert.class))).thenAnswer(inv -> {

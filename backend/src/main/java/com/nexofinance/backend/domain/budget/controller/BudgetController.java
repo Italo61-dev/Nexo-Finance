@@ -5,6 +5,7 @@ import com.nexofinance.backend.domain.budget.dto.AlertResponseDTO;
 import com.nexofinance.backend.domain.budget.dto.BudgetDetailResponseDTO;
 import com.nexofinance.backend.domain.budget.dto.BudgetRequestDTO;
 import com.nexofinance.backend.domain.budget.dto.BudgetUpdateRequestDTO;
+import com.nexofinance.backend.domain.budget.dto.MonthlyPlanningSummaryResponseDTO;
 import com.nexofinance.backend.domain.user.User;
 import com.nexofinance.backend.domain.user.UserRepository;
 import jakarta.validation.Valid;
@@ -42,6 +43,15 @@ public class BudgetController {
     ) {
         User user = resolveCurrentUser(principal);
         return ResponseEntity.ok(budgetService.listBudgets(user.getId(), referenceMonth));
+    }
+
+    @GetMapping("/summary")
+    public ResponseEntity<MonthlyPlanningSummaryResponseDTO> getMonthlySummary(
+            @RequestParam(name = "month", required = false) String referenceMonth,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        User user = resolveCurrentUser(principal);
+        return ResponseEntity.ok(budgetService.getMonthlySummary(user.getId(), referenceMonth));
     }
 
     @GetMapping("/alerts")
