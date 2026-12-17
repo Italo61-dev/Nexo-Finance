@@ -37,6 +37,10 @@ export const routes: Routes = [
         loadComponent: () => import('./features/home/home.component').then(m => m.HomeComponent)
       },
       {
+        path: 'categories',
+        loadComponent: () => import('./features/categories/categories.component').then(m => m.CategoriesComponent)
+      },
+      {
         path: 'home/admin',
         redirectTo: 'admin',
         pathMatch: 'full'

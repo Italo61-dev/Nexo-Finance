@@ -10,6 +10,7 @@ import com.nexofinance.backend.domain.budget.exception.AlertNotFoundException;
 import com.nexofinance.backend.domain.budget.exception.BudgetAlreadyExistsException;
 import com.nexofinance.backend.domain.budget.exception.BudgetNotFoundException;
 import com.nexofinance.backend.domain.category.exception.CategoryAlreadyExistsException;
+import com.nexofinance.backend.domain.category.exception.CategoryInUseException;
 import com.nexofinance.backend.domain.category.exception.CategoryNotFoundException;
 import com.nexofinance.backend.domain.category.exception.GlobalCategoryModificationException;
 import com.nexofinance.backend.domain.category.exception.SubcategoryAlreadyExistsException;
@@ -222,6 +223,20 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(FinancialAccountAlreadyExistsException.class)
     public ResponseEntity<ErrorResponseDTO> handleFinancialAccountAlreadyExistsException(
             FinancialAccountAlreadyExistsException exception,
+            HttpServletRequest request
+    ) {
+        ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(
+                HttpStatus.CONFLICT.value(),
+                "Conflict",
+                exception.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(errorResponseDTO);
+    }
+
+    @ExceptionHandler(CategoryInUseException.class)
+    public ResponseEntity<ErrorResponseDTO> handleCategoryInUseException(
+            CategoryInUseException exception,
             HttpServletRequest request
     ) {
         ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(

@@ -6,7 +6,9 @@ import com.nexofinance.backend.domain.category.exception.CategoryNotFoundExcepti
 import com.nexofinance.backend.domain.category.exception.GlobalCategoryModificationException;
 import com.nexofinance.backend.domain.category.exception.SubcategoryAlreadyExistsException;
 import com.nexofinance.backend.domain.category.exception.SubcategoryNotFoundException;
+import com.nexofinance.backend.domain.category.exception.CategoryInUseException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -134,5 +136,59 @@ public class SubcategoryService {
         subcategory.setActive(false);
         subcategoryRepository.save(subcategory);
         log.info("Subcategory ID {} logically deactivated by user {}", id, userId);
+    }
+
+    @Transactional(readOnly = true)
+    public List<SubcategoryResponseDTO> listArchivedSubcategories(Long userId) {
+        return subcategoryRepository.findArchivedByUserId(userId)
+                .stream()
+                .map(SubcategoryResponseDTO::fromEntity)
+                .toList();
+    }
+
+    @Transactional
+    public SubcategoryResponseDTO restoreSubcategory(Long id, Long userId) {
+        Subcategory subcategory = findOwnedSubcategory(id, userId, "restauradas");
+        if (!Boolean.TRUE.equals(subcategory.getCategory().getActive())) {
+            throw new IllegalArgumentException("Restaure a categoria antes de restaurar esta subcategoria.");
+        }
+        subcategory.setActive(true);
+        Subcategory restored = subcategoryRepository.saveAndFlush(subcategory);
+        log.info("Subcategory ID {} restored by user {}", id, userId);
+        return SubcategoryResponseDTO.fromEntity(restored);
+    }
+
+    /**
+     * Permanently deletes a subcategory only when no transaction references it.
+     */
+    @Transactional
+    public void deleteSubcategoryPermanently(Long id, Long userId) {
+        Subcategory subcategory = findOwnedSubcategory(id, userId, "excluídas");
+        if (subcategoryRepository.isReferencedByTransactions(id)) {
+            throw new CategoryInUseException(
+                    "Esta subcategoria já foi usada em lançamentos e não pode ser excluída. Arquive-a para preservar o histórico.");
+        }
+        try {
+            subcategoryRepository.delete(subcategory);
+            subcategoryRepository.flush();
+        } catch (DataIntegrityViolationException exception) {
+            throw new CategoryInUseException(
+                    "Esta subcategoria passou a ser usada e não pode mais ser excluída. Arquive-a para preservar o histórico.");
+        }
+        log.info("Subcategory ID {} permanently deleted by user {}", id, userId);
+    }
+
+    private Subcategory findOwnedSubcategory(Long id, Long userId, String action) {
+        Subcategory subcategory = subcategoryRepository.findByIdWithCategory(id)
+                .orElseThrow(() -> new SubcategoryNotFoundException(id));
+        Category category = subcategory.getCategory();
+        if (category.isGlobal()) {
+            throw new GlobalCategoryModificationException("Subcategorias de categorias do sistema não podem ser " + action + ".");
+        }
+        if (!category.getUser().getId().equals(userId)) {
+            log.warn("Operation blocked: user {} attempted to modify another user's subcategory ID {}", userId, id);
+            throw new SubcategoryNotFoundException(id);
+        }
+        return subcategory;
     }
 }
