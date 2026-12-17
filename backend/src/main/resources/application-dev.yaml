@@ -16,4 +16,6 @@ security:
 
 app:
   frontend:
-    url: http://localhost:4200
+    url: ${FRONTEND_URL:http://localhost:4200}
+  cors:
+    allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:*,http://127.0.0.1:*}

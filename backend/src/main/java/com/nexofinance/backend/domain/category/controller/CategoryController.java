@@ -41,10 +41,13 @@ public class CategoryController {
     @GetMapping
     public ResponseEntity<List<CategoryResponseDTO>> listCategories(
             @RequestParam(required = false) CategoryType type,
+            @RequestParam(defaultValue = "false") boolean archived,
             @AuthenticationPrincipal UserDetails principal
     ) {
         User user = resolveCurrentUser(principal);
-        List<CategoryResponseDTO> categories = categoryService.listCategories(user.getId(), type);
+        List<CategoryResponseDTO> categories = archived
+                ? categoryService.listArchivedCategories(user.getId(), type)
+                : categoryService.listCategories(user.getId(), type);
         return ResponseEntity.ok(categories);
     }
 
@@ -92,6 +95,25 @@ public class CategoryController {
     ) {
         User user = resolveCurrentUser(principal);
         categoryService.deactivateCategory(id, user.getId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/{id}/restore")
+    public ResponseEntity<CategoryResponseDTO> restoreCategory(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        User user = resolveCurrentUser(principal);
+        return ResponseEntity.ok(categoryService.restoreCategory(id, user.getId()));
+    }
+
+    @DeleteMapping("/{id}/permanent")
+    public ResponseEntity<Void> deleteCategoryPermanently(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        User user = resolveCurrentUser(principal);
+        categoryService.deleteCategoryPermanently(id, user.getId());
         return ResponseEntity.noContent().build();
     }
 
