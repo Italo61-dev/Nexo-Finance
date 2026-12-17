@@ -79,7 +79,15 @@ npm install
 npm start
 ```
 
-O proxy configurado em `frontend/proxy.conf.json` encaminha requisições de `/api` para `http://localhost:8080`.
+O proxy configurado em `frontend/proxy.conf.js` encaminha requisições de `/api` para `http://localhost:8080`.
+
+Se o backend estiver em outra porta, informe o endereço pela variável `API_URL`:
+
+```bash
+API_URL=http://localhost:18081 npm start
+```
+
+Em desenvolvimento, o backend aceita o frontend em qualquer porta de `localhost` ou `127.0.0.1`, então também é possível subir o frontend em outra porta (`npm start -- --port 4300`). Para restringir as origens, use a variável `CORS_ALLOWED_ORIGIN_PATTERNS`. Em produção, apenas a origem definida em `FRONTEND_URL` é aceita.
 
 ## Autenticação e Endpoints Principais
 
