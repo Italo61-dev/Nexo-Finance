@@ -1,0 +1,308 @@
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
+import { Router } from '@angular/router';
+import { MatIconModule } from '@angular/material/icon';
+import { MatButtonModule } from '@angular/material/button';
+import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
+import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { AccountService } from '../../core/services/account.service';
+import { AuthService } from '../../core/services/auth.service';
+import {
+  ACCOUNT_TYPE_OPTIONS,
+  AccountType,
+  FinancialAccount,
+  FinancialAccountRequest,
+  accountTypeOption
+} from '../../core/models/account.models';
+import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
+import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
+import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
+import { SkeletonLoaderComponent } from '../../shared/components/skeleton-loader/skeleton-loader.component';
+import { SwipeAction, SwipeRowComponent } from '../../shared/components/swipe-row/swipe-row.component';
+import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
+import { AccountFormDialogComponent, AccountFormDialogData } from './account-form-dialog.component';
+
+export type AccountsView = 'ACTIVE' | 'ARCHIVED';
+export type AccountTypeFilter = 'ALL' | AccountType;
+
+const ACTIVE_ACTIONS: SwipeAction[] = [
+  { id: 'edit', label: 'Editar', icon: 'edit', tone: 'primary' },
+  { id: 'archive', label: 'Arquivar', icon: 'archive', tone: 'warning' },
+  { id: 'delete', label: 'Excluir', icon: 'delete_forever', tone: 'danger' }
+];
+
+const ARCHIVED_ACTIONS: SwipeAction[] = [
+  { id: 'restore', label: 'Restaurar', icon: 'unarchive', tone: 'success' },
+  { id: 'delete', label: 'Excluir', icon: 'delete_forever', tone: 'danger' }
+];
+
+const MOBILE_QUERY = '(max-width: 600px)';
+
+@Component({
+  selector: 'app-accounts',
+  standalone: true,
+  imports: [
+    CommonModule,
+    MatIconModule,
+    MatButtonModule,
+    MatSnackBarModule,
+    MatDialogModule,
+    EmptyStateComponent,
+    SkeletonLoaderComponent,
+    SwipeRowComponent
+  ],
+  templateUrl: './accounts.component.html',
+  styleUrl: './accounts.component.scss'
+})
+export class AccountsComponent implements OnInit {
+  private readonly accountService = inject(AccountService);
+  private readonly authService = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly snackBar = inject(MatSnackBar);
+  private readonly dialog = inject(MatDialog);
+
+  readonly activeActions = ACTIVE_ACTIONS;
+  readonly archivedActions = ARCHIVED_ACTIONS;
+
+  /** Todas as contas do usuário (ativas e arquivadas), vindas da API. */
+  readonly accounts = signal<FinancialAccount[]>([]);
+
+  readonly loading = signal(false);
+  readonly loadError = signal<string | null>(null);
+  readonly view = signal<AccountsView>('ACTIVE');
+  readonly search = signal('');
+  readonly typeFilter = signal<AccountTypeFilter>('ALL');
+
+  private readonly query = computed(() => this.normalize(this.search().trim()));
+
+  readonly activeAccounts = computed(() => this.accounts().filter(account => account.active));
+  readonly archivedAccounts = computed(() => this.accounts().filter(account => !account.active));
+  private readonly viewAccounts = computed(() => this.view() === 'ACTIVE' ? this.activeAccounts() : this.archivedAccounts());
+
+  readonly visibleAccounts = computed(() => {
+    const type = this.typeFilter();
+    const query = this.query();
+    return this.viewAccounts().filter(account => {
+      if (type !== 'ALL' && account.type !== type) return false;
+      if (!query) return true;
+      return [account.name, account.institution ?? '', this.typeLabel(account.type)]
+        .some(value => this.normalize(value).includes(query));
+    });
+  });
+
+  /** Chips só dos tipos que existem na aba atual; sem chips quando há um tipo só. */
+  readonly typeChips = computed(() => {
+    const present = new Set(this.viewAccounts().map(account => account.type));
+    if (present.size < 2) return [];
+    return [
+      { value: 'ALL' as AccountTypeFilter, label: 'Todas' },
+      ...ACCOUNT_TYPE_OPTIONS.filter(option => present.has(option.value)).map(option => ({ value: option.value as AccountTypeFilter, label: option.label }))
+    ];
+  });
+
+  readonly caption = computed(() => {
+    const active = this.activeAccounts().length;
+    const archived = this.archivedAccounts().length;
+    const base = `${active} ${active === 1 ? 'ativa' : 'ativas'}`;
+    return archived ? `${base} · ${archived} ${archived === 1 ? 'arquivada' : 'arquivadas'}` : base;
+  });
+
+  readonly hasActiveFilters = computed(() => !!this.query() || this.typeFilter() !== 'ALL');
+
+  ngOnInit(): void {
+    this.loadAll();
+  }
+
+  loadAll(): void {
+    this.loading.set(true);
+    this.loadError.set(null);
+    this.accountService.getAccounts({ includeArchived: true }).subscribe({
+      next: accounts => {
+        this.accounts.set(this.sortByName(accounts));
+        this.loading.set(false);
+      },
+      error: error => {
+        this.loading.set(false);
+        if (this.handleUnauthorized(error)) return;
+        this.loadError.set(resolveHttpErrorMessage(error, 'Não foi possível carregar as contas.'));
+      }
+    });
+  }
+
+  setView(view: AccountsView): void {
+    this.view.set(view);
+    this.typeFilter.set('ALL');
+  }
+
+  onSearch(event: Event): void {
+    this.search.set((event.target as HTMLInputElement).value);
+  }
+
+  clearFilters(): void {
+    this.search.set('');
+    this.typeFilter.set('ALL');
+  }
+
+  typeLabel(type: AccountType): string {
+    return accountTypeOption(type).label;
+  }
+
+  typeIcon(type: AccountType): string {
+    return accountTypeOption(type).icon;
+  }
+
+  meta(account: FinancialAccount): string {
+    return account.institution ? `${account.institution} · ${this.typeLabel(account.type)}` : this.typeLabel(account.type);
+  }
+
+  onAction(account: FinancialAccount, actionId: string): void {
+    switch (actionId) {
+      case 'edit': return this.openEdit(account);
+      case 'archive': return this.archive(account);
+      case 'restore': return this.restore(account);
+      case 'delete': return this.confirmDelete(account);
+    }
+  }
+
+  openCreate(): void {
+    const type = this.typeFilter();
+    this.openForm({
+      mode: 'create',
+      initial: { type: type === 'ALL' ? 'CHECKING' : type },
+      save: value => this.accountService.createAccount(value)
+    }, created => {
+      this.upsert(created);
+      this.view.set('ACTIVE');
+      this.notify(`Conta "${created.name}" criada.`);
+    });
+  }
+
+  openEdit(account: FinancialAccount): void {
+    this.openForm({
+      mode: 'edit',
+      initial: { name: account.name, institution: account.institution, type: account.type },
+      save: (value: FinancialAccountRequest) => this.accountService.updateAccount(account.id, value)
+    }, updated => {
+      this.upsert(updated);
+      this.notify(`Conta "${updated.name}" atualizada.`);
+    });
+  }
+
+  archive(account: FinancialAccount): void {
+    this.accountService.archiveAccount(account.id).subscribe({
+      next: () => {
+        const archived = { ...account, active: false };
+        this.upsert(archived);
+        this.notify(`"${account.name}" foi arquivada.`, 'Desfazer', () => this.restore(archived));
+      },
+      error: error => this.handleActionError(error)
+    });
+  }
+
+  restore(account: FinancialAccount): void {
+    this.accountService.restoreAccount(account.id).subscribe({
+      next: restored => {
+        this.upsert(restored);
+        this.notify(`"${restored.name}" foi restaurada.`);
+      },
+      error: error => this.handleActionError(error)
+    });
+  }
+
+  confirmDelete(account: FinancialAccount): void {
+    this.dialog.open(ConfirmDialogComponent, {
+      data: {
+        title: `Excluir "${account.name}"?`,
+        message: 'A conta será apagada de vez. Só é possível excluir uma conta que nunca foi usada em lançamentos; caso contrário, arquive.',
+        confirmText: 'Excluir',
+        cancelText: 'Cancelar',
+        variant: 'danger',
+        icon: 'delete_forever'
+      },
+      width: '440px',
+      maxWidth: '95vw'
+    }).afterClosed().subscribe(confirmed => {
+      if (!confirmed) return;
+      this.accountService.deleteAccountPermanently(account.id).subscribe({
+        next: () => {
+          this.accounts.update(list => list.filter(item => item.id !== account.id));
+          this.notify(`"${account.name}" foi excluída.`);
+        },
+        error: error => {
+          if (error instanceof HttpErrorResponse && error.status === 409 && account.active) {
+            this.notify(resolveHttpErrorMessage(error), 'Arquivar', () => this.archive(account), true);
+            return;
+          }
+          this.handleActionError(error);
+        }
+      });
+    });
+  }
+
+  private openForm(data: AccountFormDialogData, onSaved: (result: FinancialAccount) => void): void {
+    const isMobile = typeof window !== 'undefined' && window.matchMedia?.(MOBILE_QUERY).matches;
+    this.dialog.open(AccountFormDialogComponent, {
+      data,
+      width: isMobile ? '100vw' : '480px',
+      maxWidth: isMobile ? '100vw' : '95vw',
+      position: isMobile ? { bottom: '0' } : undefined,
+      panelClass: isMobile ? 'nexo-bottom-sheet' : undefined,
+      autoFocus: 'first-tabbable',
+      ariaLabelledBy: 'accountFormTitle'
+    }).afterClosed().subscribe(result => {
+      if (result === DIALOG_UNAUTHORIZED) {
+        this.redirectToLogin();
+        return;
+      }
+      if (result && typeof result === 'object') {
+        onSaved(result as FinancialAccount);
+      }
+    });
+  }
+
+  private upsert(account: FinancialAccount): void {
+    this.accounts.update(list => this.sortByName([...list.filter(item => item.id !== account.id), account]));
+  }
+
+  /** Busca sem diferenciar maiúsculas e acentos ("poupanca" encontra "Poupança"). */
+  private normalize(value: string): string {
+    return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
+  }
+
+  private handleActionError(error: unknown): void {
+    if (this.handleUnauthorized(error)) return;
+    this.notify(resolveHttpErrorMessage(error), undefined, undefined, true);
+    if (error instanceof HttpErrorResponse && error.status === 404) {
+      this.loadAll();
+    }
+  }
+
+  private handleUnauthorized(error: unknown): boolean {
+    if (!isUnauthorized(error)) return false;
+    this.redirectToLogin();
+    return true;
+  }
+
+  private redirectToLogin(): void {
+    this.authService.logout();
+    this.notify('Sua sessão expirou. Entre novamente para continuar.', undefined, undefined, true);
+    this.router.navigate(['/login']);
+  }
+
+  private sortByName<T extends { name: string }>(items: T[]): T[] {
+    return [...items].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }));
+  }
+
+  private notify(message: string, actionLabel?: string, onAction?: () => void, isError = false): void {
+    const ref = this.snackBar.open(message, actionLabel ?? 'OK', {
+      duration: actionLabel ? 6000 : 3500,
+      horizontalPosition: 'center',
+      verticalPosition: 'bottom',
+      panelClass: [isError ? 'snackbar-danger' : 'snackbar-success']
+    });
+    if (onAction) {
+      ref.onAction().subscribe(() => onAction());
+    }
+  }
+}

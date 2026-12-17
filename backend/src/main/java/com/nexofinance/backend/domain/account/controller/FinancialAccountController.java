@@ -85,6 +85,16 @@ public class FinancialAccountController {
         return ResponseEntity.noContent().build();
     }
 
+    @DeleteMapping("/{id}/permanent")
+    public ResponseEntity<Void> deleteAccountPermanently(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        User user = resolveCurrentUser(principal);
+        financialAccountService.deleteAccountPermanently(id, user.getId());
+        return ResponseEntity.noContent().build();
+    }
+
     @PutMapping("/{id}/reactivate")
     public ResponseEntity<FinancialAccountResponseDTO> reactivateAccount(
             @PathVariable Long id,

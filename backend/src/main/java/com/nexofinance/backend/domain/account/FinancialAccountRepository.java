@@ -1,6 +1,8 @@
 package com.nexofinance.backend.domain.account;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -36,4 +38,14 @@ public interface FinancialAccountRepository extends JpaRepository<FinancialAccou
     );
 
     Optional<FinancialAccount> findByIdAndUser_Id(Long id, Long userId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT account FROM FinancialAccount account WHERE account.id = :id AND account.user.id = :userId")
+    Optional<FinancialAccount> findByIdAndUserIdForUpdate(@Param("id") Long id, @Param("userId") Long userId);
+
+    /**
+     * True when at least one transaction points to the account.
+     */
+    @Query(value = "SELECT EXISTS (SELECT 1 FROM transactions t WHERE t.financial_account_id = :accountId)", nativeQuery = true)
+    boolean isReferencedByTransactions(@Param("accountId") Long accountId);
 }

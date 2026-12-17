@@ -79,6 +79,18 @@
         }
       </a>
 
+      <a
+        routerLink="/accounts"
+        routerLinkActive="active"
+        class="nav-item"
+        (click)="closeMobileMenu()"
+      >
+        <mat-icon class="nav-icon">account_balance</mat-icon>
+        @if (!isSidebarCollapsed()) {
+          <span class="nav-label">Contas</span>
+        }
+      </a>
+
       <!-- Seção Administrativa Restrita a ROLE_ADMIN -->
       @if (authService.isAdmin()) {
         <div class="nav-section-title admin-section" [class.visually-hidden]="isSidebarCollapsed()">

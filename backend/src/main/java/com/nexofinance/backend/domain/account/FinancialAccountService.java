@@ -3,10 +3,12 @@ package com.nexofinance.backend.domain.account;
 import com.nexofinance.backend.domain.account.dto.FinancialAccountRequestDTO;
 import com.nexofinance.backend.domain.account.dto.FinancialAccountResponseDTO;
 import com.nexofinance.backend.domain.account.exception.FinancialAccountAlreadyExistsException;
+import com.nexofinance.backend.domain.account.exception.FinancialAccountInUseException;
 import com.nexofinance.backend.domain.account.exception.FinancialAccountNotFoundException;
 import com.nexofinance.backend.domain.user.User;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -84,6 +86,26 @@ public class FinancialAccountService {
         FinancialAccount reactivated = financialAccountRepository.saveAndFlush(account);
         log.info("Conta financeira ID {} reativada pelo usuário {}", id, userId);
         return FinancialAccountResponseDTO.fromEntity(reactivated);
+    }
+
+    @Transactional
+    public void deleteAccountPermanently(Long id, Long userId) {
+        FinancialAccount account = financialAccountRepository.findByIdAndUserIdForUpdate(id, userId)
+                .orElseThrow(() -> new FinancialAccountNotFoundException(id));
+
+        if (financialAccountRepository.isReferencedByTransactions(id)) {
+            throw new FinancialAccountInUseException(
+                    "Esta conta já foi usada em lançamentos e não pode ser excluída. Arquive-a para preservar o histórico.");
+        }
+
+        try {
+            financialAccountRepository.delete(account);
+            financialAccountRepository.flush();
+        } catch (DataIntegrityViolationException exception) {
+            throw new FinancialAccountInUseException(
+                    "Esta conta passou a ser usada e não pode mais ser excluída. Arquive-a para preservar o histórico.");
+        }
+        log.info("Conta financeira ID {} excluída definitivamente pelo usuário {}", id, userId);
     }
 
     private FinancialAccount findAccountForUser(Long id, Long userId) {

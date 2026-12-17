@@ -2,6 +2,7 @@ package com.nexofinance.backend.common.exception;
 
 import com.nexofinance.backend.domain.admin.exception.SelfModificationException;
 import com.nexofinance.backend.domain.account.exception.FinancialAccountAlreadyExistsException;
+import com.nexofinance.backend.domain.account.exception.FinancialAccountInUseException;
 import com.nexofinance.backend.domain.account.exception.FinancialAccountNotFoundException;
 import com.nexofinance.backend.domain.auth.exception.InvalidCredentialsException;
 import com.nexofinance.backend.domain.auth.exception.InvalidPasswordException;
@@ -223,6 +224,20 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(FinancialAccountAlreadyExistsException.class)
     public ResponseEntity<ErrorResponseDTO> handleFinancialAccountAlreadyExistsException(
             FinancialAccountAlreadyExistsException exception,
+            HttpServletRequest request
+    ) {
+        ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(
+                HttpStatus.CONFLICT.value(),
+                "Conflict",
+                exception.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(errorResponseDTO);
+    }
+
+    @ExceptionHandler(FinancialAccountInUseException.class)
+    public ResponseEntity<ErrorResponseDTO> handleFinancialAccountInUseException(
+            FinancialAccountInUseException exception,
             HttpServletRequest request
     ) {
         ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(
