@@ -21,6 +21,11 @@ export class CreditCardService {
     return this.http.get<CreditCard>(`${this.url}/${accountId}`);
   }
 
+  /** Fatura em que entra uma compra feita na data (AAAA-MM-DD) com este cartão. */
+  getCycleForPurchase(accountId: number, date: string): Observable<BillingCycle> {
+    return this.http.get<BillingCycle>(`${this.url}/${accountId}/cycle`, { params: new HttpParams().set('date', date) });
+  }
+
   /** Cria a conta do tipo cartão e os dados do cartão juntos. */
   createCard(request: CreditCardRequest): Observable<CreditCard> {
     return this.http.post<CreditCard>(this.url, request);

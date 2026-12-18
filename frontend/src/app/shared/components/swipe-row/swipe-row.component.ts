@@ -176,6 +176,10 @@ const DIRECTION_LOCK_THRESHOLD = 8;
     .more-btn:hover { background: var(--nexo-surface-hover); color: var(--nexo-text-primary); }
     .more-btn:focus-visible { outline: 2px solid var(--nexo-primary); outline-offset: -2px; }
     .inline-actions {
+      position: absolute;
+      top: 50%;
+      right: 12px;
+      z-index: 1;
       display: none;
       align-items: center;
       gap: 2px;
@@ -184,8 +188,9 @@ const DIRECTION_LOCK_THRESHOLD = 8;
       border-radius: 12px;
       background: var(--nexo-surface-secondary);
       border: 1px solid var(--nexo-border-subtle);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
       opacity: 0;
-      transform: translateX(6px);
+      transform: translate(6px, -50%);
       transition: opacity 0.16s ease, transform 0.16s ease;
       pointer-events: none;
     }
@@ -215,7 +220,7 @@ const DIRECTION_LOCK_THRESHOLD = 8;
       .swipe-surface:hover .inline-actions,
       .swipe-surface:focus-within .inline-actions {
         opacity: 1;
-        transform: none;
+        transform: translate(0, -50%);
         pointer-events: auto;
       }
     }

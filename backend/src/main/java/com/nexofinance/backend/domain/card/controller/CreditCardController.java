@@ -8,6 +8,7 @@ import com.nexofinance.backend.domain.user.User;
 import com.nexofinance.backend.domain.user.UserRepository;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
+import java.time.LocalDate;
 import java.util.List;
 
 /** Credit cards are identified by the id of their financial account. */
@@ -68,6 +70,16 @@ public class CreditCardController {
             @AuthenticationPrincipal UserDetails principal
     ) {
         return ResponseEntity.ok(creditCardService.listCycles(accountId, resolveCurrentUser(principal).getId(), count));
+    }
+
+    /** Fatura em que entra uma compra feita na data informada (padrão: hoje). */
+    @GetMapping("/{accountId}/cycle")
+    public ResponseEntity<BillingCycleDTO> cycleForPurchase(
+            @PathVariable Long accountId,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        return ResponseEntity.ok(creditCardService.cycleForPurchase(accountId, resolveCurrentUser(principal).getId(), date));
     }
 
     @PostMapping

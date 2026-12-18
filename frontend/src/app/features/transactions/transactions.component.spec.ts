@@ -1,0 +1,142 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { of } from 'rxjs';
+import { TransactionsComponent } from './transactions.component';
+import { TransactionFormDialogComponent, TransactionFormDialogData } from './transaction-form-dialog.component';
+import { TransactionService } from '../../core/services/transaction.service';
+import { CategoryService } from '../../core/services/category.service';
+import { AccountService } from '../../core/services/account.service';
+import { Transaction } from '../../core/models/transaction.models';
+import { FinancialAccount } from '../../core/models/account.models';
+
+describe('TransactionsComponent', () => {
+  let fixture: ComponentFixture<TransactionsComponent>;
+  let component: TransactionsComponent;
+  let txSpy: jasmine.SpyObj<TransactionService>;
+  let dialogSpy: jasmine.SpyObj<MatDialog>;
+  let snackSpy: jasmine.SpyObj<MatSnackBar>;
+  const now = '2026-12-17T10:00:00';
+
+  const card: FinancialAccount = { id: 9, userId: 1, name: 'Roxinho', institution: 'Nubank', type: 'CREDIT_CARD', active: true, createdAt: now, updatedAt: now };
+  const checking: FinancialAccount = { id: 8, userId: 1, name: 'Conta salário', institution: null, type: 'CHECKING', active: true, createdAt: now, updatedAt: now };
+
+  const tx = (id: number, changes: Partial<Transaction>): Transaction => ({
+    id, userId: 1, type: 'EXPENSE', description: 'Item ' + id, amount: 10, referenceDate: '2026-12-10', planningMonth: '2026-12',
+    paymentDate: null, categoryId: 1, categoryName: 'Alimentação', subcategoryId: null, subcategoryName: null,
+    financialAccountId: 8, financialAccountName: 'Conta salário', paymentMethod: null, status: 'PAID', createdAt: now, updatedAt: now,
+    ...changes
+  });
+
+  const salary = tx(1, { type: 'INCOME', description: 'Salário', amount: 5000, categoryName: 'Salário', referenceDate: '2026-12-05' });
+  const rent = tx(2, { description: 'Aluguel', amount: 1800, referenceDate: '2026-12-10' });
+  const market = tx(3, { description: 'Mercado', amount: 312.45, referenceDate: '2026-12-10', financialAccountId: 9, financialAccountName: 'Roxinho', status: 'PENDING', planningMonth: '2027-01' });
+  const light = tx(4, { description: 'Conta de luz', amount: 189.9, referenceDate: '2026-12-15', status: 'PENDING' });
+  const canceled = tx(5, { description: 'Cancelado', amount: 999, status: 'CANCELED' });
+
+  beforeEach(() => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date(2026, 11, 17, 9, 0));
+    txSpy = jasmine.createSpyObj<TransactionService>('TransactionService', ['getMonth', 'create', 'update', 'cancel']);
+    txSpy.getMonth.and.returnValue(of([salary, rent, market, light, canceled]));
+    const categorySpy = jasmine.createSpyObj<CategoryService>('CategoryService', ['getCategories']);
+    categorySpy.getCategories.and.returnValue(of([]));
+    const accountSpy = jasmine.createSpyObj<AccountService>('AccountService', ['getAccounts']);
+    accountSpy.getAccounts.and.returnValue(of([checking, card]));
+    dialogSpy = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
+    snackSpy = jasmine.createSpyObj<MatSnackBar>('MatSnackBar', ['open']);
+    snackSpy.open.and.returnValue({ onAction: () => of(undefined) } as never);
+
+    TestBed.configureTestingModule({
+      imports: [TransactionsComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideNoopAnimations(),
+        { provide: TransactionService, useValue: txSpy },
+        { provide: CategoryService, useValue: categorySpy },
+        { provide: AccountService, useValue: accountSpy }
+      ]
+    });
+    TestBed.overrideProvider(MatDialog, { useValue: dialogSpy });
+    TestBed.overrideProvider(MatSnackBar, { useValue: snackSpy });
+    fixture = TestBed.createComponent(TransactionsComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+  });
+
+  afterEach(() => jasmine.clock().uninstall());
+
+  function text(): string {
+    return ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s/g, ' ');
+  }
+
+  it('carrega o mês atual e soma entradas e saídas sem os cancelados', () => {
+    expect(txSpy.getMonth).toHaveBeenCalledWith('2026-12');
+    expect(component.totalIncome()).toBe(5000);
+    expect(component.totalExpense()).toBeCloseTo(2302.35, 2);
+    expect(component.balance()).toBeCloseTo(2697.65, 2);
+    expect(component.monthOnly()).toBe('Dezembro');
+    expect(component.yearOnly()).toBe('2026');
+    expect(text()).not.toContain('Cancelado');
+  });
+
+  it('agrupa por dia, do mais recente para o mais antigo', () => {
+    expect(component.groups().map(g => g.date)).toEqual(['2026-12-15', '2026-12-10', '2026-12-05']);
+    expect(component.groups()[1].total).toBeCloseTo(-2112.45, 2);
+  });
+
+  it('mostra a fatura nas compras no cartão e "A pagar" nas pendentes', () => {
+    expect(component.badge(market)).toBe('Fatura de janeiro');
+    expect(component.badge(light)).toBe('A pagar');
+    expect(component.badge(rent)).toBeNull();
+    expect(component.actionsFor(market).map(a => a.id)).toEqual(['edit', 'delete']);
+    expect(component.actionsFor(light).map(a => a.id)).toEqual(['edit', 'paid', 'delete']);
+  });
+
+  it('filtra por tipo e busca sem acento', () => {
+    component.typeFilter.set('INCOME');
+    expect(component.visible().map(t => t.description)).toEqual(['Salário']);
+    component.typeFilter.set('ALL');
+    component.search.set('salario');
+    expect(component.visible().map(t => t.description).sort()).toEqual(['Aluguel', 'Conta de luz', 'Salário']);
+  });
+
+  it('troca de mês e volta para o atual', () => {
+    component.changeMonth(-1);
+    expect(txSpy.getMonth).toHaveBeenCalledWith('2026-11');
+    expect(component.isCurrentMonth()).toBeFalse();
+    component.goToCurrentMonth();
+    expect(component.month()).toBe('2026-12');
+  });
+
+  it('excluir cancela e oferece desfazer', () => {
+    txSpy.cancel.and.returnValue(of(undefined));
+    txSpy.update.and.returnValue(of(light));
+    component.onAction(light, 'delete');
+    expect(txSpy.cancel).toHaveBeenCalledWith(4);
+    expect(snackSpy.open.calls.mostRecent().args[1]).toBe('Desfazer');
+    expect(txSpy.update).toHaveBeenCalledWith(4, jasmine.objectContaining({ status: 'PENDING' }));
+  });
+
+  it('marcar como pago envia o status e a data de pagamento', () => {
+    txSpy.update.and.returnValue(of({ ...light, status: 'PAID' }));
+    component.onAction(light, 'paid');
+    expect(txSpy.update).toHaveBeenCalledWith(4, jasmine.objectContaining({ status: 'PAID', paymentDate: '2026-12-15' }));
+  });
+
+  it('novo lançamento abre o formulário com categorias e contas; se cair em outro mês, avisa', () => {
+    dialogSpy.open.and.returnValue({ afterClosed: () => of(tx(10, { planningMonth: '2027-01', description: 'Tênis' })) } as never);
+    component.openCreate();
+    const [type, config] = dialogSpy.open.calls.mostRecent().args;
+    expect(type).toBe(TransactionFormDialogComponent);
+    expect((config!.data as TransactionFormDialogData).accounts.length).toBe(2);
+    expect(snackSpy.open.calls.mostRecent().args[0]).toBe('Despesa salva em janeiro de 2027.');
+    expect(component.transactions().some(t => t.id === 10)).toBeFalse();
+  });
+});

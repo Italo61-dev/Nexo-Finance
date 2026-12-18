@@ -178,6 +178,78 @@
   background: var(--nexo-warning-bg);
 }
 
+/* Mês */
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+
+  .figure:last-child {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-top: 10px;
+    border-top: 1px solid var(--nexo-border);
+  }
+}
+
+@media (min-width: 600px) {
+  .month-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+
+    .figure:last-child {
+      grid-column: auto;
+      flex-direction: column;
+      padding-top: 0;
+      border-top: none;
+    }
+  }
+}
+
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+
+  strong {
+    font-size: 17px;
+    font-weight: 800;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .income {
+    color: var(--nexo-primary);
+  }
+
+  .expense {
+    color: var(--nexo-danger);
+  }
+}
+
+.figure-label {
+  font-size: 12px;
+  color: var(--nexo-text-muted);
+}
+
+.pending {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--nexo-warning);
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+}
+
 /* Carteira */
 .wallet-total {
   margin: 0 0 8px;
@@ -404,9 +476,16 @@
 
   .grid {
     grid-template-areas:
-      'invoices wallet'
-      'soon wallet';
-    grid-template-rows: auto 1fr;
+      'month month'
+      'invoices wallet';
+  }
+
+  .month {
+    grid-area: month;
+  }
+
+  .month-grid strong {
+    font-size: 24px;
   }
 
   .invoices {
@@ -417,10 +496,6 @@
     grid-area: wallet;
   }
 
-  .soon {
-    grid-area: soon;
-    align-self: start;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -4,10 +4,12 @@ import { MatIconModule } from '@angular/material/icon';
 import { forkJoin } from 'rxjs';
 import { AccountService } from '../../core/services/account.service';
 import { CreditCardService } from '../../core/services/credit-card.service';
+import { TransactionService } from '../../core/services/transaction.service';
+import { Transaction } from '../../core/models/transaction.models';
 import { AuthService } from '../../core/services/auth.service';
 import { FinancialAccount, accountTypeOption } from '../../core/models/account.models';
 import { CreditCard, cardBankOption, cardTheme } from '../../core/models/credit-card.models';
-import { capitalize, dayMonth, formatMoney, parseIsoDate } from '../../core/utils/date-format.util';
+import { capitalize, dayMonth, formatCurrency, formatMoney, isoDate, monthName, parseIsoDate } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 
 export interface UpcomingInvoice {
@@ -33,6 +35,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export class HomeComponent {
   private readonly accountService = inject(AccountService);
   private readonly creditCardService = inject(CreditCardService);
+  private readonly transactionService = inject(TransactionService);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
 
@@ -40,6 +43,8 @@ export class HomeComponent {
   readonly loadError = signal<string | null>(null);
   readonly accounts = signal<FinancialAccount[]>([]);
   readonly cards = signal<CreditCard[]>([]);
+  readonly transactions = signal<Transaction[]>([]);
+  readonly monthTitle = capitalize(monthName(isoDate(0)));
 
   readonly today = signal(this.startOfToday());
   readonly todayLabel = computed(() =>
@@ -85,6 +90,12 @@ export class HomeComponent {
     return [...counts.values()].sort((a, b) => b.count - a.count);
   });
 
+  private readonly validTransactions = computed(() => this.transactions().filter(t => t.status !== 'CANCELED'));
+  readonly monthIncome = computed(() => this.sumOf('INCOME'));
+  readonly monthExpense = computed(() => this.sumOf('EXPENSE'));
+  readonly monthBalance = computed(() => this.monthIncome() - this.monthExpense());
+  readonly pendingCount = computed(() => this.validTransactions().filter(t => t.status === 'PENDING' && t.type === 'EXPENSE' && !this.isCardAccount(t.financialAccountId)).length);
+
   readonly isEmpty = computed(() => !this.loading() && !this.loadError() && this.activeAccounts().length === 0);
 
   constructor() {
@@ -94,10 +105,15 @@ export class HomeComponent {
   load(): void {
     this.loading.set(true);
     this.loadError.set(null);
-    forkJoin({ accounts: this.accountService.getAccounts(), cards: this.creditCardService.getCards() }).subscribe({
-      next: ({ accounts, cards }) => {
+    forkJoin({
+      accounts: this.accountService.getAccounts(),
+      cards: this.creditCardService.getCards(),
+      transactions: this.transactionService.getMonth(isoDate(0).slice(0, 7))
+    }).subscribe({
+      next: ({ accounts, cards, transactions }) => {
         this.accounts.set(accounts);
         this.cards.set(cards);
+        this.transactions.set(transactions);
         this.loading.set(false);
       },
       error: error => {
@@ -116,6 +132,18 @@ export class HomeComponent {
     if (invoice.daysUntilDue <= 3) return 'soon';
     if (invoice.daysUntilDue <= 7) return 'week';
     return 'later';
+  }
+
+  money(value: number): string {
+    return formatCurrency(value);
+  }
+
+  private sumOf(type: Transaction['type']): number {
+    return this.validTransactions().filter(t => t.type === type).reduce((sum, t) => sum + Number(t.amount), 0);
+  }
+
+  private isCardAccount(id: number | null): boolean {
+    return id !== null && this.cards().some(card => card.accountId === id);
   }
 
   private startOfToday(): Date {

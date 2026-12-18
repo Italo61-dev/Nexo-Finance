@@ -7,6 +7,8 @@ import { of, throwError } from 'rxjs';
 import { HomeComponent } from './home.component';
 import { AccountService } from '../../core/services/account.service';
 import { CreditCardService } from '../../core/services/credit-card.service';
+import { TransactionService } from '../../core/services/transaction.service';
+import { Transaction } from '../../core/models/transaction.models';
 import { FinancialAccount } from '../../core/models/account.models';
 import { CreditCard } from '../../core/models/credit-card.models';
 
@@ -15,6 +17,7 @@ describe('HomeComponent', () => {
   let component: HomeComponent;
   let accountSpy: jasmine.SpyObj<AccountService>;
   let cardSpy: jasmine.SpyObj<CreditCardService>;
+  let txSpy: jasmine.SpyObj<TransactionService>;
   const now = '2026-12-17T10:00:00';
 
   const account = (id: number, name: string, type: FinancialAccount['type']): FinancialAccount =>
@@ -25,13 +28,15 @@ describe('HomeComponent', () => {
     openCycle: { purchasesFrom: '2026-12-01', purchasesUntil: closing, closingDate: closing, dueDate: due, planningMonth: '2026-12' }
   });
 
-  function setup(accounts: FinancialAccount[], cards: CreditCard[]): void {
+  function setup(accounts: FinancialAccount[], cards: CreditCard[], transactions: Transaction[] = []): void {
     jasmine.clock().install();
     jasmine.clock().mockDate(new Date(2026, 11, 17, 9, 0));
     accountSpy = jasmine.createSpyObj<AccountService>('AccountService', ['getAccounts']);
     cardSpy = jasmine.createSpyObj<CreditCardService>('CreditCardService', ['getCards']);
     accountSpy.getAccounts.and.returnValue(of(accounts));
     cardSpy.getCards.and.returnValue(of(cards));
+    txSpy = jasmine.createSpyObj<TransactionService>('TransactionService', ['getMonth']);
+    txSpy.getMonth.and.returnValue(of(transactions));
     TestBed.configureTestingModule({
       imports: [HomeComponent],
       providers: [
@@ -39,7 +44,8 @@ describe('HomeComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: AccountService, useValue: accountSpy },
-        { provide: CreditCardService, useValue: cardSpy }
+        { provide: CreditCardService, useValue: cardSpy },
+        { provide: TransactionService, useValue: txSpy }
       ]
     });
     fixture = TestBed.createComponent(HomeComponent);
@@ -84,5 +90,18 @@ describe('HomeComponent', () => {
     component.load();
     fixture.detectChanges();
     expect(text()).toContain('Não foi possível carregar');
+  });
+
+  it('mostra entradas, saídas e saldo do mês, sem contar cancelados', () => {
+    const tx = (id: number, type: Transaction['type'], amount: number, status: Transaction['status']) =>
+      ({ id, type, amount, status, financialAccountId: null, planningMonth: '2026-12' } as Transaction);
+    setup([account(1, 'Conta', 'CHECKING')], [], [
+      tx(1, 'INCOME', 5000, 'PAID'), tx(2, 'EXPENSE', 1200.5, 'PAID'), tx(3, 'EXPENSE', 300, 'PENDING'), tx(4, 'EXPENSE', 999, 'CANCELED')
+    ]);
+    expect(txSpy.getMonth).toHaveBeenCalledWith('2026-12');
+    expect(component.monthIncome()).toBe(5000);
+    expect(component.monthExpense()).toBe(1500.5);
+    expect(component.monthBalance()).toBe(3499.5);
+    expect(text()).toContain('1 conta a pagar neste mês');
   });
 });

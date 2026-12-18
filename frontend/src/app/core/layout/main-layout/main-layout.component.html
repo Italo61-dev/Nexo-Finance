@@ -68,6 +68,18 @@
       </a>
 
       <a
+        routerLink="/transactions"
+        routerLinkActive="active"
+        class="nav-item"
+        (click)="closeMobileMenu()"
+      >
+        <mat-icon class="nav-icon">receipt_long</mat-icon>
+        @if (!isSidebarCollapsed()) {
+          <span class="nav-label">Lançamentos</span>
+        }
+      </a>
+
+      <a
         routerLink="/categories"
         routerLinkActive="active"
         class="nav-item"
