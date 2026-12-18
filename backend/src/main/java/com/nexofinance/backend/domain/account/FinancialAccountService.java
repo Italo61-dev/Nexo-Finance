@@ -1,6 +1,7 @@
 package com.nexofinance.backend.domain.account;
 
 import com.nexofinance.backend.domain.account.dto.FinancialAccountRequestDTO;
+import com.nexofinance.backend.domain.card.CreditCardRepository;
 import com.nexofinance.backend.domain.account.dto.FinancialAccountResponseDTO;
 import com.nexofinance.backend.domain.account.exception.FinancialAccountAlreadyExistsException;
 import com.nexofinance.backend.domain.account.exception.FinancialAccountInUseException;
@@ -20,6 +21,7 @@ import java.util.List;
 public class FinancialAccountService {
 
     private final FinancialAccountRepository financialAccountRepository;
+    private final CreditCardRepository creditCardRepository;
 
     @Transactional(readOnly = true)
     public List<FinancialAccountResponseDTO> listAccounts(Long userId, boolean includeInactiveAccounts) {
@@ -63,6 +65,10 @@ public class FinancialAccountService {
             throw new FinancialAccountAlreadyExistsException(name);
         }
 
+        if (account.getType() != request.type() && creditCardRepository.existsByAccount_Id(id)) {
+            throw new IllegalArgumentException("Esta conta tem dados de cartão de crédito e não pode mudar de tipo.");
+        }
+
         account.setName(name);
         account.setInstitution(normalizeInstitution(request.institution()));
         account.setType(request.type());
@@ -99,6 +105,7 @@ public class FinancialAccountService {
         }
 
         try {
+            creditCardRepository.findByAccountIdAndUserId(id, userId).ifPresent(creditCardRepository::delete);
             financialAccountRepository.delete(account);
             financialAccountRepository.flush();
         } catch (DataIntegrityViolationException exception) {

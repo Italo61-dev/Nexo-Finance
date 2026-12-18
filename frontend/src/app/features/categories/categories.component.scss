@@ -115,3 +115,14 @@
     transition: none;
   }
 }
+
+/* Botão de criar dentro da caixa vazia: só no computador (no celular há o botão flutuante) */
+.invite-btn {
+  display: none !important;
+}
+
+@media (min-width: 768px) {
+  .invite-btn {
+    display: inline-flex !important;
+  }
+}

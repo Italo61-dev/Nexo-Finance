@@ -2,13 +2,15 @@
   <!-- Topo -->
   <header class="top">
     <div class="top-text">
-      <h1>Contas</h1>
+      <h1>Carteira</h1>
       <p class="top-caption">{{ caption() }}</p>
     </div>
-    <button type="button" class="new-btn" (click)="openCreate()">
-      <mat-icon>add</mat-icon>
-      Nova conta
-    </button>
+    @if (!showsFirstItemInvite()) {
+      <button type="button" class="new-btn" (click)="openCreate()">
+        <mat-icon>add</mat-icon>
+        Adicionar
+      </button>
+    }
   </header>
 
   <!-- Abas -->
@@ -44,8 +46,8 @@
       <mat-icon aria-hidden="true">search</mat-icon>
       <input
         type="search"
-        placeholder="Buscar conta ou instituição"
-        aria-label="Buscar conta ou instituição"
+        placeholder="Buscar na carteira"
+        aria-label="Buscar na carteira"
         [value]="search()"
         (input)="onSearch($event)"
       >
@@ -72,7 +74,7 @@
     class="content"
   >
     @if (loading()) {
-      <div class="list-card skeleton-card" aria-busy="true" aria-label="Carregando contas">
+      <div class="list-card skeleton-card" aria-busy="true" aria-label="Carregando a carteira">
         <nexo-skeleton-loader variant="rectangular" height="52px" [count]="4"></nexo-skeleton-loader>
       </div>
     } @else if (loadError()) {
@@ -87,25 +89,26 @@
     } @else if (visibleAccounts().length === 0) {
       <div class="list-card empty-card">
         @if (hasActiveFilters()) {
-          <nexo-empty-state icon="search_off" title="Nada encontrado" description="Nenhuma conta corresponde à busca.">
+          <nexo-empty-state icon="search_off" title="Nada encontrado" description="Nada na sua carteira corresponde à busca.">
             <button mat-stroked-button type="button" (click)="clearFilters()">Limpar filtros</button>
           </nexo-empty-state>
         } @else if (view() === 'ACTIVE') {
           <nexo-empty-state
-            icon="account_balance"
-            title="Cadastre sua primeira conta"
-            description="Conta corrente, poupança, cartão ou carteira: diga de onde sai e para onde vai o seu dinheiro."
+            icon="account_balance_wallet"
+            title="Sua carteira está vazia"
+            description="Adicione contas, cartões e dinheiro em espécie: de onde sai e para onde vai o seu dinheiro."
           >
-            <button mat-flat-button type="button" class="primary-btn" (click)="openCreate()">
+            <!-- No computador o botão fica aqui; no celular, o botão flutuante faz esse papel -->
+            <button mat-flat-button type="button" class="primary-btn invite-btn" (click)="openCreate()">
               <mat-icon>add</mat-icon>
-              Nova conta
+              Adicionar
             </button>
           </nexo-empty-state>
         } @else {
           <nexo-empty-state
             icon="inventory_2"
             title="Nada arquivado"
-            description="Contas arquivadas somem das opções, mas o histórico continua guardado. Você pode restaurá-las aqui."
+            description="Itens arquivados somem das opções, mas o histórico continua guardado. Você pode restaurá-las aqui."
           ></nexo-empty-state>
         }
       </div>
@@ -119,17 +122,23 @@
               (action)="onAction(account, $event)"
             >
               <div class="row static">
-                <span
-                  class="avatar"
-                  [class.muted]="!account.active"
-                  [attr.data-type]="account.type"
-                  aria-hidden="true"
-                >
-                  <mat-icon>{{ account.active ? typeIcon(account.type) : 'inventory_2' }}</mat-icon>
-                </span>
+                @if (bankLogo(account); as logo) {
+                  <span class="avatar logo" [class.faded]="!account.active" aria-hidden="true">
+                    <img [src]="logo" alt="">
+                  </span>
+                } @else {
+                  <span
+                    class="avatar"
+                    [class.muted]="!account.active"
+                    [attr.data-type]="account.type"
+                    aria-hidden="true"
+                  >
+                    <mat-icon>{{ account.active ? typeIcon(account.type) : 'inventory_2' }}</mat-icon>
+                  </span>
+                }
                 <span class="row-text">
                   <span class="row-title">{{ account.name }}</span>
-                  <span class="row-meta">{{ meta(account) }}</span>
+                  <span class="row-meta" [class.warn]="account.type === 'CREDIT_CARD' && account.active && !cardOf(account)">{{ meta(account) }}</span>
                 </span>
               </div>
             </nexo-swipe-row>
@@ -139,7 +148,7 @@
       <p class="hint">
         <mat-icon aria-hidden="true">swipe_left</mat-icon>
         @if (view() === 'ACTIVE') {
-          Deslize uma conta para a esquerda para editar, arquivar ou excluir.
+          Deslize um item para a esquerda para editar, arquivar ou excluir.
         } @else {
           Deslize para restaurar ou excluir de vez.
         }
@@ -148,7 +157,7 @@
   </main>
 
   <!-- Botão flutuante (celular) -->
-  <button type="button" class="fab" (click)="openCreate()" aria-label="Nova conta">
+  <button type="button" class="fab" (click)="openCreate()" aria-label="Adicionar à carteira">
     <mat-icon>add</mat-icon>
   </button>
 </div>

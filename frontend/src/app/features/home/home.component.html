@@ -1,96 +1,100 @@
-<div class="home-container">
-  <!-- Top Navigation Bar -->
-  <mat-toolbar class="home-toolbar">
-    <div class="toolbar-brand">
-      <div class="logo-circle">
-        <mat-icon>account_balance_wallet</mat-icon>
+<div class="home">
+  <header class="hero">
+    <p class="hero-date">{{ todayLabel() }}</p>
+    <h1>Início</h1>
+  </header>
+
+  @if (loading()) {
+    <div class="grid" aria-busy="true" aria-label="Carregando o resumo">
+      <section class="panel skeleton"></section>
+      <section class="panel skeleton"></section>
+    </div>
+  } @else if (loadError()) {
+    <section class="panel message" role="alert">
+      <mat-icon>cloud_off</mat-icon>
+      <div>
+        <p class="message-title">Não foi possível carregar</p>
+        <p class="message-text">{{ loadError() }}</p>
       </div>
-      <span class="brand-text">Nexo Finance</span>
-    </div>
-
-    <span class="toolbar-spacer"></span>
-
-    <div class="user-actions">
-      @if (authService.isAdmin()) {
-        <button mat-flat-button color="primary" class="admin-panel-btn" (click)="goToAdmin()">
-          <mat-icon>admin_panel_settings</mat-icon>
-          <span>Painel Admin</span>
-        </button>
-      }
-
-      <mat-chip class="auth-chip" highlighted>
-        <mat-icon matChipAvatar>verified_user</mat-icon>
-        {{ authService.isAdmin() ? 'Administrador' : 'Sessão Autenticada' }}
-      </mat-chip>
-
-      <button mat-stroked-button color="warn" (click)="onLogout()" class="logout-button">
-        <mat-icon>logout</mat-icon>
-        <span>Sair</span>
-      </button>
-    </div>
-  </mat-toolbar>
-
-  <!-- Main Content Dashboard Preview -->
-  <main class="dashboard-content">
-    <!-- Welcome Hero Card -->
-    <mat-card class="welcome-card" appearance="outlined">
-      <mat-card-content>
-        <div class="welcome-header">
-          <div class="welcome-icon-box">
-            <mat-icon>rocket_launch</mat-icon>
-          </div>
-          <div>
-            <h1 class="welcome-title">Bem-vindo ao Nexo Finance!</h1>
-            <p class="welcome-subtitle">
-              Sua autenticação via JWT foi validada com sucesso pelo backend Spring Boot.
-            </p>
-          </div>
+      <button type="button" class="ghost-btn" (click)="load()">Tentar de novo</button>
+    </section>
+  } @else if (isEmpty()) {
+    <section class="panel welcome">
+      <span class="welcome-icon"><mat-icon>account_balance_wallet</mat-icon></span>
+      <h2>Comece pela sua carteira</h2>
+      <p>Adicione suas contas, cartões e dinheiro em espécie. Depois é só registrar os lançamentos.</p>
+      <a routerLink="/accounts" class="primary-btn">
+        <mat-icon>add</mat-icon>
+        Adicionar à carteira
+      </a>
+    </section>
+  } @else {
+    <div class="grid">
+      <!-- Faturas -->
+      <section class="panel invoices" aria-labelledby="invoicesTitle">
+        <div class="panel-head">
+          <h2 id="invoicesTitle">Próximas faturas</h2>
+          @if (invoices().length > 0) {
+            <span class="panel-hint">Limite total {{ totalLimitLabel() }}</span>
+          }
         </div>
 
-        <div class="token-banner">
-          <mat-icon class="shield-icon">security</mat-icon>
-          <div class="token-details">
-            <strong>Token JWT Ativo:</strong>
-            <span class="token-code">{{ tokenPreview ? (tokenPreview.substring(0, 32) + '...') : 'Disponível na sessão' }}</span>
+        @if (invoices().length === 0) {
+          <div class="inline-empty">
+            <mat-icon>credit_card</mat-icon>
+            <p>Nenhum cartão de crédito. Cadastre um para acompanhar fechamento e vencimento.</p>
+            <a routerLink="/accounts" class="link">Adicionar cartão</a>
           </div>
+        } @else {
+          <ul class="invoice-list" role="list">
+            @for (invoice of invoices(); track invoice.card.accountId) {
+              <li class="invoice" [attr.data-urgency]="urgency(invoice)">
+                <span class="card-chip" [style.background]="invoice.color" aria-hidden="true">
+                  @if (invoice.logo) {
+                    <img [src]="invoice.logo" alt="">
+                  } @else {
+                    <mat-icon>credit_card</mat-icon>
+                  }
+                </span>
+                <span class="invoice-text">
+                  <span class="invoice-name">{{ invoice.card.name }}</span>
+                  <span class="invoice-meta">Fecha {{ invoice.closing }} · final {{ invoice.card.lastFourDigits }}</span>
+                </span>
+                <span class="invoice-due">
+                  <span class="due-date">{{ invoice.due }}</span>
+                  <span class="due-badge">{{ invoice.dueLabel }}</span>
+                </span>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
+      <!-- Carteira -->
+      <section class="panel wallet" aria-labelledby="walletTitle">
+        <div class="panel-head">
+          <h2 id="walletTitle">Sua carteira</h2>
+          <a routerLink="/accounts" class="link">Ver tudo</a>
         </div>
-      </mat-card-content>
-    </mat-card>
+        <p class="wallet-total">
+          <strong>{{ activeAccounts().length }}</strong>
+          {{ activeAccounts().length === 1 ? 'item ativo' : 'itens ativos' }}
+        </p>
+        <ul class="wallet-list" role="list">
+          @for (item of walletSummary(); track item.type) {
+            <li>
+              <span class="type-icon" [attr.data-type]="item.type"><mat-icon>{{ item.icon }}</mat-icon></span>
+              <span class="wallet-label">{{ item.label }}</span>
+              <span class="wallet-count">{{ item.count }}</span>
+            </li>
+          }
+        </ul>
+      </section>
 
-    <!-- Financial Cards Preview (Fases 3 e 4) -->
-    <div class="metrics-grid">
-      <mat-card class="metric-card balance-card" appearance="outlined">
-        <mat-card-content>
-          <div class="metric-header">
-            <span>Saldo Total</span>
-            <mat-icon class="metric-icon">account_balance</mat-icon>
-          </div>
-          <h2 class="metric-value">R$ 0,00</h2>
-          <p class="metric-note">Pronto para receber seus primeiros lançamentos</p>
-        </mat-card-content>
-      </mat-card>
-
-      <mat-card class="metric-card income-card" appearance="outlined">
-        <mat-card-content>
-          <div class="metric-header">
-            <span>Receitas</span>
-            <mat-icon class="metric-icon text-success">arrow_downward</mat-icon>
-          </div>
-          <h2 class="metric-value text-success">R$ 0,00</h2>
-          <p class="metric-note">Fase 3 - Categorias e Lançamentos</p>
-        </mat-card-content>
-      </mat-card>
-
-      <mat-card class="metric-card expense-card" appearance="outlined">
-        <mat-card-content>
-          <div class="metric-header">
-            <span>Despesas</span>
-            <mat-icon class="metric-icon text-danger">arrow_upward</mat-icon>
-          </div>
-          <h2 class="metric-value text-danger">R$ 0,00</h2>
-          <p class="metric-note">Fase 3 - Categorias e Lançamentos</p>
-        </mat-card-content>
-      </mat-card>
+      <p class="soon">
+        <mat-icon aria-hidden="true">schedule</mat-icon>
+        Saldo e gastos do mês vão aparecer aqui quando os lançamentos chegarem.
+      </p>
     </div>
-  </main>
+  }
 </div>

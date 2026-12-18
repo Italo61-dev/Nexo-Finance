@@ -28,19 +28,43 @@ describe('AccountFormDialogComponent', () => {
     fixture.detectChanges();
   }
 
-  function errorText(): string {
-    return (fixture.nativeElement.querySelector('.field-error') as HTMLElement).textContent?.trim() ?? '';
+  function el(): HTMLElement {
+    return fixture.nativeElement as HTMLElement;
   }
 
-  it('mostra os 6 tipos de conta, com conta corrente marcada por padrão', () => {
+  function errorText(): string {
+    return (el().querySelector('.field-error') as HTMLElement).textContent?.trim() ?? '';
+  }
+
+  function tapType(label: string): void {
+    const row = [...el().querySelectorAll<HTMLButtonElement>('.type-row')].find(b => b.textContent?.includes(label));
+    row!.click();
+    fixture.detectChanges();
+  }
+
+  it('ao criar, começa pela escolha do tipo, sem campos de texto', () => {
     setup();
-    const options = fixture.nativeElement.querySelectorAll('.type-option') as NodeListOf<HTMLElement>;
-    expect(options.length).toBe(6);
-    expect(component.form.controls.type.value).toBe('CHECKING');
+    expect(el().textContent).toContain('O que você quer adicionar?');
+    expect(el().querySelectorAll('.type-row').length).toBe(6);
+    expect(el().querySelector('#accountNameInput')).toBeNull();
+    expect(el().textContent).toContain('Limite, fatura e datas de fechamento');
+  });
+
+  it('depois de escolher o tipo, mostra os dados com o tipo escolhido e permite trocar', () => {
+    setup();
+    tapType('Poupança');
+    expect(el().querySelector('#accountNameInput')).not.toBeNull();
+    expect(el().textContent).toContain('Adicionar poupança');
+    expect(el().querySelector('.type-summary')?.textContent).toContain('Poupança');
+
+    (el().querySelector('.type-summary') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el().textContent).toContain('O que você quer adicionar?');
   });
 
   it('não envia nome vazio', () => {
     setup();
+    tapType('Conta corrente');
     component.form.controls.name.setValue('  ');
     component.onSubmit();
     fixture.detectChanges();
@@ -48,22 +72,40 @@ describe('AccountFormDialogComponent', () => {
     expect(errorText()).toBe('O nome é obrigatório.');
   });
 
-  it('envia sem espaços nas pontas e manda instituição vazia como null', () => {
+  it('envia sem espaços nas pontas, com o tipo escolhido e instituição vazia como null', () => {
     setup();
-    component.form.setValue({ name: ' Carteira ', institution: '   ', type: 'WALLET' });
+    tapType('Dinheiro em espécie');
+    component.form.setValue({ name: ' Carteira ', institution: '   ' });
     component.onSubmit();
     expect(saveSpy).toHaveBeenCalledWith({ name: 'Carteira', institution: null, type: 'WALLET' });
     expect(dialogRefSpy.close).toHaveBeenCalledWith({ id: 1, name: 'Nubank' });
   });
 
-  it('preenche os campos ao editar', () => {
-    setup({ mode: 'edit', initial: { name: 'Nubank', institution: 'Nu', type: 'CREDIT_CARD' } });
-    expect(component.form.getRawValue()).toEqual({ name: 'Nubank', institution: 'Nu', type: 'CREDIT_CARD' });
-    expect(fixture.nativeElement.textContent).toContain('Editar conta');
+  it('escolher "Cartão de crédito" segue direto para o cadastro do cartão', () => {
+    setup();
+    tapType('Cartão de crédito');
+    expect(saveSpy).not.toHaveBeenCalled();
+    expect(dialogRefSpy.close).toHaveBeenCalledWith({ openCardWizard: true, name: '' });
+  });
+
+  it('ao editar, abre direto nos dados; trocar o tipo não oferece cartão de crédito', () => {
+    setup({ mode: 'edit', initial: { name: 'Reserva', institution: 'Nu', type: 'SAVINGS' } });
+    expect(component.form.getRawValue()).toEqual({ name: 'Reserva', institution: 'Nu' });
+    expect(el().textContent).toContain('Editar poupança');
+    expect(el().querySelector('[aria-label="Voltar para a escolha do tipo"]')).toBeNull();
+
+    (el().querySelector('.type-summary') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el().querySelectorAll('.type-row').length).toBe(5);
+    expect(el().textContent).not.toContain('Cartão de crédito');
+    tapType('Investimento');
+    component.onSubmit();
+    expect(saveSpy).toHaveBeenCalledWith({ name: 'Reserva', institution: 'Nu', type: 'INVESTMENT' });
   });
 
   it('mostra a mensagem da API quando o nome já existe e mantém o formulário aberto', () => {
     setup();
+    tapType('Conta corrente');
     saveSpy.and.returnValue(throwError(() => new HttpErrorResponse({
       status: 409,
       error: { status: 409, message: "Já existe uma conta chamada 'Nubank' (inclusive entre as arquivadas)" }
@@ -77,6 +119,7 @@ describe('AccountFormDialogComponent', () => {
 
   it('fecha avisando sessão expirada', () => {
     setup();
+    tapType('Conta corrente');
     saveSpy.and.returnValue(throwError(() => new HttpErrorResponse({ status: 401 })));
     component.form.controls.name.setValue('Nubank');
     component.onSubmit();

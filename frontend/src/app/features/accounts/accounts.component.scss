@@ -24,3 +24,37 @@
     background: var(--nexo-surface-secondary);
   }
 }
+
+/* Cartão com banco conhecido: logo oficial sobre fundo branco */
+.avatar.logo {
+  padding: 5px;
+  box-sizing: border-box;
+  background: #fff;
+  border: 1px solid var(--nexo-border-subtle);
+
+  img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+
+  &.faded {
+    opacity: 0.5;
+    filter: grayscale(1);
+  }
+}
+
+.row-meta.warn {
+  color: var(--nexo-warning);
+}
+
+/* Botão de adicionar dentro da caixa vazia: só no computador (no celular há o botão flutuante) */
+.invite-btn {
+  display: none !important;
+}
+
+@media (min-width: 768px) {
+  .invite-btn {
+    display: inline-flex !important;
+  }
+}

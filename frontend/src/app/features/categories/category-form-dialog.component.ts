@@ -123,20 +123,22 @@ export const DIALOG_UNAUTHORIZED = 'UNAUTHORIZED' as const;
       width: 100%;
       box-sizing: border-box;
     }
-    :host-context(.nexo-bottom-sheet) .form-dialog {
-      border-radius: 24px 24px 0 0;
-      padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+    @media (max-width: 600px) {
+      .form-dialog {
+        border-radius: 24px 24px 0 0;
+        padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+      }
+      .form-dialog::before {
+        content: '';
+        align-self: center;
+        width: 40px;
+        height: 4px;
+        margin: -0.5rem 0 -0.25rem;
+        border-radius: 999px;
+        background: var(--nexo-border);
+      }
+      .dialog-footer button { flex: 1; min-height: 46px; }
     }
-    :host-context(.nexo-bottom-sheet) .form-dialog::before {
-      content: '';
-      align-self: center;
-      width: 40px;
-      height: 4px;
-      margin: -0.5rem 0 -0.25rem;
-      border-radius: 999px;
-      background: var(--nexo-border);
-    }
-    :host-context(.nexo-bottom-sheet) .dialog-footer button { flex: 1; min-height: 46px; }
     .dialog-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
     .dialog-title { margin: 0; font-size: 1.15rem; font-weight: 700; }
     .icon-btn {

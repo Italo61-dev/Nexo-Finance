@@ -1,0 +1,85 @@
+databaseChangeLog:
+  - changeSet:
+      id: 016-create-table-credit-cards
+      author: italo
+      comment: "Credit card data and billing cycle configuration, one row per CREDIT_CARD financial account (Issues #86 and #99)."
+      changes:
+        - createTable:
+            tableName: CREDIT_CARDS
+            remarks: "Credit card details for financial accounts of type CREDIT_CARD. Never stores the full card number."
+            columns:
+              - column:
+                  name: ID
+                  type: BIGSERIAL
+                  remarks: "Unique identifier of the credit card (auto-increment primary key)."
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: FINANCIAL_ACCOUNT_ID
+                  type: BIGINT
+                  remarks: "Financial account (type CREDIT_CARD) this card belongs to. Its NAME is the card nickname and INSTITUTION the bank name."
+                  constraints:
+                    nullable: false
+                    unique: true
+                    uniqueConstraintName: UK_CREDIT_CARD_ACCOUNT
+                    foreignKeyName: FK_CREDIT_CARD_ACCOUNT
+                    references: FINANCIAL_ACCOUNTS(ID)
+                    deleteCascade: true
+              - column:
+                  name: BANK
+                  type: VARCHAR(30)
+                  remarks: "Issuing bank code (NUBANK, ITAU, ...) or OTHER."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CARD_COLOR
+                  type: VARCHAR(20)
+                  remarks: "Card color chosen when the bank is OTHER (GREEN, GRAPHITE, BLUE, WINE, GOLD, ROSE)."
+              - column:
+                  name: LAST_FOUR_DIGITS
+                  type: VARCHAR(4)
+                  remarks: "Last four digits of the card, only for recognition."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREDIT_LIMIT
+                  type: NUMERIC(15,2)
+                  remarks: "Informative credit limit; purchases are never blocked by it."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: DUE_DAY
+                  type: SMALLINT
+                  remarks: "Invoice due day of month (1-31); missing days fall back to the last day of the month."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CLOSING_DAYS_BEFORE_DUE
+                  type: SMALLINT
+                  remarks: "How many days before the due date the invoice closes (1-25)."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  remarks: "Timestamp when the record was created."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: UPDATED_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  remarks: "Timestamp when the record was last updated."
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: >
+              ALTER TABLE CREDIT_CARDS
+                ADD CONSTRAINT CK_CREDIT_CARD_BANK CHECK (BANK IN ('NUBANK', 'INTER', 'ITAU', 'BRADESCO', 'SANTANDER', 'BANCO_DO_BRASIL', 'CAIXA', 'C6', 'XP', 'BTG', 'MERCADO_PAGO', 'PICPAY', 'OTHER')),
+                ADD CONSTRAINT CK_CREDIT_CARD_COLOR CHECK (CARD_COLOR IS NULL OR CARD_COLOR IN ('GREEN', 'GRAPHITE', 'BLUE', 'WINE', 'GOLD', 'ROSE')),
+                ADD CONSTRAINT CK_CREDIT_CARD_LAST_FOUR CHECK (LAST_FOUR_DIGITS ~ '^[0-9]{4}$'),
+                ADD CONSTRAINT CK_CREDIT_CARD_LIMIT CHECK (CREDIT_LIMIT > 0),
+                ADD CONSTRAINT CK_CREDIT_CARD_DUE_DAY CHECK (DUE_DAY BETWEEN 1 AND 31),
+                ADD CONSTRAINT CK_CREDIT_CARD_CLOSING_DAYS CHECK (CLOSING_DAYS_BEFORE_DUE BETWEEN 1 AND 25);
