@@ -1,0 +1,26 @@
+@use '../../shared/styles/list-page';
+
+/* Cor do ícone por tipo de conta (somente tokens do tema). */
+.avatar:not(.muted) {
+  &[data-type='CHECKING'] {
+    color: var(--nexo-info);
+    background: var(--nexo-info-bg);
+  }
+
+  &[data-type='SAVINGS'],
+  &[data-type='INVESTMENT'] {
+    color: var(--nexo-primary);
+    background: var(--nexo-success-bg);
+  }
+
+  &[data-type='CREDIT_CARD'] {
+    color: var(--nexo-warning);
+    background: var(--nexo-warning-bg);
+  }
+
+  &[data-type='WALLET'],
+  &[data-type='OTHER'] {
+    color: var(--nexo-text-secondary);
+    background: var(--nexo-surface-secondary);
+  }
+}
