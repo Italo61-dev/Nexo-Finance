@@ -36,7 +36,6 @@ const ARCHIVED_ACTIONS: SwipeAction[] = [
   { id: 'delete', label: 'Excluir', icon: 'delete_forever', tone: 'danger' }
 ];
 
-const MOBILE_QUERY = '(max-width: 600px)';
 
 @Component({
   selector: 'app-categories',
@@ -112,6 +111,10 @@ export class CategoriesComponent implements OnInit {
   readonly globalCount = computed(() => this.categories().length - this.customCount());
   readonly archivedCount = computed(() => this.archivedCategories().length + this.archivedSubcategories().length);
   readonly hasActiveFilters = computed(() => !!this.query() || this.typeFilter() !== 'ALL');
+  /** Sem categorias próprias: o botão de criar aparece dentro da caixa vazia, e não no topo. */
+  readonly showsFirstCategoryInvite = computed(
+    () => !this.loading() && !this.loadError() && this.view() === 'ACTIVE' && this.customCount() === 0 && !this.hasActiveFilters()
+  );
 
   ngOnInit(): void {
     this.loadAll();
@@ -376,13 +379,11 @@ export class CategoriesComponent implements OnInit {
   }
 
   private openForm<T>(data: CategoryFormDialogData, onSaved: (result: T) => void): void {
-    const isMobile = typeof window !== 'undefined' && window.matchMedia?.(MOBILE_QUERY).matches;
     const dialogRef = this.dialog.open(CategoryFormDialogComponent, {
       data,
-      width: isMobile ? '100vw' : '440px',
-      maxWidth: isMobile ? '100vw' : '95vw',
-      position: isMobile ? { bottom: '0' } : undefined,
-      panelClass: isMobile ? 'nexo-bottom-sheet' : undefined,
+      width: '440px',
+      maxWidth: '100vw',
+      panelClass: 'nexo-sheet',
       autoFocus: 'first-tabbable',
       ariaLabelledBy: 'categoryFormTitle'
     });

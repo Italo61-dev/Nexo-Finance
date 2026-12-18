@@ -114,12 +114,20 @@ describe('SwipeRowComponent', () => {
     expect(more.getAttribute('aria-label')).toBe('Mais opções de Pets');
   });
 
+  it('no computador, as ações também ficam direto na linha', () => {
+    const inline = fixture.nativeElement.querySelector('nexo-swipe-row').querySelectorAll('.inline-action') as NodeListOf<HTMLButtonElement>;
+    expect(inline.length).toBe(host.actions().length);
+    inline[inline.length - 1].click();
+    expect(host.last).toBe(host.actions()[host.actions().length - 1].id);
+  });
+
   it('sem ações não mostra botões nem permite deslizar', () => {
     host.actions.set([]);
     fixture.detectChanges();
     drag(surfaces()[0], -120);
 
     expect(fixture.nativeElement.querySelector('.more-btn')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.inline-action')).toBeNull();
     expect(rows()[0].classList).not.toContain('is-open');
   });
 });

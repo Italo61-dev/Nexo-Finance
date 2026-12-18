@@ -23,16 +23,18 @@ export interface AccountTypeOption {
   value: AccountType;
   label: string;
   icon: string;
+  /** Frase curta que ajuda a escolher o tipo. */
+  description: string;
 }
 
 /** Rótulos e ícones de cada tipo de conta, na ordem exibida no formulário. */
 export const ACCOUNT_TYPE_OPTIONS: readonly AccountTypeOption[] = [
-  { value: 'CHECKING', label: 'Conta corrente', icon: 'account_balance' },
-  { value: 'SAVINGS', label: 'Poupança', icon: 'savings' },
-  { value: 'CREDIT_CARD', label: 'Cartão de crédito', icon: 'credit_card' },
-  { value: 'WALLET', label: 'Carteira', icon: 'account_balance_wallet' },
-  { value: 'INVESTMENT', label: 'Investimento', icon: 'show_chart' },
-  { value: 'OTHER', label: 'Outro', icon: 'more_horiz' }
+  { value: 'CHECKING', label: 'Conta corrente', icon: 'account_balance', description: 'Salário, Pix e contas do dia a dia' },
+  { value: 'SAVINGS', label: 'Poupança', icon: 'savings', description: 'Dinheiro guardado que rende' },
+  { value: 'CREDIT_CARD', label: 'Cartão de crédito', icon: 'credit_card', description: 'Limite, fatura e datas de fechamento' },
+  { value: 'WALLET', label: 'Dinheiro em espécie', icon: 'payments', description: 'Notas e moedas no bolso' },
+  { value: 'INVESTMENT', label: 'Investimento', icon: 'show_chart', description: 'Corretora, CDB, Tesouro, ações' },
+  { value: 'OTHER', label: 'Outro', icon: 'more_horiz', description: 'Vale-refeição ou qualquer outro lugar' }
 ];
 
 export function accountTypeOption(type: AccountType): AccountTypeOption {

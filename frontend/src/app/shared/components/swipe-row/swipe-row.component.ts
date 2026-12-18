@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
+import { MatTooltipModule } from '@angular/material/tooltip';
 
 export type SwipeActionTone = 'primary' | 'warning' | 'danger' | 'success';
 
@@ -45,7 +46,7 @@ const DIRECTION_LOCK_THRESHOLD = 8;
 @Component({
   selector: 'nexo-swipe-row',
   standalone: true,
-  imports: [MatIconModule, MatMenuModule],
+  imports: [MatIconModule, MatMenuModule, MatTooltipModule],
   template: `
     <div class="swipe-row" [class.is-open]="isOpen()" [class.is-dragging]="dragging()">
       @if (actions().length && !disabled()) {
@@ -77,6 +78,22 @@ const DIRECTION_LOCK_THRESHOLD = 8;
         <div class="swipe-content"><ng-content></ng-content></div>
 
         @if (actions().length && !disabled()) {
+          <!-- Computador: ações direto na linha, aparecem ao passar o mouse -->
+          <div class="inline-actions" role="group" [attr.aria-label]="'Ações de ' + label()">
+            @for (action of actions(); track action.id) {
+              <button
+                type="button"
+                [class]="'inline-action tone-' + action.tone"
+                [attr.aria-label]="action.label + ' ' + label()"
+                [matTooltip]="action.label"
+                matTooltipPosition="above"
+                (pointerdown)="$event.stopPropagation()"
+                (click)="trigger(action)"
+              >
+                <mat-icon>{{ action.icon }}</mat-icon>
+              </button>
+            }
+          </div>
           <button
             type="button"
             class="more-btn"
@@ -158,6 +175,50 @@ const DIRECTION_LOCK_THRESHOLD = 8;
     }
     .more-btn:hover { background: var(--nexo-surface-hover); color: var(--nexo-text-primary); }
     .more-btn:focus-visible { outline: 2px solid var(--nexo-primary); outline-offset: -2px; }
+    .inline-actions {
+      display: none;
+      align-items: center;
+      gap: 2px;
+      margin-right: 12px;
+      padding: 3px;
+      border-radius: 12px;
+      background: var(--nexo-surface-secondary);
+      border: 1px solid var(--nexo-border-subtle);
+      opacity: 0;
+      transform: translateX(6px);
+      transition: opacity 0.16s ease, transform 0.16s ease;
+      pointer-events: none;
+    }
+    .inline-action {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--nexo-text-secondary);
+      cursor: pointer;
+      transition: background 0.14s ease, color 0.14s ease;
+    }
+    .inline-action mat-icon { font-size: 19px; width: 19px; height: 19px; }
+    .inline-action.tone-primary:hover { color: var(--nexo-info); background: var(--nexo-info-bg); }
+    .inline-action.tone-warning:hover { color: var(--nexo-warning); background: var(--nexo-warning-bg); }
+    .inline-action.tone-danger:hover { color: var(--nexo-danger); background: var(--nexo-danger-bg); }
+    .inline-action.tone-success:hover { color: var(--nexo-primary); background: var(--nexo-success-bg); }
+    .inline-action:focus-visible { outline: 2px solid var(--nexo-primary); outline-offset: 1px; }
+    /* Mouse: troca os três pontinhos pelas ações na linha */
+    @media (hover: hover) and (pointer: fine) {
+      .inline-actions { display: flex; }
+      .more-btn { display: none; }
+      .swipe-surface:hover .inline-actions,
+      .swipe-surface:focus-within .inline-actions {
+        opacity: 1;
+        transform: none;
+        pointer-events: auto;
+      }
+    }
     /* Em telas de toque o gesto é o caminho principal: o botão fica só para leitores de tela. */
     @media (hover: none) and (pointer: coarse) {
       .more-btn {

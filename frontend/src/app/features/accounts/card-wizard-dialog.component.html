@@ -1,0 +1,217 @@
+<div class="wizard" role="document">
+  <!-- Cabeçalho -->
+  <header class="head">
+    <div class="head-row">
+      <button type="button" class="square-btn" (click)="back()" [attr.aria-label]="showsBack() ? 'Voltar' : 'Fechar'">
+        <mat-icon>{{ showsBack() ? 'arrow_back' : 'close' }}</mat-icon>
+      </button>
+      <div class="head-text">
+        <span class="step-label">Etapa {{ step() }} de {{ steps.length }}</span>
+        <h2 class="title" id="cardWizardTitle">{{ isEdit && data.card ? 'Editar cartão' : 'Novo cartão' }}</h2>
+      </div>
+      @if (showsBack()) {
+        <button type="button" class="square-btn ghost" (click)="close()" aria-label="Fechar">
+          <mat-icon>close</mat-icon>
+        </button>
+      }
+    </div>
+    <div class="progress" aria-hidden="true">
+      @for (n of steps; track n) {
+        <span class="segment" [class.done]="n <= step()" (click)="goTo(n)"></span>
+      }
+    </div>
+  </header>
+
+  <!-- Cartão ao vivo -->
+  <div class="card-stage" aria-hidden="true">
+    <div class="card-3d" [class.flipped]="step() === 3">
+      <div class="face front" [style.background]="theme().background" [style.color]="theme().ink">
+        <div class="face-top">
+          <div class="brand">
+            @if (theme().logo) {
+              <span class="logo-tile"><img [src]="theme().logo" alt=""></span>
+            }
+            <span class="brand-name">{{ theme().name }}</span>
+          </div>
+          <mat-icon class="contactless">contactless</mat-icon>
+        </div>
+        <svg class="chip" width="44" height="34" viewBox="0 0 44 34">
+          <rect x="0.5" y="0.5" width="43" height="33" rx="7" fill="#E8C978" stroke="#B8954A"></rect>
+          <path d="M0 12h14M0 22h14M30 12h14M30 22h14M14 0v34M30 0v34" stroke="#B8954A" stroke-width="1.2"></path>
+        </svg>
+        <div class="face-bottom">
+          <div class="number-block">
+            <span class="number">{{ maskedNumber() }}</span>
+            <span class="nickname">{{ nickname().trim() || 'Apelido do cartão' }}</span>
+          </div>
+          <span class="limit">{{ limitLabel() }}</span>
+        </div>
+      </div>
+      <div class="face back" [style.background]="theme().background" [style.color]="theme().ink">
+        <div class="stripe"></div>
+        <div class="back-grid">
+          <div><span>Fecha</span><strong>{{ openCycle() ? 'dia ' + dayOf(openCycle()!.closingDate) : '—' }}</strong></div>
+          <div><span>Vence</span><strong>{{ openCycle() ? 'dia ' + dayOf(openCycle()!.dueDate) : '—' }}</strong></div>
+          <div><span>Limite</span><strong>{{ limitLabel() }}</strong></div>
+        </div>
+        <span class="back-note">Fatura aberta: compras até {{ openCycle() ? shortDate(openCycle()!.purchasesUntil) : '—' }}</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Etapas -->
+  <div class="body">
+    @switch (step()) {
+      @case (1) {
+        <section class="step" aria-labelledby="step1Title">
+          <div class="step-head">
+            <h3 id="step1Title">De qual banco é o cartão?</h3>
+            <p>O cartão já ganha as cores do banco. Você pode ajustar depois.</p>
+          </div>
+          <label class="field">
+            <span>Buscar banco</span>
+            <input type="search" class="input" placeholder="Ex.: Nubank, Itaú" [value]="query()" (input)="onQuery($event)">
+          </label>
+          <div class="bank-grid" role="group" aria-label="Banco">
+            @for (option of banks(); track option.value) {
+              <button type="button" class="bank" [class.selected]="bank() === option.value" [attr.aria-pressed]="bank() === option.value" (click)="pickBank(option.value)">
+                <span class="bank-logo"><img [src]="option.logo" alt=""></span>
+                <span class="bank-name">{{ option.name }}</span>
+              </button>
+            }
+            <button type="button" class="bank" [class.selected]="bank() === 'OTHER'" [attr.aria-pressed]="bank() === 'OTHER'" (click)="pickBank('OTHER')">
+              <span class="bank-logo other"><mat-icon>add</mat-icon></span>
+              <span class="bank-name">Outro banco</span>
+            </button>
+          </div>
+          @if (bank() === 'OTHER') {
+            <div class="panel">
+              <label class="field">
+                <span>Nome do banco</span>
+                <input type="text" class="input" maxlength="40" placeholder="Ex.: Sicredi" [value]="otherBankName()" (input)="onOtherName($event)">
+              </label>
+              <span class="field-label">Cor do cartão</span>
+              <div class="swatches" role="group" aria-label="Cor do cartão">
+                @for (option of colorOptions; track option.value) {
+                  <button
+                    type="button"
+                    class="swatch"
+                    [class.selected]="color() === option.value"
+                    [style.background]="option.background"
+                    [attr.aria-label]="'Cor ' + option.label"
+                    [attr.aria-pressed]="color() === option.value"
+                    (click)="color.set(option.value)"
+                  ></button>
+                }
+              </div>
+            </div>
+          }
+        </section>
+      }
+
+      @case (2) {
+        <section class="step" aria-labelledby="step2Title">
+          <div class="step-head">
+            <h3 id="step2Title">Dados do cartão</h3>
+            <p>Só os 4 últimos números, para você reconhecer o cartão. Nunca o número completo.</p>
+          </div>
+          <label class="field">
+            <span>Apelido</span>
+            <input type="text" class="input big" [attr.maxlength]="nicknameMax" placeholder="Ex.: Roxinho, Cartão da viagem" [value]="nickname()" (input)="onNickname($event)" autocomplete="off">
+          </label>
+          <div class="two-cols">
+            <label class="field">
+              <span>4 últimos números</span>
+              <input type="text" class="input big digits" inputmode="numeric" maxlength="4" placeholder="1234" [value]="lastFour()" (input)="onLastFour($event)" autocomplete="off">
+            </label>
+            <label class="field">
+              <span>Limite (R$)</span>
+              <input type="text" class="input big" inputmode="decimal" placeholder="5.000" [value]="limitText()" (input)="onLimit($event)" autocomplete="off">
+            </label>
+          </div>
+          <p class="note">O limite é só informativo: o Nexo não bloqueia compras por causa dele.</p>
+        </section>
+      }
+
+      @case (3) {
+        <section class="step" aria-labelledby="step3Title">
+          <div class="step-head">
+            <h3 id="step3Title">Quando a fatura vence?</h3>
+            <p>Toque no dia do vencimento.</p>
+          </div>
+          <div class="days" role="group" aria-label="Dia do vencimento">
+            @for (day of days; track day) {
+              <button type="button" class="day" [class.selected]="dueDay() === day" [attr.aria-pressed]="dueDay() === day" (click)="pickDueDay(day)">{{ day }}</button>
+            }
+          </div>
+          <div class="panel row">
+            <div class="row-text">
+              <strong>Fecha quantos dias antes?</strong>
+              <span>Costuma estar na fatura</span>
+            </div>
+            <div class="stepper">
+              <button type="button" class="square-btn" aria-label="Diminuir" (click)="changeClosingDays(-1)" [disabled]="closingDays() <= 1">−</button>
+              <span class="stepper-value" aria-live="polite">{{ closingDays() }}</span>
+              <button type="button" class="square-btn" aria-label="Aumentar" (click)="changeClosingDays(1)" [disabled]="closingDays() >= 25">+</button>
+            </div>
+          </div>
+
+          @if (cyclesError()) {
+            <p class="error" role="alert">{{ cyclesError() }}</p>
+          }
+          @if (openCycle(); as open) {
+            <div class="timeline">
+              <span class="caps">Linha do tempo da fatura aberta</span>
+              <div class="timeline-grid">
+                <div><i class="bar green"></i><span>Compras</span><strong>{{ cycleRange(open) }}</strong></div>
+                <div><i class="bar amber"></i><span>Fecha</span><strong>{{ weekdayDate(open.closingDate) }}</strong></div>
+                <div><i class="bar blue"></i><span>Vence</span><strong>{{ weekdayDate(open.dueDate) }}</strong></div>
+              </div>
+              <span class="caps">Próximas faturas</span>
+              @for (cycle of cycles(); track cycle.dueDate; let i = $index) {
+                <div class="cycle">
+                  <div class="cycle-text">
+                    <strong>{{ cycleTitle(cycle, i) }}</strong>
+                    <span>Compras {{ cycleRange(cycle) }} · Planejamento {{ planningLabel(cycle) }}</span>
+                  </div>
+                  <div class="cycle-due">
+                    <span>Vence</span>
+                    <strong>{{ weekdayDate(cycle.dueDate) }}</strong>
+                  </div>
+                </div>
+              }
+              <p class="note">Compra no dia do fechamento vai para a fatura seguinte. Vencimento em fim de semana, feriado nacional ou Carnaval passa para o próximo dia útil, e o fechamento acompanha.</p>
+            </div>
+          }
+        </section>
+      }
+
+      @case (4) {
+        <section class="step" aria-labelledby="step4Title">
+          <h3 id="step4Title">Tudo certo?</h3>
+          <dl class="summary">
+            @for (row of summary(); track row.label) {
+              <div class="summary-row">
+                <dt>{{ row.label }}</dt>
+                <dd>{{ row.value }}</dd>
+              </div>
+            }
+          </dl>
+          @if (saveError()) {
+            <p class="error" role="alert">{{ saveError() }}</p>
+          }
+        </section>
+      }
+    }
+  </div>
+
+  <!-- Rodapé -->
+  <footer class="foot">
+    <button type="button" class="primary" [disabled]="!canContinue()" (click)="next()">
+      @if (saving()) {
+        <mat-spinner diameter="20"></mat-spinner>
+      }
+      {{ nextLabel() }}
+    </button>
+  </footer>
+</div>

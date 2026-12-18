@@ -275,4 +275,13 @@ describe('CategoriesComponent', () => {
     expect(authServiceSpy.logout).toHaveBeenCalled();
     expect(router.navigate).toHaveBeenCalledWith(['/login']);
   });
+
+  it('sem categorias próprias, o botão de criar fica na caixa vazia e sai do topo', () => {
+    component.categories.set(component.categories().filter(category => category.global));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(component.showsFirstCategoryInvite()).toBeTrue();
+    expect(el.querySelector('.top .new-btn')).toBeNull();
+    expect(el.querySelector('.empty-card .invite-btn')).not.toBeNull();
+  });
 });

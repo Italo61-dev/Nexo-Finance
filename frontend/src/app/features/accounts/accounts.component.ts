@@ -6,7 +6,11 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
+import { forkJoin } from 'rxjs';
 import { AccountService } from '../../core/services/account.service';
+import { CreditCardService } from '../../core/services/credit-card.service';
+import { CreditCard, cardBankOption } from '../../core/models/credit-card.models';
+import { dayMonth } from '../../core/utils/date-format.util';
 import { AuthService } from '../../core/services/auth.service';
 import {
   ACCOUNT_TYPE_OPTIONS,
@@ -21,7 +25,8 @@ import { EmptyStateComponent } from '../../shared/components/empty-state/empty-s
 import { SkeletonLoaderComponent } from '../../shared/components/skeleton-loader/skeleton-loader.component';
 import { SwipeAction, SwipeRowComponent } from '../../shared/components/swipe-row/swipe-row.component';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
-import { AccountFormDialogComponent, AccountFormDialogData } from './account-form-dialog.component';
+import { AccountFormDialogComponent, AccountFormDialogData, isOpenCardWizardResult } from './account-form-dialog.component';
+import { CARD_WIZARD_BACK, CardWizardDialogComponent, CardWizardDialogData } from './card-wizard-dialog.component';
 
 export type AccountsView = 'ACTIVE' | 'ARCHIVED';
 export type AccountTypeFilter = 'ALL' | AccountType;
@@ -37,7 +42,6 @@ const ARCHIVED_ACTIONS: SwipeAction[] = [
   { id: 'delete', label: 'Excluir', icon: 'delete_forever', tone: 'danger' }
 ];
 
-const MOBILE_QUERY = '(max-width: 600px)';
 
 @Component({
   selector: 'app-accounts',
@@ -57,6 +61,7 @@ const MOBILE_QUERY = '(max-width: 600px)';
 })
 export class AccountsComponent implements OnInit {
   private readonly accountService = inject(AccountService);
+  private readonly creditCardService = inject(CreditCardService);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
@@ -67,6 +72,8 @@ export class AccountsComponent implements OnInit {
 
   /** Todas as contas do usuário (ativas e arquivadas), vindas da API. */
   readonly accounts = signal<FinancialAccount[]>([]);
+  /** Dados de cartão por id da conta (só contas do tipo cartão de crédito). */
+  readonly cards = signal<Record<number, CreditCard>>({});
 
   readonly loading = signal(false);
   readonly loadError = signal<string | null>(null);
@@ -109,6 +116,10 @@ export class AccountsComponent implements OnInit {
   });
 
   readonly hasActiveFilters = computed(() => !!this.query() || this.typeFilter() !== 'ALL');
+  /** Carteira vazia: o botão de adicionar aparece dentro da caixa vazia, e não no topo. */
+  readonly showsFirstItemInvite = computed(
+    () => !this.loading() && !this.loadError() && this.view() === 'ACTIVE' && this.activeAccounts().length === 0 && !this.hasActiveFilters()
+  );
 
   ngOnInit(): void {
     this.loadAll();
@@ -117,9 +128,13 @@ export class AccountsComponent implements OnInit {
   loadAll(): void {
     this.loading.set(true);
     this.loadError.set(null);
-    this.accountService.getAccounts({ includeArchived: true }).subscribe({
-      next: accounts => {
+    forkJoin({
+      accounts: this.accountService.getAccounts({ includeArchived: true }),
+      cards: this.creditCardService.getCards({ includeArchived: true })
+    }).subscribe({
+      next: ({ accounts, cards }) => {
         this.accounts.set(this.sortByName(accounts));
+        this.cards.set(Object.fromEntries(cards.map(card => [card.accountId, card])));
         this.loading.set(false);
       },
       error: error => {
@@ -152,7 +167,24 @@ export class AccountsComponent implements OnInit {
     return accountTypeOption(type).icon;
   }
 
+  cardOf(account: FinancialAccount): CreditCard | undefined {
+    return account.type === 'CREDIT_CARD' ? this.cards()[account.id] : undefined;
+  }
+
+  /** Logo do banco do cartão (só bancos da lista; "Outro banco" usa o ícone do tipo). */
+  bankLogo(account: FinancialAccount): string | null {
+    const card = this.cardOf(account);
+    return card ? cardBankOption(card.bank)?.logo ?? null : null;
+  }
+
   meta(account: FinancialAccount): string {
+    const card = this.cardOf(account);
+    if (card) {
+      return `${card.bankName} · final ${card.lastFourDigits} · vence ${dayMonth(card.openCycle.dueDate)}`;
+    }
+    if (account.type === 'CREDIT_CARD' && account.active) {
+      return 'Complete os dados do cartão';
+    }
     return account.institution ? `${account.institution} · ${this.typeLabel(account.type)}` : this.typeLabel(account.type);
   }
 
@@ -170,22 +202,27 @@ export class AccountsComponent implements OnInit {
     this.openForm({
       mode: 'create',
       initial: { type: type === 'ALL' ? 'CHECKING' : type },
-      save: value => this.accountService.createAccount(value)
+      save: value => this.accountService.createAccount(value),
+      onOpenCardWizard: name => this.openCardWizard({ initialName: name, fromTypePicker: true })
     }, created => {
       this.upsert(created);
       this.view.set('ACTIVE');
-      this.notify(`Conta "${created.name}" criada.`);
+      this.notify(`"${created.name}" está na sua carteira.`);
     });
   }
 
   openEdit(account: FinancialAccount): void {
+    if (account.type === 'CREDIT_CARD') {
+      this.openCardWizard({ accountId: account.id, card: this.cards()[account.id], initialName: account.name });
+      return;
+    }
     this.openForm({
       mode: 'edit',
       initial: { name: account.name, institution: account.institution, type: account.type },
       save: (value: FinancialAccountRequest) => this.accountService.updateAccount(account.id, value)
     }, updated => {
       this.upsert(updated);
-      this.notify(`Conta "${updated.name}" atualizada.`);
+      this.notify(`Alterações em "${updated.name}" salvas.`);
     });
   }
 
@@ -214,7 +251,7 @@ export class AccountsComponent implements OnInit {
     this.dialog.open(ConfirmDialogComponent, {
       data: {
         title: `Excluir "${account.name}"?`,
-        message: 'A conta será apagada de vez. Só é possível excluir uma conta que nunca foi usada em lançamentos; caso contrário, arquive.',
+        message: 'Será apagado de vez. Só é possível excluir o que nunca foi usado em lançamentos; caso contrário, arquive.',
         confirmText: 'Excluir',
         cancelText: 'Cancelar',
         variant: 'danger',
@@ -240,19 +277,50 @@ export class AccountsComponent implements OnInit {
     });
   }
 
-  private openForm(data: AccountFormDialogData, onSaved: (result: FinancialAccount) => void): void {
-    const isMobile = typeof window !== 'undefined' && window.matchMedia?.(MOBILE_QUERY).matches;
+  openCardWizard(data: CardWizardDialogData): void {
+    this.dialog.open(CardWizardDialogComponent, {
+      data,
+      width: '480px',
+      maxWidth: '100vw',
+      panelClass: 'nexo-sheet-full',
+      autoFocus: 'dialog',
+      ariaLabelledBy: 'cardWizardTitle'
+    }).afterClosed().subscribe(result => {
+      if (result === DIALOG_UNAUTHORIZED) {
+        this.redirectToLogin();
+        return;
+      }
+      if (result === CARD_WIZARD_BACK) {
+        this.openCreate();
+        return;
+      }
+      if (result && typeof result === 'object') {
+        const card = result as CreditCard;
+        this.view.set('ACTIVE');
+        this.notify(data.card ? `Cartão "${card.name}" atualizado.` : `Cartão "${card.name}" cadastrado.`);
+        this.loadAll();
+      }
+    });
+  }
+
+  private openForm(
+    data: AccountFormDialogData & { onOpenCardWizard?: (name: string) => void },
+    onSaved: (result: FinancialAccount) => void
+  ): void {
     this.dialog.open(AccountFormDialogComponent, {
       data,
-      width: isMobile ? '100vw' : '480px',
-      maxWidth: isMobile ? '100vw' : '95vw',
-      position: isMobile ? { bottom: '0' } : undefined,
-      panelClass: isMobile ? 'nexo-bottom-sheet' : undefined,
-      autoFocus: 'first-tabbable',
+      width: '460px',
+      maxWidth: '100vw',
+      panelClass: 'nexo-sheet',
+      autoFocus: 'dialog',
       ariaLabelledBy: 'accountFormTitle'
     }).afterClosed().subscribe(result => {
       if (result === DIALOG_UNAUTHORIZED) {
         this.redirectToLogin();
+        return;
+      }
+      if (isOpenCardWizardResult(result)) {
+        data.onOpenCardWizard?.(result.name);
         return;
       }
       if (result && typeof result === 'object') {

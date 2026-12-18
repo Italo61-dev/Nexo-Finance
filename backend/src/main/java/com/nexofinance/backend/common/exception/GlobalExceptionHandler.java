@@ -4,6 +4,7 @@ import com.nexofinance.backend.domain.admin.exception.SelfModificationException;
 import com.nexofinance.backend.domain.account.exception.FinancialAccountAlreadyExistsException;
 import com.nexofinance.backend.domain.account.exception.FinancialAccountInUseException;
 import com.nexofinance.backend.domain.account.exception.FinancialAccountNotFoundException;
+import com.nexofinance.backend.domain.card.exception.CreditCardNotFoundException;
 import com.nexofinance.backend.domain.auth.exception.InvalidCredentialsException;
 import com.nexofinance.backend.domain.auth.exception.InvalidPasswordException;
 import com.nexofinance.backend.domain.auth.exception.InvalidTokenException;
@@ -112,6 +113,20 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(FinancialAccountNotFoundException.class)
     public ResponseEntity<ErrorResponseDTO> handleFinancialAccountNotFoundException(
             FinancialAccountNotFoundException exception,
+            HttpServletRequest request
+    ) {
+        ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(
+                HttpStatus.NOT_FOUND.value(),
+                "Not Found",
+                exception.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponseDTO);
+    }
+
+    @ExceptionHandler(CreditCardNotFoundException.class)
+    public ResponseEntity<ErrorResponseDTO> handleCreditCardNotFoundException(
+            CreditCardNotFoundException exception,
             HttpServletRequest request
     ) {
         ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(

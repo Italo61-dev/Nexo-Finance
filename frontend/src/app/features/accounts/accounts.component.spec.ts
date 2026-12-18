@@ -7,6 +7,10 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { Subject, of, throwError } from 'rxjs';
 import { AccountsComponent } from './accounts.component';
 import { AccountService } from '../../core/services/account.service';
+import { CreditCardService } from '../../core/services/credit-card.service';
+import { CreditCard } from '../../core/models/credit-card.models';
+import { AccountFormDialogComponent } from './account-form-dialog.component';
+import { CARD_WIZARD_BACK, CardWizardDialogComponent, CardWizardDialogData } from './card-wizard-dialog.component';
 import { AuthService } from '../../core/services/auth.service';
 import { FinancialAccount } from '../../core/models/account.models';
 import { AccountFormDialogData } from './account-form-dialog.component';
@@ -16,6 +20,7 @@ describe('AccountsComponent', () => {
   let fixture: ComponentFixture<AccountsComponent>;
   let component: AccountsComponent;
   let accountServiceSpy: jasmine.SpyObj<AccountService>;
+  let creditCardServiceSpy: jasmine.SpyObj<CreditCardService>;
   let authServiceSpy: jasmine.SpyObj<AuthService>;
   let dialogSpy: jasmine.SpyObj<MatDialog>;
   let snackBarSpy: jasmine.SpyObj<MatSnackBar>;
@@ -26,6 +31,13 @@ describe('AccountsComponent', () => {
   const nubank: FinancialAccount = { id: 1, userId: 5, name: 'Nubank', institution: 'Nu Pagamentos', type: 'CHECKING', active: true, createdAt: now, updatedAt: now };
   const poupanca: FinancialAccount = { id: 2, userId: 5, name: 'Poupança', institution: 'Caixa', type: 'SAVINGS', active: true, createdAt: now, updatedAt: now };
   const carteira: FinancialAccount = { id: 3, userId: 5, name: 'Carteira', institution: null, type: 'WALLET', active: true, createdAt: now, updatedAt: now };
+  const roxinho: FinancialAccount = { id: 5, userId: 5, name: 'Roxinho', institution: 'Nubank', type: 'CREDIT_CARD', active: true, createdAt: now, updatedAt: now };
+  const semDados: FinancialAccount = { id: 6, userId: 5, name: 'Cartão do onboarding', institution: null, type: 'CREDIT_CARD', active: true, createdAt: now, updatedAt: now };
+  const roxinhoCard: CreditCard = {
+    accountId: 5, name: 'Roxinho', bank: 'NUBANK', bankName: 'Nubank', color: null, lastFourDigits: '1234', creditLimit: 5000,
+    dueDay: 10, closingDaysBeforeDue: 7, active: true, createdAt: now, updatedAt: now,
+    openCycle: { purchasesFrom: '2026-12-03', purchasesUntil: '2027-01-02', closingDate: '2027-01-03', dueDate: '2027-01-11', planningMonth: '2027-01' }
+  };
   const antiga: FinancialAccount = { id: 4, userId: 5, name: 'Conta antiga', institution: 'Itaú', type: 'CHECKING', active: false, createdAt: now, updatedAt: now };
 
   function dialogReturning(result: unknown): void {
@@ -46,6 +58,8 @@ describe('AccountsComponent', () => {
     snackAction = new Subject<void>();
     snackBarSpy.open.and.returnValue({ onAction: () => snackAction.asObservable() } as never);
     accountServiceSpy.getAccounts.and.returnValue(of([poupanca, nubank, antiga, carteira]));
+    creditCardServiceSpy = jasmine.createSpyObj<CreditCardService>('CreditCardService', ['getCards']);
+    creditCardServiceSpy.getCards.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
       imports: [AccountsComponent],
@@ -53,6 +67,7 @@ describe('AccountsComponent', () => {
         provideRouter([]),
         provideNoopAnimations(),
         { provide: AccountService, useValue: accountServiceSpy },
+        { provide: CreditCardService, useValue: creditCardServiceSpy },
         { provide: AuthService, useValue: authServiceSpy }
       ]
     })
@@ -85,7 +100,7 @@ describe('AccountsComponent', () => {
   });
 
   it('mostra chips só dos tipos existentes e filtra por tipo', () => {
-    expect(component.typeChips().map(c => c.label)).toEqual(['Todas', 'Conta corrente', 'Poupança', 'Carteira']);
+    expect(component.typeChips().map(c => c.label)).toEqual(['Todas', 'Conta corrente', 'Poupança', 'Dinheiro em espécie']);
     component.typeFilter.set('WALLET');
     expect(component.visibleAccounts().map(a => a.name)).toEqual(['Carteira']);
   });
@@ -106,7 +121,7 @@ describe('AccountsComponent', () => {
     accountServiceSpy.getAccounts.and.returnValue(of([]));
     component.loadAll();
     fixture.detectChanges();
-    expect(text()).toContain('Cadastre sua primeira conta');
+    expect(text()).toContain('Sua carteira está vazia');
   });
 
   it('mostra erro de carregamento com opção de tentar novamente', () => {
@@ -174,7 +189,7 @@ describe('AccountsComponent', () => {
     component.onAction(carteira, 'delete');
 
     const confirm = dialogSpy.open.calls.mostRecent().args[1]!.data as { message: string };
-    expect(confirm.message).toContain('nunca foi usada');
+    expect(confirm.message).toContain('nunca foi usado');
     expect(accountServiceSpy.deleteAccountPermanently).toHaveBeenCalledWith(3);
     expect(component.accounts().some(a => a.id === 3)).toBeFalse();
   });
@@ -207,5 +222,77 @@ describe('AccountsComponent', () => {
     component.openCreate();
     expect(authServiceSpy.logout).toHaveBeenCalled();
     expect(router.navigate).toHaveBeenCalledWith(['/login']);
+  });
+
+  describe('cartões de crédito', () => {
+    beforeEach(() => {
+      accountServiceSpy.getAccounts.and.returnValue(of([nubank, roxinho, semDados]));
+      creditCardServiceSpy.getCards.and.returnValue(of([roxinhoCard]));
+      component.loadAll();
+      fixture.detectChanges();
+    });
+
+    it('mostra banco, final e vencimento do cartão, com o logo do banco', () => {
+      expect(creditCardServiceSpy.getCards).toHaveBeenCalledWith({ includeArchived: true });
+      expect(text()).toContain('Nubank · final 1234 · vence 11/01');
+      const logo = (fixture.nativeElement as HTMLElement).querySelector('.avatar.logo img') as HTMLImageElement;
+      expect(logo.getAttribute('src')).toBe('banks/nubank.png');
+    });
+
+    it('avisa quando uma conta de cartão ainda não tem os dados do cartão', () => {
+      expect(text()).toContain('Complete os dados do cartão');
+    });
+
+    it('editar um cartão abre o passo a passo com os dados atuais', () => {
+      dialogReturning(undefined);
+      component.onAction(roxinho, 'edit');
+      const [componentType, config] = dialogSpy.open.calls.mostRecent().args;
+      expect(componentType).toBe(CardWizardDialogComponent);
+      expect((config!.data as CardWizardDialogData)).toEqual({ accountId: 5, card: roxinhoCard, initialName: 'Roxinho' });
+    });
+
+    it('editar uma conta de cartão sem dados abre o passo a passo para completar', () => {
+      dialogReturning(undefined);
+      component.onAction(semDados, 'edit');
+      const data = dialogSpy.open.calls.mostRecent().args[1]!.data as CardWizardDialogData;
+      expect(data.accountId).toBe(6);
+      expect(data.card).toBeUndefined();
+    });
+
+    it('escolher "Cartão de crédito" no formulário segue para o passo a passo e recarrega ao salvar', () => {
+      dialogSpy.open.and.returnValues(
+        { afterClosed: () => of({ openCardWizard: true, name: 'Viagem' }) } as never,
+        { afterClosed: () => of(roxinhoCard) } as never
+      );
+      component.openCreate();
+
+      const [wizardType, wizardConfig] = dialogSpy.open.calls.mostRecent().args;
+      expect(wizardType).toBe(CardWizardDialogComponent);
+      expect(wizardConfig!.data as CardWizardDialogData).toEqual({ initialName: 'Viagem', fromTypePicker: true });
+      expect(wizardConfig!.panelClass).toBe('nexo-sheet-full');
+      expect(accountServiceSpy.getAccounts).toHaveBeenCalledTimes(3);
+      expect(snackBarSpy.open.calls.mostRecent().args[0]).toBe('Cartão "Roxinho" cadastrado.');
+    });
+  
+    it('voltar no passo a passo do cartão reabre a escolha do tipo', () => {
+      dialogSpy.open.and.returnValues(
+        { afterClosed: () => of({ openCardWizard: true, name: '' }) } as never,
+        { afterClosed: () => of(CARD_WIZARD_BACK) } as never,
+        { afterClosed: () => of(undefined) } as never
+      );
+      component.openCreate();
+      expect(dialogSpy.open).toHaveBeenCalledTimes(3);
+      expect(dialogSpy.open.calls.mostRecent().args[0]).toBe(AccountFormDialogComponent);
+    });
+  });
+
+  it('carteira vazia: o botão de adicionar fica na caixa vazia e sai do topo', () => {
+    accountServiceSpy.getAccounts.and.returnValue(of([]));
+    component.loadAll();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(component.showsFirstItemInvite()).toBeTrue();
+    expect(el.querySelector('.top .new-btn')).toBeNull();
+    expect(el.querySelector('.empty-card .invite-btn')).not.toBeNull();
   });
 });

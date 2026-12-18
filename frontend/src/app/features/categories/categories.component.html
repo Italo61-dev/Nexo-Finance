@@ -7,10 +7,12 @@
         {{ customCount() }} {{ customCount() === 1 ? 'sua' : 'suas' }} · {{ globalCount() }} do sistema
       </p>
     </div>
-    <button type="button" class="new-btn" (click)="openCreateCategory()">
-      <mat-icon>add</mat-icon>
-      Nova categoria
-    </button>
+    @if (!showsFirstCategoryInvite()) {
+      <button type="button" class="new-btn" (click)="openCreateCategory()">
+        <mat-icon>add</mat-icon>
+        Nova categoria
+      </button>
+    }
   </header>
 
   <!-- Abas -->
@@ -101,7 +103,8 @@
                 title="Crie sua primeira categoria"
                 description="Organize receitas e despesas do seu jeito e detalhe com subcategorias."
               >
-                <button mat-flat-button type="button" class="primary-btn" (click)="openCreateCategory()">
+                <!-- No computador o botão fica aqui; no celular, o botão flutuante faz esse papel -->
+                <button mat-flat-button type="button" class="primary-btn invite-btn" (click)="openCreateCategory()">
                   <mat-icon>add</mat-icon>
                   Nova categoria
                 </button>
