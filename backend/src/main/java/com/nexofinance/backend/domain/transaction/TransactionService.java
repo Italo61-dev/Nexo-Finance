@@ -1,11 +1,15 @@
 package com.nexofinance.backend.domain.transaction;
 
 import com.nexofinance.backend.common.concurrency.ConcurrencyRetryExecutor;
+import com.nexofinance.backend.domain.account.AccountType;
 import com.nexofinance.backend.domain.account.FinancialAccount;
 import com.nexofinance.backend.domain.account.FinancialAccountRepository;
+import com.nexofinance.backend.domain.account.PaymentMethod;
 import com.nexofinance.backend.domain.account.exception.FinancialAccountNotFoundException;
 import com.nexofinance.backend.domain.budget.BudgetCalculationService;
 import com.nexofinance.backend.domain.budget.PlanningContext;
+import com.nexofinance.backend.domain.card.BillingCycleCalculator;
+import com.nexofinance.backend.domain.card.CreditCardRepository;
 import com.nexofinance.backend.domain.category.Category;
 import com.nexofinance.backend.domain.category.CategoryRepository;
 import com.nexofinance.backend.domain.category.CategoryType;
@@ -36,6 +40,7 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -56,6 +61,8 @@ public class TransactionService {
     private final SubcategoryRepository subcategoryRepository;
     private final FinancialAccountRepository financialAccountRepository;
     private final BudgetCalculationService budgetCalculationService;
+    private final CreditCardRepository creditCardRepository;
+    private final BillingCycleCalculator billingCycleCalculator;
     private final ConcurrencyRetryExecutor concurrencyRetryExecutor;
 
     @Transactional(readOnly = true)
@@ -121,11 +128,11 @@ public class TransactionService {
         String description = normalizeDescription(request.description());
         BigDecimal amount = validateAndNormalizeAmount(request.amount());
         validateRequiredFields(request.type(), request.referenceDate());
-        String planningMonth = resolvePlanningMonth(request.planningMonth(), request.referenceDate());
-
         Category category = resolveAllowedCategory(request.categoryId(), user.getId(), request.type(), null);
         Subcategory subcategory = resolveAllowedSubcategory(request.subcategoryId(), category, user.getId(), null);
         FinancialAccount account = resolveAllowedAccount(request.financialAccountId(), user.getId(), null);
+        String planningMonth = cardInvoicePlanningMonth(account, user.getId(), request.referenceDate())
+                .orElseGet(() -> resolvePlanningMonth(request.planningMonth(), request.referenceDate()));
         TransactionStatus status = request.status() != null ? request.status() : TransactionStatus.PENDING;
 
         Transaction transaction = Transaction.builder()
@@ -139,7 +146,7 @@ public class TransactionService {
                 .category(category)
                 .subcategory(subcategory)
                 .financialAccount(account)
-                .paymentMethod(request.paymentMethod())
+                .paymentMethod(resolvePaymentMethod(account, request.paymentMethod()))
                 .status(status)
                 .build();
 
@@ -164,13 +171,6 @@ public class TransactionService {
         Transaction existing = transactionRepository.findByIdAndUserIdWithDetails(id, userId)
                 .orElseThrow(() -> new TransactionNotFoundException(id));
 
-        String newPlanningMonth = resolvePlanningMonthForUpdate(
-                request.planningMonth(),
-                request.referenceDate(),
-                existing.getReferenceDate(),
-                existing.getPlanningMonth()
-        );
-
         TransactionType oldType = existing.getType();
         Long oldCategoryId = existing.getCategory().getId();
         Long oldSubcategoryId = existing.getSubcategory() != null ? existing.getSubcategory().getId() : null;
@@ -180,6 +180,14 @@ public class TransactionService {
         Category category = resolveAllowedCategory(request.categoryId(), userId, request.type(), oldCategoryId);
         Subcategory subcategory = resolveAllowedSubcategory(request.subcategoryId(), category, userId, oldSubcategoryId);
         FinancialAccount account = resolveAllowedAccount(request.financialAccountId(), userId, oldAccountId);
+        boolean accountChanged = !Objects.equals(oldAccountId, account != null ? account.getId() : null);
+        String newPlanningMonth = cardInvoicePlanningMonth(account, userId, request.referenceDate())
+                .orElseGet(() -> resolvePlanningMonthForUpdate(
+                        request.planningMonth(),
+                        request.referenceDate(),
+                        accountChanged ? null : existing.getReferenceDate(),
+                        accountChanged ? null : existing.getPlanningMonth()
+                ));
         TransactionStatus newStatus = request.status() != null ? request.status() : existing.getStatus();
 
         existing.setType(request.type());
@@ -191,7 +199,7 @@ public class TransactionService {
         existing.setCategory(category);
         existing.setSubcategory(subcategory);
         existing.setFinancialAccount(account);
-        existing.setPaymentMethod(request.paymentMethod());
+        existing.setPaymentMethod(resolvePaymentMethod(account, request.paymentMethod()));
         existing.setStatus(newStatus);
 
         Transaction updated = transactionRepository.saveAndFlush(existing);
@@ -311,6 +319,28 @@ public class TransactionService {
         }
 
         return account;
+    }
+
+    /**
+     * Compra em cartão de crédito conta no mês de planejamento da fatura em que entra (#86),
+     * e não no mês da data da compra. Contas sem dados de cartão seguem a regra normal.
+     */
+    private Optional<String> cardInvoicePlanningMonth(FinancialAccount account, Long userId, LocalDate referenceDate) {
+        if (account == null || account.getType() != AccountType.CREDIT_CARD || referenceDate == null) {
+            return Optional.empty();
+        }
+        return creditCardRepository.findByAccountIdAndUserId(account.getId(), userId)
+                .map(card -> billingCycleCalculator
+                        .cycleFor(referenceDate, card.getDueDay(), card.getClosingDaysBeforeDue())
+                        .planningMonth()
+                        .toString());
+    }
+
+    private PaymentMethod resolvePaymentMethod(FinancialAccount account, PaymentMethod requested) {
+        if (account != null && account.getType() == AccountType.CREDIT_CARD) {
+            return PaymentMethod.CREDIT_CARD;
+        }
+        return requested;
     }
 
     private Pageable sanitizePageable(Pageable pageable) {

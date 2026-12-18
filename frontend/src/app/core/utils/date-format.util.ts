@@ -39,3 +39,32 @@ export function parseMoney(raw: string): number | null {
 export function formatMoney(value: number): string {
   return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: value % 1 ? 2 : 0 });
 }
+
+/** Valor em reais sempre com centavos: "R$ 120,50", "R$ 50,00". */
+export function formatCurrency(value: number): string {
+  return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+/** Data local de hoje (ou deslocada em dias) em "AAAA-MM-DD". */
+export function isoDate(offsetDays = 0, from: Date = new Date()): string {
+  const date = new Date(from.getFullYear(), from.getMonth(), from.getDate() + offsetDays);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+/** Soma meses a um "AAAA-MM". */
+export function addMonths(month: string, delta: number): string {
+  const [year, m] = month.split('-').map(Number);
+  const date = new Date(year, m - 1 + delta, 1);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** "Dezembro de 2026" */
+export function monthLabel(month: string): string {
+  return `${capitalize(monthName(month))} de ${month.split('-')[0]}`;
+}
+
+/** "Quinta, 17 de dezembro" */
+export function longDay(iso: string): string {
+  const label = parseIsoDate(iso).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  return capitalize(label.replace('-feira', ''));
+}

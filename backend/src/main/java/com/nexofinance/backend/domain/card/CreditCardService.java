@@ -108,6 +108,14 @@ public class CreditCardService {
                 .toList();
     }
 
+    /** Invoice that a purchase made on {@code purchaseDate} with this card falls into. */
+    @Transactional(readOnly = true)
+    public BillingCycleDTO cycleForPurchase(Long accountId, Long userId, LocalDate purchaseDate) {
+        CreditCard card = findOwnedCard(accountId, userId);
+        LocalDate date = purchaseDate != null ? purchaseDate : today();
+        return BillingCycleDTO.from(billingCycleCalculator.cycleFor(date, card.getDueDay(), card.getClosingDaysBeforeDue()));
+    }
+
     /** Cycles for a configuration not saved yet, used by the registration flow before confirming. */
     public List<BillingCycleDTO> previewCycles(int dueDay, int closingDaysBeforeDue, int count) {
         return billingCycleCalculator.cycles(today(), dueDay, closingDaysBeforeDue, count).stream()

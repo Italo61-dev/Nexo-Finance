@@ -30,6 +30,31 @@
     </section>
   } @else {
     <div class="grid">
+      <!-- Mês -->
+      <section class="panel month" aria-labelledby="monthTitle">
+        <div class="panel-head">
+          <h2 id="monthTitle">{{ monthTitle }}</h2>
+          <a routerLink="/transactions" class="link">Ver lançamentos</a>
+        </div>
+        <div class="month-grid">
+          <div class="figure">
+            <span class="figure-label">Entradas</span>
+            <strong class="income">{{ money(monthIncome()) }}</strong>
+          </div>
+          <div class="figure">
+            <span class="figure-label">Saídas</span>
+            <strong class="expense">{{ money(monthExpense()) }}</strong>
+          </div>
+          <div class="figure">
+            <span class="figure-label">Saldo</span>
+            <strong [class.expense]="monthBalance() < 0">{{ money(monthBalance()) }}</strong>
+          </div>
+        </div>
+        @if (pendingCount() > 0) {
+          <p class="pending"><mat-icon aria-hidden="true">schedule</mat-icon>{{ pendingCount() }} {{ pendingCount() === 1 ? 'conta a pagar' : 'contas a pagar' }} neste mês</p>
+        }
+      </section>
+
       <!-- Faturas -->
       <section class="panel invoices" aria-labelledby="invoicesTitle">
         <div class="panel-head">
@@ -91,10 +116,6 @@
         </ul>
       </section>
 
-      <p class="soon">
-        <mat-icon aria-hidden="true">schedule</mat-icon>
-        Saldo e gastos do mês vão aparecer aqui quando os lançamentos chegarem.
-      </p>
     </div>
   }
 </div>
