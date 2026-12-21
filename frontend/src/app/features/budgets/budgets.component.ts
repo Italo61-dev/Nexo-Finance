@@ -221,7 +221,7 @@ export class BudgetsComponent implements OnInit {
     this.budgetService.remove(budget.id).subscribe({
       next: () => {
         this.summary.update(s => s && { ...s, categories: s.categories.filter(d => d.budget.id !== budget.id) });
-        this.notify(`Teto de ${budget.categoryName} removido.`, 'Desfazer', () => this.undoRemove(detail));
+        this.notify(`Teto de ${budget.categoryName} removido deste mês em diante.`, 'Desfazer', () => this.undoRemove(detail));
         this.afterChange();
       },
       error: error => this.handleActionError(error)

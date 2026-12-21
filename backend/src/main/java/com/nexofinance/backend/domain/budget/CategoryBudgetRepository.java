@@ -3,6 +3,7 @@ package com.nexofinance.backend.domain.budget;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -103,5 +104,43 @@ public interface CategoryBudgetRepository extends JpaRepository<CategoryBudget, 
             @Param("userId") Long userId,
             @Param("planningMonth") String planningMonth,
             @Param("transactionType") String transactionType
+    );
+
+    // ===== Meses preparados (Issue #110) =====
+
+    /** Marca o mês como preparado. Devolve 1 só para quem marcou primeiro; quem chega depois espera e recebe 0. */
+    @Modifying
+    @Query(value = """
+            INSERT INTO budget_months (user_id, reference_month, created_at)
+            VALUES (:userId, :referenceMonth, CURRENT_TIMESTAMP)
+            ON CONFLICT (user_id, reference_month) DO NOTHING
+            """, nativeQuery = true)
+    int markMonthPrepared(@Param("userId") Long userId, @Param("referenceMonth") String referenceMonth);
+
+    @Query(value = """
+            SELECT MAX(reference_month) FROM budget_months
+            WHERE user_id = :userId AND reference_month < :referenceMonth
+            """, nativeQuery = true)
+    String findLatestPreparedMonthBefore(@Param("userId") Long userId, @Param("referenceMonth") String referenceMonth);
+
+    @Query(value = """
+            SELECT reference_month FROM budget_months
+            WHERE user_id = :userId AND reference_month > :referenceMonth
+            ORDER BY reference_month
+            """, nativeQuery = true)
+    List<String> findPreparedMonthsAfter(@Param("userId") Long userId, @Param("referenceMonth") String referenceMonth);
+
+    @Query("""
+            SELECT b FROM CategoryBudget b
+            JOIN FETCH b.category c
+            WHERE b.user.id = :userId
+              AND c.id = :categoryId
+              AND b.referenceMonth > :referenceMonth
+            ORDER BY b.referenceMonth
+            """)
+    List<CategoryBudget> findByUserIdAndCategoryIdAfterMonth(
+            @Param("userId") Long userId,
+            @Param("categoryId") Long categoryId,
+            @Param("referenceMonth") String referenceMonth
     );
 }

@@ -42,9 +42,11 @@ public class BudgetService {
     private final BudgetCalculationService budgetCalculationService;
     private final ConcurrencyRetryExecutor concurrencyRetryExecutor;
 
-    @Transactional(readOnly = true)
+    /** Abrir um mês prepara os tetos dele (Issue #110), por isso a transação não é só leitura. */
+    @Transactional
     public List<BudgetDetailResponseDTO> listBudgets(Long userId, String referenceMonth) {
         String normalizedMonth = budgetCalculationService.resolveOrValidateMonth(referenceMonth);
+        budgetCalculationService.ensureMonthPrepared(userId, normalizedMonth);
         List<CategoryBudget> budgets = categoryBudgetRepository
                 .findByUserIdAndReferenceMonthOrderByCategoryName(userId, normalizedMonth);
         if (budgets.isEmpty()) {
@@ -66,9 +68,11 @@ public class BudgetService {
                 .toList();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public MonthlyPlanningSummaryResponseDTO getMonthlySummary(Long userId, String referenceMonth) {
-        return budgetCalculationService.getMonthlySummary(userId, referenceMonth);
+        String normalizedMonth = budgetCalculationService.resolveOrValidateMonth(referenceMonth);
+        budgetCalculationService.ensureMonthPrepared(userId, normalizedMonth);
+        return budgetCalculationService.getMonthlySummary(userId, normalizedMonth);
     }
 
     @Transactional(readOnly = true)
@@ -148,6 +152,7 @@ public class BudgetService {
         validateAlertPercentage(request.alertPercentage());
 
         Category category = resolveAllowedExpenseCategory(request.categoryId(), user.getId());
+        budgetCalculationService.ensureMonthPrepared(user.getId(), referenceMonth);
 
         if (categoryBudgetRepository.existsByUser_IdAndCategory_IdAndReferenceMonth(
                 user.getId(), category.getId(), referenceMonth)) {
@@ -168,6 +173,22 @@ public class BudgetService {
                 budgetCalculationService.resolveUserDefaultAlertPercentage(user.getId())
         );
         CategoryAlert alert = budgetCalculationService.recalculateAlertForBudget(savedBudget, effectivePercentage);
+
+        // Vale dali para frente: os meses seguintes já preparados também recebem o teto
+        BigDecimal userDefaultPercentage = budgetCalculationService.resolveUserDefaultAlertPercentage(user.getId());
+        for (String month : categoryBudgetRepository.findPreparedMonthsAfter(user.getId(), referenceMonth)) {
+            if (categoryBudgetRepository.existsByUser_IdAndCategory_IdAndReferenceMonth(user.getId(), category.getId(), month)) {
+                continue;
+            }
+            CategoryBudget next = categoryBudgetRepository.save(CategoryBudget.builder()
+                    .user(user)
+                    .category(category)
+                    .referenceMonth(month)
+                    .limitAmount(savedBudget.getLimitAmount())
+                    .alertPercentage(savedBudget.getAlertPercentage())
+                    .build());
+            budgetCalculationService.recalculateAlertForBudget(next, budgetCalculationService.effectiveAlertPercentage(next, userDefaultPercentage));
+        }
 
         log.info("Orçamento ID {} criado para usuário {} na categoria {} ({})",
                 savedBudget.getId(), user.getId(), category.getId(), referenceMonth);
@@ -191,6 +212,16 @@ public class BudgetService {
         );
         CategoryAlert alert = budgetCalculationService.recalculateAlertForBudget(updatedBudget, effectivePercentage);
 
+        // Vale dali para frente: os meses passados ficam como estavam
+        BigDecimal userDefaultPercentage = budgetCalculationService.resolveUserDefaultAlertPercentage(userId);
+        for (CategoryBudget next : categoryBudgetRepository.findByUserIdAndCategoryIdAfterMonth(
+                userId, updatedBudget.getCategory().getId(), updatedBudget.getReferenceMonth())) {
+            next.setLimitAmount(updatedBudget.getLimitAmount());
+            next.setAlertPercentage(updatedBudget.getAlertPercentage());
+            categoryBudgetRepository.save(next);
+            budgetCalculationService.recalculateAlertForBudget(next, budgetCalculationService.effectiveAlertPercentage(next, userDefaultPercentage));
+        }
+
         log.info("Orçamento ID {} atualizado pelo usuário {}", id, userId);
         return BudgetDetailResponseDTO.of(updatedBudget, effectivePercentage, alert);
     }
@@ -199,10 +230,16 @@ public class BudgetService {
         CategoryBudget budget = categoryBudgetRepository.findByIdAndUserIdWithCategory(id, userId)
                 .orElseThrow(() -> new BudgetNotFoundException(id));
 
-        categoryAlertRepository
-                .findByUser_IdAndCategory_IdAndReferenceMonth(userId, budget.getCategory().getId(), budget.getReferenceMonth())
-                .ifPresent(categoryAlertRepository::delete);
-        categoryBudgetRepository.delete(budget);
+        // Remove dali para frente: os meses passados ficam como estavam
+        List<CategoryBudget> toRemove = new java.util.ArrayList<>(List.of(budget));
+        toRemove.addAll(categoryBudgetRepository.findByUserIdAndCategoryIdAfterMonth(
+                userId, budget.getCategory().getId(), budget.getReferenceMonth()));
+        for (CategoryBudget item : toRemove) {
+            categoryAlertRepository
+                    .findByUser_IdAndCategory_IdAndReferenceMonth(userId, item.getCategory().getId(), item.getReferenceMonth())
+                    .ifPresent(categoryAlertRepository::delete);
+            categoryBudgetRepository.delete(item);
+        }
         categoryBudgetRepository.flush();
 
         log.info("Orçamento ID {} removido pelo usuário {}", id, userId);

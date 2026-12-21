@@ -94,7 +94,7 @@ public class OnboardingService {
         return buildSummary(userId, Optional.of(profile), planningMonth);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional // listBudgets prepara o mês (Issue #110)
     public OnboardingSummaryResponseDTO getSummary(Long userId) {
         String planningMonth = budgetCalculationService.resolveOrValidateMonth(null);
         return buildSummary(userId, financialProfileRepository.findByUser_Id(userId), planningMonth);

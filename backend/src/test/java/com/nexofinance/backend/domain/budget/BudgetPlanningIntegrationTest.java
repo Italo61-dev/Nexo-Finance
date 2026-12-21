@@ -89,7 +89,7 @@ class BudgetPlanningIntegrationTest {
 
             // Set R$ 800 budgets for June and July 2026
             budgetService.createBudget(new BudgetRequestDTO(food.getId(), "2026-06", new BigDecimal("800.00"), new BigDecimal("80.00")), user);
-            budgetService.createBudget(new BudgetRequestDTO(food.getId(), "2026-07", new BigDecimal("800.00"), new BigDecimal("80.00")), user);
+            // 2026-07 recebe o mesmo teto sozinho (tetos recorrentes, Issue #110)
 
             // Purchase 1: R$ 100 on 19/06 -> planningMonth 2026-06
             mockMvc.perform(post("/api/v1/transactions")
