@@ -11,8 +11,16 @@ import java.util.Optional;
 
 public interface CategoryRepository extends JpaRepository<Category, Long> {
 
-    @Query("SELECT c FROM Category c WHERE (c.user.id = :userId OR c.user IS NULL) AND c.active = true AND (:type IS NULL OR c.type = :type) ORDER BY c.name ASC")
-    List<Category> findAvailableByUserIdAndType(@Param("userId") Long userId, @Param("type") CategoryType type);
+    /** Categorias próprias ativas do usuário. As do sistema são só sugestões (#108). */
+    @Query("SELECT c FROM Category c WHERE c.user.id = :userId AND c.active = true AND (:type IS NULL OR c.type = :type) ORDER BY c.name ASC")
+    List<Category> findActiveOwnByUserIdAndType(@Param("userId") Long userId, @Param("type") CategoryType type);
+
+    /** Todas as categorias próprias (ativas e arquivadas), usadas para esconder sugestões já usadas. */
+    @Query("SELECT c FROM Category c WHERE c.user.id = :userId AND (:type IS NULL OR c.type = :type)")
+    List<Category> findAllOwnByUserIdAndType(@Param("userId") Long userId, @Param("type") CategoryType type);
+
+    @Query("SELECT c FROM Category c WHERE c.user IS NULL AND c.active = true AND (:type IS NULL OR c.type = :type) ORDER BY c.name ASC")
+    List<Category> findActiveGlobalByType(@Param("type") CategoryType type);
 
     @Query("SELECT CASE WHEN COUNT(c) > 0 THEN true ELSE false END FROM Category c WHERE c.user.id = :userId AND LOWER(TRIM(c.name)) = LOWER(TRIM(:name)) AND c.type = :type")
     boolean existsByUserIdAndNameIgnoreCaseAndType(@Param("userId") Long userId, @Param("name") String name, @Param("type") CategoryType type);

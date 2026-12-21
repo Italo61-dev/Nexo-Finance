@@ -1,0 +1,100 @@
+databaseChangeLog:
+  - changeSet:
+      id: 017-migrate-system-categories-to-user-copies
+      author: italo
+      comment: >
+        Categorias do sistema passam a ser sugestões (#108). Para cada usuário que já usou uma categoria do sistema
+        (lançamentos, tetos ou alertas), cria uma categoria própria com o mesmo nome e tipo, ou reaproveita a que ele
+        já tem com esse nome, e aponta os registros para ela. Tetos e alertas duplicados no mesmo mês ficam com os da
+        categoria própria, e os alertas afetados são recalculados. A junção não é reversível automaticamente.
+      preConditions:
+        - onFail: MARK_RAN
+        - dbms:
+            type: postgresql
+      changes:
+        - sql:
+            comment: Cria a categoria própria quando o usuário ainda não tem uma com o mesmo nome e tipo.
+            sql: >
+              INSERT INTO CATEGORIES (USER_ID, NAME, TYPE, ACTIVE)
+              SELECT DISTINCT R.USER_ID, G.NAME, G.TYPE, TRUE
+              FROM (
+                SELECT USER_ID, CATEGORY_ID FROM TRANSACTIONS
+                UNION SELECT USER_ID, CATEGORY_ID FROM CATEGORY_BUDGETS
+                UNION SELECT USER_ID, CATEGORY_ID FROM CATEGORY_ALERTS
+              ) R
+              JOIN CATEGORIES G ON G.ID = R.CATEGORY_ID AND G.USER_ID IS NULL
+              WHERE NOT EXISTS (
+                SELECT 1 FROM CATEGORIES P
+                WHERE P.USER_ID = R.USER_ID AND P.TYPE = G.TYPE AND LOWER(TRIM(P.NAME)) = LOWER(TRIM(G.NAME))
+              );
+        - sql:
+            comment: Mapa categoria do sistema -> categoria própria de cada usuário (prefere a ativa).
+            sql: >
+              CREATE TEMPORARY TABLE CATEGORY_MIGRATION_MAP ON COMMIT DROP AS
+              SELECT DISTINCT ON (G.ID, P.USER_ID) G.ID AS GLOBAL_ID, P.USER_ID, P.ID AS PRIVATE_ID
+              FROM CATEGORIES G
+              JOIN CATEGORIES P ON P.USER_ID IS NOT NULL AND P.TYPE = G.TYPE AND LOWER(TRIM(P.NAME)) = LOWER(TRIM(G.NAME))
+              WHERE G.USER_ID IS NULL
+              ORDER BY G.ID, P.USER_ID, P.ACTIVE DESC, P.ID;
+        - sql:
+            comment: Tetos e alertas no mesmo mês nas duas categorias ficam com os da categoria própria.
+            sql: >
+              DELETE FROM CATEGORY_BUDGETS B USING CATEGORY_MIGRATION_MAP M
+              WHERE B.CATEGORY_ID = M.GLOBAL_ID AND B.USER_ID = M.USER_ID
+                AND EXISTS (SELECT 1 FROM CATEGORY_BUDGETS PB
+                            WHERE PB.USER_ID = B.USER_ID AND PB.CATEGORY_ID = M.PRIVATE_ID AND PB.REFERENCE_MONTH = B.REFERENCE_MONTH);
+              DELETE FROM CATEGORY_ALERTS A USING CATEGORY_MIGRATION_MAP M
+              WHERE A.CATEGORY_ID = M.GLOBAL_ID AND A.USER_ID = M.USER_ID
+                AND EXISTS (SELECT 1 FROM CATEGORY_ALERTS PA
+                            WHERE PA.USER_ID = A.USER_ID AND PA.CATEGORY_ID = M.PRIVATE_ID AND PA.REFERENCE_MONTH = A.REFERENCE_MONTH);
+        - sql:
+            comment: Aponta lançamentos, tetos e alertas para a categoria própria.
+            sql: >
+              UPDATE TRANSACTIONS T SET CATEGORY_ID = M.PRIVATE_ID
+              FROM CATEGORY_MIGRATION_MAP M WHERE T.CATEGORY_ID = M.GLOBAL_ID AND T.USER_ID = M.USER_ID;
+              UPDATE CATEGORY_BUDGETS B SET CATEGORY_ID = M.PRIVATE_ID
+              FROM CATEGORY_MIGRATION_MAP M WHERE B.CATEGORY_ID = M.GLOBAL_ID AND B.USER_ID = M.USER_ID;
+              UPDATE CATEGORY_ALERTS A SET CATEGORY_ID = M.PRIVATE_ID
+              FROM CATEGORY_MIGRATION_MAP M WHERE A.CATEGORY_ID = M.GLOBAL_ID AND A.USER_ID = M.USER_ID;
+        - sql:
+            comment: >
+              Recalcula gasto, percentual e faixa dos alertas das categorias afetadas, com as mesmas regras do
+              BudgetCalculationService (aviso do teto, senão o padrão do perfil, senão 80%).
+            sql: >
+              UPDATE CATEGORY_ALERTS A SET
+                SPENT_AMOUNT = C.SPENT,
+                REACHED_PERCENTAGE = LEAST(ROUND(C.SPENT * 100 / C.LIMIT_AMOUNT, 2), 99999.99),
+                ALERT_STATUS = C.NEW_STATUS,
+                READ = CASE WHEN C.NEW_RANK > C.OLD_RANK THEN FALSE ELSE A.READ END,
+                NOTIFIED_AT = CASE
+                  WHEN C.NEW_RANK > C.OLD_RANK THEN CURRENT_TIMESTAMP
+                  WHEN C.NEW_STATUS <> 'NORMAL' AND A.NOTIFIED_AT IS NULL THEN CURRENT_TIMESTAMP
+                  ELSE A.NOTIFIED_AT END,
+                UPDATED_AT = CURRENT_TIMESTAMP
+              FROM (
+                SELECT X.*,
+                  CASE X.NEW_STATUS WHEN 'NORMAL' THEN 0 WHEN 'WARNING' THEN 1 WHEN 'LIMIT_REACHED' THEN 2 ELSE 3 END AS NEW_RANK
+                FROM (
+                  SELECT AA.ID AS ALERT_ID, B.LIMIT_AMOUNT, S.SPENT,
+                    CASE AA.ALERT_STATUS WHEN 'NORMAL' THEN 0 WHEN 'WARNING' THEN 1 WHEN 'LIMIT_REACHED' THEN 2 ELSE 3 END AS OLD_RANK,
+                    CASE
+                      WHEN S.SPENT > B.LIMIT_AMOUNT THEN 'EXCEEDED'
+                      WHEN S.SPENT = B.LIMIT_AMOUNT THEN 'LIMIT_REACHED'
+                      WHEN S.SPENT * 100 >= B.LIMIT_AMOUNT * COALESCE(
+                        B.ALERT_PERCENTAGE,
+                        CASE WHEN FP.DEFAULT_ALERT_PERCENTAGE > 0 AND FP.DEFAULT_ALERT_PERCENTAGE <= 100 THEN FP.DEFAULT_ALERT_PERCENTAGE END,
+                        80) THEN 'WARNING'
+                      ELSE 'NORMAL'
+                    END AS NEW_STATUS
+                  FROM CATEGORY_ALERTS AA
+                  JOIN CATEGORY_MIGRATION_MAP M ON M.PRIVATE_ID = AA.CATEGORY_ID AND M.USER_ID = AA.USER_ID
+                  JOIN CATEGORY_BUDGETS B ON B.USER_ID = AA.USER_ID AND B.CATEGORY_ID = AA.CATEGORY_ID AND B.REFERENCE_MONTH = AA.REFERENCE_MONTH
+                  LEFT JOIN FINANCIAL_PROFILES FP ON FP.USER_ID = AA.USER_ID
+                  CROSS JOIN LATERAL (
+                    SELECT COALESCE(SUM(T.AMOUNT), 0) AS SPENT FROM TRANSACTIONS T
+                    WHERE T.USER_ID = AA.USER_ID AND T.CATEGORY_ID = AA.CATEGORY_ID AND T.PLANNING_MONTH = AA.REFERENCE_MONTH
+                      AND T.TYPE = 'EXPENSE' AND T.TRANSACTION_STATUS <> 'CANCELED'
+                  ) S
+                ) X
+              ) C
+              WHERE A.ID = C.ALERT_ID;

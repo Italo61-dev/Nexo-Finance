@@ -25,6 +25,7 @@ describe('CategoriesComponent', () => {
   const moradia: Category = { id: 1, userId: null, name: 'Moradia', type: 'EXPENSE', global: true, active: true, createdAt: now, updatedAt: now };
   const pets: Category = { id: 11, userId: 5, name: 'Pets', type: 'EXPENSE', global: false, active: true, createdAt: now, updatedAt: now };
   const freelance: Category = { id: 12, userId: 5, name: 'Freelance', type: 'INCOME', global: false, active: true, createdAt: now, updatedAt: now };
+  const transporte: Category = { id: 2, userId: null, name: 'Transporte', type: 'EXPENSE', global: true, active: true, createdAt: now, updatedAt: now };
   const academia: Category = { id: 13, userId: 5, name: 'Academia', type: 'EXPENSE', global: false, active: false, createdAt: now, updatedAt: now };
   const racao: Subcategory = { id: 21, categoryId: 11, name: 'Ração', active: true, createdAt: now, updatedAt: now };
   const tosa: Subcategory = { id: 22, categoryId: 11, name: 'Banho e tosa', active: false, createdAt: now, updatedAt: now };
@@ -35,7 +36,7 @@ describe('CategoriesComponent', () => {
 
   beforeEach(async () => {
     categoryServiceSpy = jasmine.createSpyObj<CategoryService>('CategoryService', [
-      'getCategories', 'getSubcategories', 'getArchivedSubcategories',
+      'getCategories', 'getSubcategories', 'getArchivedSubcategories', 'getSuggestions', 'useSuggestion',
       'createCategory', 'updateCategory', 'archiveCategory', 'restoreCategory', 'deleteCategoryPermanently',
       'createSubcategory', 'updateSubcategory', 'archiveSubcategory', 'restoreSubcategory', 'deleteSubcategoryPermanently'
     ]);
@@ -45,7 +46,8 @@ describe('CategoriesComponent', () => {
     snackAction = new Subject<void>();
     snackBarSpy.open.and.returnValue({ onAction: () => snackAction.asObservable() } as never);
 
-    categoryServiceSpy.getCategories.and.callFake(options => of(options?.archived ? [academia] : [moradia, pets, freelance]));
+    categoryServiceSpy.getCategories.and.callFake(options => of(options?.archived ? [academia] : [pets, freelance]));
+    categoryServiceSpy.getSuggestions.and.returnValue(of([moradia, transporte]));
     categoryServiceSpy.getSubcategories.and.callFake((id: number) => of(id === 11 ? [racao] : []));
     categoryServiceSpy.getArchivedSubcategories.and.returnValue(of([tosa]));
 
@@ -75,24 +77,53 @@ describe('CategoriesComponent', () => {
 
   it('carrega ativas e arquivadas da API, buscando subcategorias só das categorias particulares', () => {
     expect(component.customList().map(c => c.name)).toEqual(['Freelance', 'Pets']);
-    expect(component.globalList().map(c => c.name)).toEqual(['Moradia']);
+    expect(component.suggestionList().map(c => c.name)).toEqual(['Moradia', 'Transporte']);
     expect(component.archivedCategories().map(c => c.name)).toEqual(['Academia']);
     expect(component.archivedSubcategories().map(s => s.name)).toEqual(['Banho e tosa']);
     expect(categoryServiceSpy.getSubcategories).not.toHaveBeenCalledWith(1);
     expect(component.archivedCount()).toBe(2);
   });
 
-  it('categorias do sistema não têm ações de deslizar', () => {
-    const systemRows = (fixture.nativeElement as HTMLElement).querySelectorAll('#system-title ~ ul nexo-swipe-row');
-    expect(systemRows.length).toBe(1);
-    expect((fixture.nativeElement as HTMLElement).querySelector('[aria-label="Mais opções de Moradia"]')).toBeNull();
+  it('com categorias próprias, cada sugestão tem o botão Usar e vira categoria sua', () => {
+    const ownMoradia: Category = { ...moradia, id: 40, userId: 5, global: false };
+    categoryServiceSpy.useSuggestion.and.returnValue(of(ownMoradia));
+    const el = fixture.nativeElement as HTMLElement;
+    expect(component.isFirstUse()).toBeFalse();
+    el.querySelector<HTMLButtonElement>('[aria-label="Usar a categoria Moradia"]')!.click();
+    fixture.detectChanges();
 
-    component.openEditCategory(moradia);
-    component.archiveCategory(moradia);
-    component.confirmDeleteCategory(moradia);
-    component.openCreateSubcategory(moradia);
-    expect(dialogSpy.open).not.toHaveBeenCalled();
-    expect(categoryServiceSpy.archiveCategory).not.toHaveBeenCalled();
+    expect(categoryServiceSpy.useSuggestion).toHaveBeenCalledWith(1);
+    expect(component.customList().map(c => c.name)).toEqual(['Freelance', 'Moradia', 'Pets']);
+    expect(component.suggestionList().map(c => c.name)).toEqual(['Transporte']);
+    expect(component.expandedId()).toBe(40);
+    expect(text()).toContain('Adicionar subcategoria');
+  });
+
+  it('no primeiro acesso, as sugestões vêm marcadas e dá para desmarcar antes de usar', () => {
+    categoryServiceSpy.getCategories.and.returnValue(of([]));
+    categoryServiceSpy.useSuggestion.and.callFake(id => of({ ...(id === 1 ? moradia : transporte), id: id + 100, userId: 5, global: false }));
+    component.loadAll();
+    fixture.detectChanges();
+    expect(component.isFirstUse()).toBeTrue();
+    expect(text()).toContain('Escolha suas categorias');
+    expect(component.selectedCount()).toBe(2);
+
+    component.toggleSuggestion(transporte);
+    fixture.detectChanges();
+    expect(text()).toContain('Usar 1 categoria');
+    component.useSelectedSuggestions();
+
+    expect(categoryServiceSpy.useSuggestion).toHaveBeenCalledOnceWith(1);
+    expect(component.customList().map(c => c.name)).toEqual(['Moradia']);
+    expect(component.suggestionList().map(c => c.name)).toEqual(['Transporte']);
+  });
+
+  it('criar uma categoria recarrega as sugestões (a de mesmo nome some)', () => {
+    const ownTransporte: Category = { ...transporte, id: 50, userId: 5, global: false };
+    dialogReturning(ownTransporte);
+    categoryServiceSpy.getSuggestions.and.returnValue(of([moradia]));
+    component.openCreateCategory();
+    expect(component.suggestionList().map(c => c.name)).toEqual(['Moradia']);
   });
 
   it('expande a categoria para mostrar as subcategorias e o botão de adicionar', () => {
@@ -113,7 +144,7 @@ describe('CategoriesComponent', () => {
     component.search.set('');
     component.typeFilter.set('INCOME');
     expect(component.customList().map(c => c.name)).toEqual(['Freelance']);
-    expect(component.globalList()).toEqual([]);
+    expect(component.suggestionList()).toEqual([]);
   });
 
   it('mostra a aba de arquivadas com categorias e subcategorias (com o nome da categoria pai)', () => {
@@ -135,7 +166,8 @@ describe('CategoriesComponent', () => {
   });
 
   it('mostra convite para criar a primeira categoria quando o usuário não tem nenhuma', () => {
-    categoryServiceSpy.getCategories.and.callFake(options => of(options?.archived ? [] : [moradia]));
+    categoryServiceSpy.getCategories.and.callFake(() => of([]));
+    categoryServiceSpy.getSuggestions.and.returnValue(of([]));
     component.loadAll();
     fixture.detectChanges();
 
@@ -277,7 +309,8 @@ describe('CategoriesComponent', () => {
   });
 
   it('sem categorias próprias, o botão de criar fica na caixa vazia e sai do topo', () => {
-    component.categories.set(component.categories().filter(category => category.global));
+    component.categories.set([]);
+    component.suggestions.set([]);
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     expect(component.showsFirstCategoryInvite()).toBeTrue();

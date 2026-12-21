@@ -13,7 +13,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.text.Normalizer;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -23,12 +28,68 @@ public class CategoryService {
     private final CategoryRepository categoryRepository;
     private final SubcategoryRepository subcategoryRepository;
 
+    /** Categorias próprias ativas. As do sistema aparecem só em {@link #listSuggestions}. */
     @Transactional(readOnly = true)
     public List<CategoryResponseDTO> listCategories(Long userId, CategoryType type) {
-        return categoryRepository.findAvailableByUserIdAndType(userId, type)
+        return categoryRepository.findActiveOwnByUserIdAndType(userId, type)
                 .stream()
                 .map(CategoryResponseDTO::fromEntity)
                 .toList();
+    }
+
+    /**
+     * Categorias do sistema que o usuário ainda não tem. Uma sugestão some quando existe uma categoria própria
+     * (ativa ou arquivada) com o mesmo nome e tipo, ignorando maiúsculas e acentos; volta se ela for excluída de vez.
+     */
+    @Transactional(readOnly = true)
+    public List<CategoryResponseDTO> listSuggestions(Long userId, CategoryType type) {
+        Set<String> owned = categoryRepository.findAllOwnByUserIdAndType(userId, type).stream()
+                .map(category -> key(category.getName(), category.getType()))
+                .collect(Collectors.toSet());
+        return categoryRepository.findActiveGlobalByType(type).stream()
+                .filter(category -> !owned.contains(key(category.getName(), category.getType())))
+                .map(CategoryResponseDTO::fromEntity)
+                .toList();
+    }
+
+    /**
+     * Usa uma sugestão: cria a categoria própria com o mesmo nome e tipo. Se ela já existe e está ativa,
+     * devolve a existente; se está arquivada, pede para restaurar.
+     */
+    @Transactional
+    public SuggestionUse useSuggestion(Long suggestionId, User user) {
+        Category suggestion = categoryRepository.findById(suggestionId)
+                .filter(Category::isGlobal)
+                .orElseThrow(() -> new CategoryNotFoundException(suggestionId));
+
+        String suggestionKey = key(suggestion.getName(), suggestion.getType());
+        Optional<Category> existing = categoryRepository.findAllOwnByUserIdAndType(user.getId(), suggestion.getType()).stream()
+                .filter(category -> key(category.getName(), category.getType()).equals(suggestionKey))
+                .findFirst();
+        if (existing.isPresent()) {
+            Category category = existing.get();
+            if (!Boolean.TRUE.equals(category.getActive())) {
+                throw new CategoryAlreadyExistsException(category.getName(), category.getType().name());
+            }
+            return new SuggestionUse(CategoryResponseDTO.fromEntity(category), false);
+        }
+
+        Category saved = categoryRepository.save(Category.builder()
+                .user(user)
+                .name(suggestion.getName())
+                .type(suggestion.getType())
+                .active(true)
+                .build());
+        log.info("Suggestion {} used by user {}: private category ID {}", suggestionId, user.getId(), saved.getId());
+        return new SuggestionUse(CategoryResponseDTO.fromEntity(saved), true);
+    }
+
+    public record SuggestionUse(CategoryResponseDTO category, boolean created) {
+    }
+
+    private static String key(String name, CategoryType type) {
+        String plain = Normalizer.normalize(name == null ? "" : name.trim(), Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        return type + ":" + plain.toLowerCase(Locale.ROOT);
     }
 
     @Transactional(readOnly = true)
