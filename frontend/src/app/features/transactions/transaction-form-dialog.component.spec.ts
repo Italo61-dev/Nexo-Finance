@@ -96,7 +96,7 @@ describe('TransactionFormDialogComponent', () => {
     component.save();
     expect(txSpy.create).toHaveBeenCalledWith({
       type: 'EXPENSE', description: 'Jantar', amount: 89.9, referenceDate: '2026-12-17', paymentDate: '2026-12-17',
-      categoryId: 1, subcategoryId: null, financialAccountId: 8, paymentMethod: null, status: 'PAID', installments: null
+      categoryId: 1, subcategoryId: null, financialAccountId: 8, paymentMethod: null, status: 'PAID', installments: null, refund: null
     });
     expect(dialogRefSpy.close).toHaveBeenCalledWith(saved);
   });
@@ -187,6 +187,44 @@ describe('TransactionFormDialogComponent', () => {
       expect(text()).toContain('Vale para a compra inteira');
       component.save();
       expect(txSpy.update).toHaveBeenCalledWith(31, jasmine.objectContaining({ amount: 1200, referenceDate: '2026-12-10', installments: 3 }));
+    });
+  });
+
+  describe('lançar pelo cartão (#116)', () => {
+    it('aberto pelo cartão, oferece Despesa ou Estorno e já vem com o cartão', () => {
+      setup({ cardAccountId: 9 });
+      expect(text()).toContain('Estorno');
+      expect(text()).not.toContain('Receita');
+      expect(component.accountId()).toBe(9);
+    });
+
+    it('estorno avulso salva como estorno pago no cartão, sem parcelas', () => {
+      setup({ cardAccountId: 9 });
+      component.pickRefund();
+      fixture.detectChanges();
+      expect(component.title()).toBe('Novo estorno');
+      component.amountText.set('50,00');
+      component.description.set('devolução do fone');
+      component.pickCategory('1');
+      jasmine.clock().tick(200);
+      fixture.detectChanges();
+      expect(text()).toContain('Volta como crédito na fatura de dezembro');
+      component.save();
+      expect(txSpy.create).toHaveBeenCalledWith(jasmine.objectContaining({
+        type: 'EXPENSE', amount: 50, financialAccountId: 9, status: 'PAID', refund: true, installments: null
+      }));
+    });
+
+    it('estorno não pode ter data futura', () => {
+      setup({ cardAccountId: 9 });
+      component.pickRefund();
+      component.amountText.set('50,00');
+      component.description.set('devolução');
+      component.pickCategory('1');
+      component.setDate('2026-12-20');
+      component.save();
+      expect(txSpy.create).not.toHaveBeenCalled();
+      expect(component.refundError()).toBe('A data do estorno não pode ser no futuro.');
     });
   });
 });

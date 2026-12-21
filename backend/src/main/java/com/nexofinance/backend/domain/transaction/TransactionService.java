@@ -188,6 +188,7 @@ public class TransactionService {
                 .financialAccount(account)
                 .paymentMethod(PaymentMethod.CREDIT_CARD)
                 .status(TransactionStatus.PAID)
+                .refund(true)
                 .refundOf(purchase)
                 .build();
         Transaction saved = transactionRepository.saveAndFlush(refund);
@@ -207,12 +208,17 @@ public class TransactionService {
         Category category = resolveAllowedCategory(request.categoryId(), user.getId(), request.type(), null);
         Subcategory subcategory = resolveAllowedSubcategory(request.subcategoryId(), category, user.getId(), null);
         FinancialAccount account = resolveAllowedAccount(request.financialAccountId(), user.getId(), null);
+        boolean refund = Boolean.TRUE.equals(request.refund());
+        if (refund) {
+            validateStandaloneRefund(request, account);
+        }
         if (wantsInstallments(request.installments())) {
             return createInstallments(request, user, description, amount, category, subcategory, account);
         }
         String planningMonth = cardInvoicePlanningMonth(account, user.getId(), request.referenceDate())
                 .orElseGet(() -> resolvePlanningMonth(request.planningMonth(), request.referenceDate()));
-        TransactionStatus status = request.status() != null ? request.status() : TransactionStatus.PENDING;
+        TransactionStatus status = refund ? TransactionStatus.PAID
+                : request.status() != null ? request.status() : TransactionStatus.PENDING;
 
         Transaction transaction = Transaction.builder()
                 .user(user)
@@ -227,6 +233,7 @@ public class TransactionService {
                 .financialAccount(account)
                 .paymentMethod(resolvePaymentMethod(account, request.paymentMethod()))
                 .status(status)
+                .refund(refund)
                 .build();
 
         Transaction saved = transactionRepository.saveAndFlush(transaction);
@@ -249,8 +256,16 @@ public class TransactionService {
 
         Transaction existing = transactionRepository.findByIdAndUserIdWithDetails(id, userId)
                 .orElseThrow(() -> new TransactionNotFoundException(id));
+        if (existing.getRefundOf() != null) {
+            throw new IllegalArgumentException("Um estorno de compra não pode ser editado. Exclua e registre de novo.");
+        }
+        if (Boolean.TRUE.equals(request.refund()) && !existing.isRefund()) {
+            throw new IllegalArgumentException("Não dá para transformar um lançamento em estorno. Lance um estorno novo.");
+        }
         if (existing.isRefund()) {
-            throw new IllegalArgumentException("Um estorno não pode ser editado. Exclua e registre de novo.");
+            FinancialAccount refundAccount = resolveAllowedAccount(request.financialAccountId(), userId,
+                    existing.getFinancialAccount() != null ? existing.getFinancialAccount().getId() : null);
+            validateStandaloneRefund(request, refundAccount);
         }
         if (existing.isInstallment() || wantsInstallments(request.installments())) {
             return updateInstallments(existing, request, userId, description, amount);
@@ -286,7 +301,8 @@ public class TransactionService {
                         accountChanged ? null : existing.getReferenceDate(),
                         accountChanged ? null : existing.getPlanningMonth()
                 ));
-        TransactionStatus newStatus = request.status() != null ? request.status() : existing.getStatus();
+        TransactionStatus newStatus = existing.isRefund() ? TransactionStatus.PAID
+                : request.status() != null ? request.status() : existing.getStatus();
 
         existing.setType(request.type());
         existing.setDescription(description);
@@ -357,6 +373,20 @@ public class TransactionService {
     // ===== Compra parcelada (#112) =====
 
     private static final int MAX_INSTALLMENTS = 24;
+
+    /** Estorno avulso (#116): só em cartão, como despesa (libera o teto), sem parcelas e sem data futura. */
+    private void validateStandaloneRefund(TransactionRequestDTO request, FinancialAccount account) {
+        if (request.type() != TransactionType.EXPENSE || account == null || account.getType() != AccountType.CREDIT_CARD) {
+            throw new IllegalArgumentException("Estorno só pode ser lançado num cartão de crédito.");
+        }
+        if (wantsInstallments(request.installments())) {
+            throw new IllegalArgumentException("Estorno não pode ser parcelado.");
+        }
+        LocalDate today = invoiceService.billingToday();
+        if (today != null && request.referenceDate() != null && request.referenceDate().isAfter(today)) {
+            throw new IllegalArgumentException("A data do estorno não pode ser no futuro.");
+        }
+    }
 
     private boolean wantsInstallments(Integer installments) {
         return installments != null && installments > 1;

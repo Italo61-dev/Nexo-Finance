@@ -1,0 +1,20 @@
+databaseChangeLog:
+  - changeSet:
+      id: 022-add-is-refund-to-transactions
+      author: italo
+      comment: "Refunds get their own flag, so a card refund can exist without a linked purchase (Issue #116)."
+      changes:
+        - addColumn:
+            tableName: TRANSACTIONS
+            columns:
+              - column:
+                  name: IS_REFUND
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  remarks: "True for refunds: they subtract from invoices and budgets. REFUND_OF_ID is optional."
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: UPDATE TRANSACTIONS SET IS_REFUND = TRUE WHERE REFUND_OF_ID IS NOT NULL;
+        - sql:
+            sql: ALTER TABLE TRANSACTIONS ADD CONSTRAINT CK_TRANSACTION_REFUND_LINK CHECK (REFUND_OF_ID IS NULL OR IS_REFUND);

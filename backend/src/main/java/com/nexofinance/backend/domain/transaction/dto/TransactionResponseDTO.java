@@ -28,7 +28,7 @@ public record TransactionResponseDTO(
         TransactionStatus status,
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
-        /** Compra estornada por este lançamento; nulo quando não é estorno (#106). */
+        /** Compra estornada por este lançamento; nulo quando não é estorno ou é estorno avulso (#106/#116). */
         Long refundOfId,
         /** Quanto desta compra já foi estornado (estornos não cancelados). */
         BigDecimal refundedAmount,
@@ -37,7 +37,9 @@ public record TransactionResponseDTO(
         Integer installmentNumber,
         Integer installmentCount,
         BigDecimal installmentTotalAmount,
-        LocalDate installmentPurchaseDate
+        LocalDate installmentPurchaseDate,
+        /** Estorno (ligado a uma compra ou avulso). */
+        boolean refund
 ) {
     public static TransactionResponseDTO fromEntity(Transaction transaction) {
         return fromEntity(transaction, BigDecimal.ZERO);
@@ -69,7 +71,8 @@ public record TransactionResponseDTO(
                 transaction.getInstallmentPurchase() != null ? transaction.getInstallmentNumber() : null,
                 transaction.getInstallmentPurchase() != null ? transaction.getInstallmentPurchase().getInstallmentCount() : null,
                 transaction.getInstallmentPurchase() != null ? transaction.getInstallmentPurchase().getTotalAmount() : null,
-                transaction.getInstallmentPurchase() != null ? transaction.getInstallmentPurchase().getPurchaseDate() : null
+                transaction.getInstallmentPurchase() != null ? transaction.getInstallmentPurchase().getPurchaseDate() : null,
+                transaction.isRefund()
         );
     }
 }

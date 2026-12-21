@@ -7,13 +7,19 @@ import { InvoicesDialogComponent } from './invoices-dialog.component';
 import { CreditCardService } from '../../core/services/credit-card.service';
 import { CreditCard, Invoice, InvoiceDetail } from '../../core/models/credit-card.models';
 import { isoDate } from '../../core/utils/date-format.util';
-import { Router, provideRouter } from '@angular/router';
+import { provideRouter } from '@angular/router';
+import { MatDialog } from '@angular/material/dialog';
+import { TransactionService } from '../../core/services/transaction.service';
+import { CategoryService } from '../../core/services/category.service';
+import { AccountService } from '../../core/services/account.service';
 
 describe('InvoicesDialogComponent', () => {
   let fixture: ComponentFixture<InvoicesDialogComponent>;
   let component: InvoicesDialogComponent;
   let cardSpy: jasmine.SpyObj<CreditCardService>;
   let dialogRef: jasmine.SpyObj<MatDialogRef<InvoicesDialogComponent>>;
+  let txSpy: jasmine.SpyObj<TransactionService>;
+  let dialogSpy: jasmine.SpyObj<MatDialog>;
 
   const invoice = (over: Partial<Invoice>): Invoice => ({
     id: 1, dueMonth: '2026-12', purchasesFrom: '2026-10-20', purchasesUntil: '2026-11-19', closingDate: '2026-11-20',
@@ -35,6 +41,12 @@ describe('InvoicesDialogComponent', () => {
     cardSpy.getInvoices.and.returnValue(of([closed, open, next]));
     cardSpy.getInvoice.and.callFake((_id, month) => of(detailOf([closed, open, next].find(i => i.dueMonth === month)!)));
     dialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
+    txSpy = jasmine.createSpyObj<TransactionService>('TransactionService', ['cancel']);
+    dialogSpy = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
+    const categorySpy = jasmine.createSpyObj<CategoryService>('CategoryService', ['getCategories']);
+    categorySpy.getCategories.and.returnValue(of([]));
+    const accountSpy = jasmine.createSpyObj<AccountService>('AccountService', ['getAccounts']);
+    accountSpy.getAccounts.and.returnValue(of([]));
     TestBed.configureTestingModule({
       imports: [InvoicesDialogComponent],
       providers: [
@@ -42,9 +54,13 @@ describe('InvoicesDialogComponent', () => {
         provideRouter([]),
         { provide: MAT_DIALOG_DATA, useValue: { card } },
         { provide: MatDialogRef, useValue: dialogRef },
-        { provide: CreditCardService, useValue: cardSpy }
+        { provide: CreditCardService, useValue: cardSpy },
+        { provide: TransactionService, useValue: txSpy },
+        { provide: CategoryService, useValue: categorySpy },
+        { provide: AccountService, useValue: accountSpy }
       ]
     });
+    TestBed.overrideProvider(MatDialog, { useValue: dialogSpy });
     fixture = TestBed.createComponent(InvoicesDialogComponent);
     component = fixture.componentInstance;
     fixture.detectChanges();
@@ -122,7 +138,7 @@ describe('InvoicesDialogComponent', () => {
     expect(text()).toContain('Roxinho 1234');
     expect(text()).toContain('2/nov');
     const shortcuts = Array.from(el.querySelectorAll('.shortcut-label')).map(b => b.textContent!.trim());
-    expect(shortcuts).toEqual(['Pagar fatura', 'Fatura anterior', 'Próxima fatura', 'Lançamentos']);
+    expect(shortcuts).toEqual(['Pagar fatura', 'Fatura anterior', 'Próxima fatura', 'Novo lançamento']);
   });
 
   it('o olho esconde os valores', () => {
@@ -132,12 +148,25 @@ describe('InvoicesDialogComponent', () => {
     expect(text()).not.toContain('R$ 200,00');
   });
 
-  it('"Todos os lançamentos" fecha o detalhe e vai para Lançamentos', () => {
-    const router = TestBed.inject(Router);
-    spyOn(router, 'navigate').and.resolveTo(true);
-    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.all-link')!.click();
-    expect(dialogRef.close).toHaveBeenCalled();
-    expect(router.navigate).toHaveBeenCalledWith(['/transactions']);
+  it('fatura grande mostra os 5 últimos e abre a lista toda ali mesmo, sem sair', () => {
+    const purchases = Array.from({ length: 7 }, (_, i) => ({
+      id: 100 + i, description: `Compra ${i + 1}`, amount: 10, referenceDate: '2026-11-05', categoryName: 'Alimentação'
+    }));
+    component.detail.set({ invoice: closed, purchases, payments: [] });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelectorAll('[aria-labelledby="purchasesTitle"] .item').length).toBe(5);
+    const link = el.querySelector<HTMLButtonElement>('.all-link')!;
+    expect(link.textContent).toContain('Ver todos os 7 lançamentos da fatura');
+    link.click();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('[aria-labelledby="purchasesTitle"] .item').length).toBe(7);
+    expect(dialogRef.close).not.toHaveBeenCalled();
+    expect(el.querySelector('.all-link')!.textContent).toContain('Mostrar só os últimos');
+  });
+
+  it('fatura pequena não mostra o link', () => {
+    expect((fixture.nativeElement as HTMLElement).querySelector('.all-link')).toBeNull();
   });
 
   it('mostra o estorno com + e o selo, e só oferece estornar o que ainda dá', () => {
@@ -153,8 +182,29 @@ describe('InvoicesDialogComponent', () => {
     expect(text()).toContain('+ R$ 50,00');
     expect(text()).toContain('Estorno parcial');
     expect(text()).toContain('Estorno');
-    const buttons = (fixture.nativeElement as HTMLElement).querySelectorAll('.refund-btn');
+    const buttons = (fixture.nativeElement as HTMLElement).querySelectorAll('.refund-btn[aria-label^="Estornar"]');
     expect(buttons.length).toBe(1);
     expect(buttons[0].getAttribute('aria-label')).toBe('Estornar Mercado');
+  });
+
+  it('"Novo lançamento" abre o formulário já no cartão e recarrega a fatura ao salvar', () => {
+    dialogSpy.open.and.returnValue({ afterClosed: () => of({ id: 50, refund: true }) } as never);
+    const calls = cardSpy.getInvoices.calls.count();
+    component.openNewTransaction();
+    const data = dialogSpy.open.calls.mostRecent().args[1]!.data as { cardAccountId: number };
+    expect(data.cardAccountId).toBe(7);
+    expect(cardSpy.getInvoices.calls.count()).toBe(calls + 1);
+  });
+
+  it('exclui um estorno pela fatura', () => {
+    txSpy.cancel.and.returnValue(of(undefined));
+    component.detail.set({
+      invoice: closed,
+      purchases: [{ id: 12, description: 'Devolução do fone', amount: 50, referenceDate: '2026-11-05', categoryName: 'Alimentação', refund: true }],
+      payments: []
+    });
+    fixture.detectChanges();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[aria-label="Excluir estorno Devolução do fone"]')!.click();
+    expect(txSpy.cancel).toHaveBeenCalledWith(12);
   });
 });

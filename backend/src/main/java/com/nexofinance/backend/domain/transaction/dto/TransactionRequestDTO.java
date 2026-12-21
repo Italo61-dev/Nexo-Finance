@@ -48,8 +48,29 @@ public record TransactionRequestDTO(
         /** Número de parcelas da compra no cartão (#112); vazio ou 1 = à vista. Na compra parcelada, amount é o total. */
         @jakarta.validation.constraints.Min(value = 1, message = "O número de parcelas deve ser de 1 a 24")
         @jakarta.validation.constraints.Max(value = 24, message = "O número de parcelas deve ser de 1 a 24")
-        Integer installments
+        Integer installments,
+
+        /** Estorno avulso no cartão (#116): desconta da fatura e libera o teto da categoria. */
+        Boolean refund
 ) {
+    public TransactionRequestDTO(
+            TransactionType type,
+            String description,
+            BigDecimal amount,
+            LocalDate referenceDate,
+            LocalDate paymentDate,
+            Long categoryId,
+            Long subcategoryId,
+            Long financialAccountId,
+            PaymentMethod paymentMethod,
+            TransactionStatus status,
+            String planningMonth,
+            Integer installments
+    ) {
+        this(type, description, amount, referenceDate, paymentDate, categoryId, subcategoryId,
+                financialAccountId, paymentMethod, status, planningMonth, installments, null);
+    }
+
     public TransactionRequestDTO(
             TransactionType type,
             String description,
