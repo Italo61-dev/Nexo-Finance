@@ -43,8 +43,30 @@ public record TransactionRequestDTO(
         TransactionStatus status,
 
         @Pattern(regexp = "^\\d{4}-(0[1-9]|1[0-2])$", message = "O mês de planejamento deve estar no formato YYYY-MM")
-        String planningMonth
+        String planningMonth,
+
+        /** Número de parcelas da compra no cartão (#112); vazio ou 1 = à vista. Na compra parcelada, amount é o total. */
+        @jakarta.validation.constraints.Min(value = 1, message = "O número de parcelas deve ser de 1 a 24")
+        @jakarta.validation.constraints.Max(value = 24, message = "O número de parcelas deve ser de 1 a 24")
+        Integer installments
 ) {
+    public TransactionRequestDTO(
+            TransactionType type,
+            String description,
+            BigDecimal amount,
+            LocalDate referenceDate,
+            LocalDate paymentDate,
+            Long categoryId,
+            Long subcategoryId,
+            Long financialAccountId,
+            PaymentMethod paymentMethod,
+            TransactionStatus status,
+            String planningMonth
+    ) {
+        this(type, description, amount, referenceDate, paymentDate, categoryId, subcategoryId,
+                financialAccountId, paymentMethod, status, planningMonth, null);
+    }
+
     public TransactionRequestDTO(
             TransactionType type,
             String description,
@@ -58,6 +80,6 @@ public record TransactionRequestDTO(
             TransactionStatus status
     ) {
         this(type, description, amount, referenceDate, paymentDate, categoryId, subcategoryId,
-                financialAccountId, paymentMethod, status, null);
+                financialAccountId, paymentMethod, status, null, null);
     }
 }

@@ -81,6 +81,27 @@ public class InvoiceService {
         return locate(card, chain, date).toCycle();
     }
 
+    /** The invoice of a purchase made on {@code date} and the {@code count - 1} after it: one per installment (#112). */
+    @Transactional
+    public List<BillingCycle> installmentCycles(CreditCard card, LocalDate date, int count) {
+        List<Step> chain = prepare(card, date);
+        Step step = locate(card, chain, date);
+        List<BillingCycle> cycles = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            cycles.add(step.toCycle());
+            step = forward(card, step);
+        }
+        return cycles;
+    }
+
+    /** Date of installment {@code number} (1 = purchase date): same day, months later, kept inside its invoice. */
+    public static LocalDate installmentDate(LocalDate purchaseDate, int number, BillingCycle cycle) {
+        LocalDate date = purchaseDate.plusMonths(number - 1L);
+        if (date.isBefore(cycle.purchasesFrom())) return cycle.purchasesFrom();
+        if (date.isAfter(cycle.purchasesUntil())) return cycle.purchasesUntil();
+        return date;
+    }
+
     /** The open invoice and the next ones, starting today. */
     @Transactional
     public List<BillingCycle> cycles(CreditCard card, int count) {
@@ -125,6 +146,7 @@ public class InvoiceService {
         Long userId = card.getAccount().getUser().getId();
         List<Step> chain = prepare(card, today());
         LocalDate lastClosing = chain.get(chain.size() - 1).closing();
+        rescheduleInstallments(card, chain, userId, lastClosing);
         List<PlanningContext> contexts = new ArrayList<>();
         for (Transaction tx : transactionRepository.findCardPurchases(userId, card.getAccount().getId(), lastClosing, LocalDate.of(9999, 1, 1))) {
             String month = locate(card, chain, tx.getReferenceDate()).toCycle().planningMonth().toString();
@@ -139,6 +161,40 @@ public class InvoiceService {
         }
         transactionRepository.flush();
         budgetCalculationService.recalculateContexts(userId, contexts);
+    }
+
+    /**
+     * Future installments (dated in the open or later invoices) move with the new settings, so each one
+     * stays in its own invoice, right after the previous installment.
+     */
+    private void rescheduleInstallments(CreditCard card, List<Step> chain, Long userId, LocalDate lastClosing) {
+        java.util.Set<Long> groups = new java.util.LinkedHashSet<>();
+        for (Transaction tx : transactionRepository.findCardPurchases(userId, card.getAccount().getId(), lastClosing, LocalDate.of(9999, 1, 1))) {
+            if (tx.isInstallment() && tx.getStatus() != TransactionStatus.CANCELED) groups.add(tx.getInstallmentPurchase().getId());
+        }
+        for (Long groupId : groups) {
+            List<Transaction> parcels = transactionRepository.findInstallments(groupId).stream()
+                    .filter(tx -> tx.getStatus() != TransactionStatus.CANCELED)
+                    .toList();
+            if (parcels.isEmpty()) continue;
+            LocalDate purchaseDate = parcels.get(0).getInstallmentPurchase().getPurchaseDate();
+            Step step = locate(card, chain, purchaseDate);
+            int number = 1;
+            for (Transaction parcel : parcels) {
+                while (number < parcel.getInstallmentNumber()) {
+                    step = forward(card, step);
+                    number++;
+                }
+                if (!parcel.getReferenceDate().isBefore(lastClosing)) {
+                    LocalDate date = installmentDate(purchaseDate, number, step.toCycle());
+                    if (!date.equals(parcel.getReferenceDate())) {
+                        parcel.setReferenceDate(date);
+                        transactionRepository.save(parcel);
+                    }
+                }
+            }
+        }
+        transactionRepository.flush();
     }
 
     /** Removes the card's invoices and payments; used before deleting a card that never had purchases. */

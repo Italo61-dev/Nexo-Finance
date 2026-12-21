@@ -173,4 +173,27 @@ describe('TransactionsComponent', () => {
       expect(snackSpy.open.calls.mostRecent().args[0]).toBe('Estorno excluído.');
     });
   });
+
+  describe('compra parcelada (#112)', () => {
+    const parcel = tx(30, {
+      description: 'TV', amount: 400, financialAccountId: 9, financialAccountName: 'Roxinho', status: 'PENDING', planningMonth: '2026-12',
+      installmentPurchaseId: 5, installmentNumber: 2, installmentCount: 3, installmentTotalAmount: 1200, installmentPurchaseDate: '2026-11-10'
+    });
+
+    it('mostra o número da parcela e a fatura; parcela futura ainda não pode ser estornada', () => {
+      expect(component.badge(parcel)).toBe('2/3 · fatura de dezembro');
+      expect(component.actionsFor(parcel).map(a => a.id)).toEqual(['edit', 'refund', 'delete']);
+      expect(component.actionsFor({ ...parcel, referenceDate: '2027-01-10' }).map(a => a.id)).toEqual(['edit', 'delete']);
+    });
+
+    it('excluir uma parcela tira a compra inteira e o desfazer manda a compra inteira de volta', () => {
+      component.transactions.set([parcel, tx(31, { ...parcel, id: 31, installmentNumber: 3 }), rent]);
+      txSpy.cancel.and.returnValue(of(undefined));
+      txSpy.update.and.returnValue(of(parcel));
+      snackSpy.open.and.returnValue({ onAction: () => of(undefined) } as never);
+      component.onAction(parcel, 'delete');
+      expect(snackSpy.open.calls.first().args[0]).toBe('"TV" foi excluída (3 parcelas).');
+      expect(txSpy.update).toHaveBeenCalledWith(30, jasmine.objectContaining({ amount: 1200, referenceDate: '2026-11-10', installments: 3 }));
+    });
+  });
 });

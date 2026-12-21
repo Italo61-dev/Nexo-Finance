@@ -14,7 +14,7 @@ import java.util.Optional;
 public interface TransactionRepository extends JpaRepository<Transaction, Long>, JpaSpecificationExecutor<Transaction> {
 
     @Override
-    @EntityGraph(attributePaths = {"category", "subcategory", "financialAccount"})
+    @EntityGraph(attributePaths = {"category", "subcategory", "financialAccount", "installmentPurchase"})
     Page<Transaction> findAll(Specification<Transaction> spec, Pageable pageable);
 
     @Query("""
@@ -22,6 +22,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
             JOIN FETCH t.category c
             LEFT JOIN FETCH t.subcategory s
             LEFT JOIN FETCH t.financialAccount fa
+            LEFT JOIN FETCH t.installmentPurchase ip
             WHERE t.id = :id
               AND t.user.id = :userId
             """)
@@ -35,6 +36,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
             JOIN FETCH t.category c
             LEFT JOIN FETCH t.subcategory s
             LEFT JOIN FETCH t.financialAccount fa
+            LEFT JOIN FETCH t.installmentPurchase ip
             WHERE t.user.id = :userId AND fa.id = :accountId
               AND t.referenceDate >= :fromDate AND t.referenceDate < :untilDate
             ORDER BY t.referenceDate DESC, t.id DESC
@@ -53,6 +55,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
             JOIN FETCH t.category c
             LEFT JOIN FETCH t.subcategory s
             LEFT JOIN FETCH t.financialAccount fa
+            LEFT JOIN FETCH t.installmentPurchase ip
             WHERE t.id = :id AND t.user.id = :userId
             """)
     Optional<Transaction> findForUpdate(@Param("id") Long id, @Param("userId") Long userId);
@@ -93,4 +96,23 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
         }
         return totals;
     }
+
+    /** Todas as parcelas de uma compra parcelada (inclusive canceladas), em ordem. */
+    @Query("""
+            SELECT t FROM Transaction t
+            JOIN FETCH t.category c
+            LEFT JOIN FETCH t.subcategory s
+            LEFT JOIN FETCH t.financialAccount fa
+            LEFT JOIN FETCH t.installmentPurchase ip
+            WHERE ip.id = :purchaseId
+            ORDER BY t.installmentNumber ASC, t.id ASC
+            """)
+    java.util.List<Transaction> findInstallments(@Param("purchaseId") Long purchaseId);
+
+    @Query("""
+            SELECT COUNT(t) > 0 FROM Transaction t
+            WHERE t.refundOf.installmentPurchase.id = :purchaseId
+              AND t.status <> com.nexofinance.backend.domain.transaction.TransactionStatus.CANCELED
+            """)
+    boolean hasActiveRefundsInInstallments(@Param("purchaseId") Long purchaseId);
 }

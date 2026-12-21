@@ -96,7 +96,7 @@ describe('TransactionFormDialogComponent', () => {
     component.save();
     expect(txSpy.create).toHaveBeenCalledWith({
       type: 'EXPENSE', description: 'Jantar', amount: 89.9, referenceDate: '2026-12-17', paymentDate: '2026-12-17',
-      categoryId: 1, subcategoryId: null, financialAccountId: 8, paymentMethod: null, status: 'PAID'
+      categoryId: 1, subcategoryId: null, financialAccountId: 8, paymentMethod: null, status: 'PAID', installments: null
     });
     expect(dialogRefSpy.close).toHaveBeenCalledWith(saved);
   });
@@ -146,5 +146,47 @@ describe('TransactionFormDialogComponent', () => {
     txSpy.create.and.returnValue(throwError(() => new HttpErrorResponse({ status: 401 })));
     component.save();
     expect(dialogRefSpy.close).toHaveBeenCalledWith(DIALOG_UNAUTHORIZED);
+  });
+
+  describe('compra parcelada (#112)', () => {
+    it('no cartão, oferece parcelas com o valor de cada uma e envia o número de parcelas', () => {
+      setup({ type: 'EXPENSE' });
+      component.amountText.set('1.200,00');
+      component.description.set('tv');
+      component.pickCategory('1');
+      component.pickAccount(9);
+      jasmine.clock().tick(200);
+      component.installments.set(3);
+      fixture.detectChanges();
+      expect(component.installmentOptions()[2].label).toBe('3x de R$\u00a0400,00');
+      expect(text()).toContain('A 1ª parcela entra na fatura de dezembro');
+      expect(text()).toContain('as outras 2 nas faturas seguintes');
+      component.save();
+      expect(txSpy.create).toHaveBeenCalledWith(jasmine.objectContaining({ amount: 1200, installments: 3, financialAccountId: 9 }));
+    });
+
+    it('fora do cartão não envia parcelas', () => {
+      setup({ type: 'EXPENSE' });
+      fill();
+      component.installments.set(3);
+      component.save();
+      expect(txSpy.create).toHaveBeenCalledWith(jasmine.objectContaining({ installments: null }));
+    });
+
+    it('ao editar uma parcela, edita a compra inteira: total, data da compra e parcelas', () => {
+      const parcel = {
+        id: 31, type: 'EXPENSE', description: 'TV', amount: 400, referenceDate: '2027-01-10', planningMonth: '2027-01',
+        categoryId: 1, subcategoryId: null, financialAccountId: 9, paymentMethod: 'CREDIT_CARD', status: 'PENDING',
+        installmentPurchaseId: 5, installmentNumber: 2, installmentCount: 3, installmentTotalAmount: 1200, installmentPurchaseDate: '2026-12-10'
+      } as Transaction;
+      setup({ transaction: parcel });
+      fixture.detectChanges();
+      expect(component.amountText()).toBe('1.200,00');
+      expect(component.date()).toBe('2026-12-10');
+      expect(component.installments()).toBe(3);
+      expect(text()).toContain('Vale para a compra inteira');
+      component.save();
+      expect(txSpy.update).toHaveBeenCalledWith(31, jasmine.objectContaining({ amount: 1200, referenceDate: '2026-12-10', installments: 3 }));
+    });
   });
 });
