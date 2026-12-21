@@ -95,6 +95,48 @@
         }
       </section>
 
+      <!-- Compromissos futuros (#86) -->
+      @if (commitments(); as months) {
+        <section class="panel future" aria-labelledby="futureTitle">
+          <div class="panel-head">
+            <h2 id="futureTitle">Próximos meses</h2>
+            <a routerLink="/budgets" class="link">Ver tetos</a>
+          </div>
+          @if (months.length === 0) {
+            <div class="inline-empty">
+              <mat-icon>event_available</mat-icon>
+              <p>Nada comprometido nos próximos meses. Parcelas e contas lançadas para frente aparecem aqui.</p>
+            </div>
+          } @else {
+            <p class="future-total">
+              <strong>{{ money(commitmentTotal()) }}</strong> já comprometidos daqui para frente
+            </p>
+            <ul class="future-list" role="list">
+              @for (month of visibleCommitments(); track month.planningMonth) {
+                <li>
+                  <a class="future-month" [routerLink]="['/budgets']" [queryParams]="{ month: month.planningMonth }"
+                     [attr.aria-label]="'Ver tetos de ' + commitmentMonthLabel(month.planningMonth) + ': ' + money(month.totalAmount) + ' comprometidos'">
+                    <span class="future-name">{{ commitmentMonthLabel(month.planningMonth) }}</span>
+                    <strong class="future-amount">{{ money(month.totalAmount) }}</strong>
+                    <mat-icon class="future-chevron" aria-hidden="true">chevron_right</mat-icon>
+                  </a>
+                </li>
+              }
+            </ul>
+            @if (months.length > commitmentVisible) {
+              <button type="button" class="future-more" (click)="showAllCommitments.set(!showAllCommitments())"
+                      [attr.aria-expanded]="showAllCommitments()">
+                @if (showAllCommitments()) {
+                  Mostrar menos <mat-icon aria-hidden="true">expand_less</mat-icon>
+                } @else {
+                  Ver mais {{ months.length - commitmentVisible }} {{ months.length - commitmentVisible === 1 ? 'mês' : 'meses' }} <mat-icon aria-hidden="true">expand_more</mat-icon>
+                }
+              </button>
+            }
+          }
+        </section>
+      }
+
       <!-- Faturas -->
       <section class="panel invoices" aria-labelledby="invoicesTitle">
         <div class="panel-head">
@@ -111,16 +153,37 @@
             <a routerLink="/accounts" class="link">Adicionar cartão</a>
           </div>
         } @else {
-          <ul class="invoice-list" role="list">
-            @for (invoice of invoices(); track invoice.card.accountId) {
-              <li class="invoice">
+          <ul class="invoice-list" role="list" #invoiceTrack [class.carousel]="invoices().length > 1"
+              (scroll)="onInvoiceScroll(invoiceTrack)" aria-label="Faturas dos cartões">
+            @for (invoice of invoices(); track invoice.card.accountId; let i = $index) {
+              <li class="invoice" [attr.aria-label]="'Fatura ' + (i + 1) + ' de ' + invoices().length">
                 <button type="button" class="invoice-open" (click)="openInvoice(invoice.card)"
                         [attr.aria-label]="'Abrir fatura do cartão ' + invoice.card.name">
-                  <nexo-invoice-tile [card]="invoice.card" [invoice]="invoice.card.nextInvoice ?? null" />
+                  <span class="invoice-tile-wrap">
+                    <nexo-invoice-tile [card]="invoice.card" [invoice]="invoice.card.nextInvoice ?? null" />
+                  </span>
+                  <span class="invoice-foot" aria-hidden="true">Ver fatura <mat-icon>chevron_right</mat-icon></span>
                 </button>
               </li>
             }
           </ul>
+          @if (invoices().length > 1) {
+            <div class="carousel-nav">
+              <button type="button" class="carousel-arrow" (click)="scrollInvoices(invoiceTrack, -1)"
+                      [disabled]="invoiceIndex() === 0" aria-label="Fatura anterior">
+                <mat-icon>chevron_left</mat-icon>
+              </button>
+              <span class="carousel-dots" aria-hidden="true">
+                @for (invoice of invoices(); track invoice.card.accountId; let i = $index) {
+                  <span class="dot" [class.active]="i === invoiceIndex()"></span>
+                }
+              </span>
+              <button type="button" class="carousel-arrow" (click)="scrollInvoices(invoiceTrack, 1)"
+                      [disabled]="invoiceIndex() === invoices().length - 1" aria-label="Próxima fatura">
+                <mat-icon>chevron_right</mat-icon>
+              </button>
+            </div>
+          }
         }
       </section>
 

@@ -106,6 +106,44 @@ public interface CategoryBudgetRepository extends JpaRepository<CategoryBudget, 
             @Param("transactionType") String transactionType
     );
 
+    // ===== Compromissos futuros (Issue #86) =====
+
+    /** Linha agregada: o que já está comprometido num mês futuro, por categoria. */
+    interface CommitmentRow {
+        String getPlanningMonth();
+        Long getCategoryId();
+        String getCategoryName();
+        BigDecimal getAmount();
+        long getInstallmentCount();
+        long getItemCount();
+    }
+
+    /**
+     * Despesas ativas (líquidas de estornos) com mês de planejamento entre {@code fromMonth} e
+     * {@code untilMonth}, inclusive: parcelas, compras no cartão depois do fechamento e contas lançadas para frente.
+     */
+    @Query(value = """
+            SELECT t.planning_month AS planningMonth,
+                   c.id AS categoryId,
+                   c.name AS categoryName,
+                   SUM(CASE WHEN t.is_refund THEN -t.amount ELSE t.amount END) AS amount,
+                   COUNT(t.installment_purchase_id) AS installmentCount,
+                   COUNT(*) FILTER (WHERE NOT t.is_refund) AS itemCount
+            FROM transactions t
+            LEFT JOIN categories c ON c.id = t.category_id
+            WHERE t.user_id = :userId
+              AND t.type = 'EXPENSE'
+              AND t.transaction_status <> 'CANCELED'
+              AND t.planning_month BETWEEN :fromMonth AND :untilMonth
+            GROUP BY t.planning_month, c.id, c.name
+            ORDER BY t.planning_month, amount DESC, c.name
+            """, nativeQuery = true)
+    List<CommitmentRow> findCommitments(
+            @Param("userId") Long userId,
+            @Param("fromMonth") String fromMonth,
+            @Param("untilMonth") String untilMonth
+    );
+
     // ===== Meses preparados (Issue #110) =====
 
     /** Marca o mês como preparado. Devolve 1 só para quem marcou primeiro; quem chega depois espera e recebe 0. */

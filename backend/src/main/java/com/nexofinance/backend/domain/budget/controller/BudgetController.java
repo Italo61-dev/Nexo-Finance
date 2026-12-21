@@ -5,6 +5,7 @@ import com.nexofinance.backend.domain.budget.dto.AlertResponseDTO;
 import com.nexofinance.backend.domain.budget.dto.BudgetDetailResponseDTO;
 import com.nexofinance.backend.domain.budget.dto.BudgetRequestDTO;
 import com.nexofinance.backend.domain.budget.dto.BudgetUpdateRequestDTO;
+import com.nexofinance.backend.domain.budget.dto.CommitmentMonthResponseDTO;
 import com.nexofinance.backend.domain.budget.dto.MonthlyPlanningSummaryResponseDTO;
 import com.nexofinance.backend.domain.user.User;
 import com.nexofinance.backend.domain.user.UserRepository;
@@ -53,6 +54,15 @@ public class BudgetController {
     ) {
         User user = resolveCurrentUser(principal);
         return ResponseEntity.ok(budgetService.getMonthlySummary(user.getId(), referenceMonth));
+    }
+
+    @GetMapping("/commitments")
+    public ResponseEntity<List<CommitmentMonthResponseDTO>> listCommitments(
+            @RequestParam(name = "months", defaultValue = "24") int months,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        User user = resolveCurrentUser(principal);
+        return ResponseEntity.ok(budgetService.listCommitments(user.getId(), months));
     }
 
     @GetMapping("/alerts")

@@ -1,6 +1,7 @@
 :host {
   display: block;
   color: var(--nexo-text-primary);
+  container-type: inline-size;
 }
 
 .tile {
@@ -121,9 +122,29 @@
   font-size: 13px;
   color: var(--nexo-text-secondary);
 
+  span {
+    white-space: nowrap;
+  }
+
   strong {
     color: var(--nexo-text-primary);
     font-weight: 700;
+  }
+}
+
+/* Espaço estreito (ex.: carrossel no celular): cartão desenhado menor para a linha não quebrar */
+@container (max-width: 320px) {
+  .tile {
+    gap: 12px;
+  }
+
+  .card-art {
+    width: 72px;
+    min-height: 112px;
+  }
+
+  .invoice-row {
+    font-size: 12.5px;
   }
 }
 

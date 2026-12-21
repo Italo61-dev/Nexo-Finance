@@ -80,3 +80,14 @@ export interface BudgetUpdateRequest {
   limitAmount: number;
   alertPercentage: number | null;
 }
+
+/** O que já está comprometido num mês futuro de planejamento (#86). */
+export interface CommitmentMonth {
+  planningMonth: string;
+  totalAmount: number;
+  /** Parcelas de compras parceladas que caem neste mês. */
+  installmentCount: number;
+  /** Lançamentos (sem contar estornos) que caem neste mês. */
+  itemCount: number;
+  categories: { categoryId: number | null; categoryName: string | null; amount: number }[];
+}
