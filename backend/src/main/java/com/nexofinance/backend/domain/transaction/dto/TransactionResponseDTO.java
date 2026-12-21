@@ -31,7 +31,13 @@ public record TransactionResponseDTO(
         /** Compra estornada por este lançamento; nulo quando não é estorno (#106). */
         Long refundOfId,
         /** Quanto desta compra já foi estornado (estornos não cancelados). */
-        BigDecimal refundedAmount
+        BigDecimal refundedAmount,
+        /** Compra parcelada (#112); nulos quando é à vista. */
+        Long installmentPurchaseId,
+        Integer installmentNumber,
+        Integer installmentCount,
+        BigDecimal installmentTotalAmount,
+        LocalDate installmentPurchaseDate
 ) {
     public static TransactionResponseDTO fromEntity(Transaction transaction) {
         return fromEntity(transaction, BigDecimal.ZERO);
@@ -58,7 +64,12 @@ public record TransactionResponseDTO(
                 transaction.getCreatedAt(),
                 transaction.getUpdatedAt(),
                 transaction.getRefundOf() != null ? transaction.getRefundOf().getId() : null,
-                refundedAmount != null ? refundedAmount : BigDecimal.ZERO
+                refundedAmount != null ? refundedAmount : BigDecimal.ZERO,
+                transaction.getInstallmentPurchase() != null ? transaction.getInstallmentPurchase().getId() : null,
+                transaction.getInstallmentPurchase() != null ? transaction.getInstallmentNumber() : null,
+                transaction.getInstallmentPurchase() != null ? transaction.getInstallmentPurchase().getInstallmentCount() : null,
+                transaction.getInstallmentPurchase() != null ? transaction.getInstallmentPurchase().getTotalAmount() : null,
+                transaction.getInstallmentPurchase() != null ? transaction.getInstallmentPurchase().getPurchaseDate() : null
         );
     }
 }

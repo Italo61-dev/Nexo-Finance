@@ -11,7 +11,7 @@ import {
   InvoicePayment,
   InvoicePurchase
 } from '../../core/models/credit-card.models';
-import { Transaction, refundLabel, refundableAmount } from '../../core/models/transaction.models';
+import { Transaction, installmentLabel, refundLabel, refundableAmount } from '../../core/models/transaction.models';
 import { RefundDialogComponent, RefundDialogData } from '../transactions/refund-dialog.component';
 import { dayMonth, formatCurrency, isoDate, monthLabel, parseMoney } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
@@ -174,6 +174,7 @@ export interface InvoicesDialogData {
                     <span class="item-end">
                       <span class="item-amount" [class.paid]="refund">{{ refund ? '+ ' : '' }}{{ hidden(money(purchase.amount)) }}</span>
                       @if (tag) { <span class="item-tag">{{ tag }}</span> }
+                      @else if (!refund) { <span class="item-meta">{{ installment(purchase) }}</span> }
                       @if (canRefund(purchase)) {
                         <button type="button" class="refund-btn" (click)="openRefund(purchase)" [disabled]="saving()"
                                 [attr.aria-label]="'Estornar ' + purchase.description">
@@ -448,6 +449,11 @@ export class InvoicesDialogComponent {
 
   isRefund(purchase: InvoicePurchase): boolean {
     return purchase.refundOfId != null;
+  }
+
+  /** "Parcela 2 de 3" ou "à vista", como no extrato do banco. */
+  installment(purchase: InvoicePurchase): string {
+    return installmentLabel(purchase as Transaction) ?? 'à vista';
   }
 
   refundTag(purchase: InvoicePurchase): string | null {

@@ -55,6 +55,9 @@ export interface InvoicePurchase {
   /** Compra que este item estorna (#106). */
   refundOfId?: number | null;
   refundedAmount?: number;
+  /** Compra parcelada (#112). */
+  installmentNumber?: number | null;
+  installmentCount?: number | null;
 }
 
 export interface InvoiceDetail {

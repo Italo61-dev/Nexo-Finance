@@ -39,3 +39,5 @@ databaseChangeLog:
       file: db/changelog/migrations/019-create-tables-card-invoices.yaml
   - include:
       file: db/changelog/migrations/020-add-refund-of-to-transactions.yaml
+  - include:
+      file: db/changelog/migrations/021-create-table-installment-purchases.yaml

@@ -241,7 +241,12 @@ class TransactionControllerTest {
                 now,
                 now,
                 null,
-                BigDecimal.ZERO
+                BigDecimal.ZERO,
+                null,
+                null,
+                null,
+                null,
+                null
         );
     }
 }

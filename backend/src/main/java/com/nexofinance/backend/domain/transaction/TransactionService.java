@@ -9,6 +9,8 @@ import com.nexofinance.backend.domain.account.exception.FinancialAccountNotFound
 import com.nexofinance.backend.domain.budget.BudgetCalculationService;
 import com.nexofinance.backend.domain.budget.PlanningContext;
 import com.nexofinance.backend.domain.card.InvoiceService;
+import com.nexofinance.backend.domain.card.BillingCycle;
+import com.nexofinance.backend.domain.card.CreditCard;
 import com.nexofinance.backend.domain.card.CreditCardRepository;
 import com.nexofinance.backend.domain.category.Category;
 import com.nexofinance.backend.domain.category.CategoryRepository;
@@ -64,6 +66,7 @@ public class TransactionService {
     private final BudgetCalculationService budgetCalculationService;
     private final CreditCardRepository creditCardRepository;
     private final InvoiceService invoiceService;
+    private final InstallmentPurchaseRepository installmentPurchaseRepository;
     private final ConcurrencyRetryExecutor concurrencyRetryExecutor;
 
     @Transactional(readOnly = true)
@@ -204,6 +207,9 @@ public class TransactionService {
         Category category = resolveAllowedCategory(request.categoryId(), user.getId(), request.type(), null);
         Subcategory subcategory = resolveAllowedSubcategory(request.subcategoryId(), category, user.getId(), null);
         FinancialAccount account = resolveAllowedAccount(request.financialAccountId(), user.getId(), null);
+        if (wantsInstallments(request.installments())) {
+            return createInstallments(request, user, description, amount, category, subcategory, account);
+        }
         String planningMonth = cardInvoicePlanningMonth(account, user.getId(), request.referenceDate())
                 .orElseGet(() -> resolvePlanningMonth(request.planningMonth(), request.referenceDate()));
         TransactionStatus status = request.status() != null ? request.status() : TransactionStatus.PENDING;
@@ -245,6 +251,9 @@ public class TransactionService {
                 .orElseThrow(() -> new TransactionNotFoundException(id));
         if (existing.isRefund()) {
             throw new IllegalArgumentException("Um estorno não pode ser editado. Exclua e registre de novo.");
+        }
+        if (existing.isInstallment() || wantsInstallments(request.installments())) {
+            return updateInstallments(existing, request, userId, description, amount);
         }
         BigDecimal refunded = Objects.requireNonNullElse(transactionRepository.sumActiveRefunds(existing.getId()), BigDecimal.ZERO);
         if (refunded.compareTo(BigDecimal.ZERO) > 0) {
@@ -317,25 +326,176 @@ public class TransactionService {
             return;
         }
 
-        existing.setStatus(TransactionStatus.CANCELED);
-        transactionRepository.saveAndFlush(existing);
+        // Excluir uma parcela exclui a compra parcelada inteira (#112).
+        List<Transaction> toCancel = existing.isInstallment()
+                ? transactionRepository.findInstallments(existing.getInstallmentPurchase().getId()).stream()
+                        .filter(t -> t.getStatus() != TransactionStatus.CANCELED).toList()
+                : List.of(existing);
 
         List<PlanningContext> contexts = new ArrayList<>();
-        if (existing.getType() == TransactionType.EXPENSE) {
-            contexts.add(new PlanningContext(existing.getCategory().getId(), existing.getPlanningMonth()));
-        }
-        // Excluir a compra exclui também os estornos dela.
-        if (!existing.isRefund()) {
-            for (Transaction refund : transactionRepository.findActiveRefunds(existing.getId())) {
-                refund.setStatus(TransactionStatus.CANCELED);
-                transactionRepository.save(refund);
-                contexts.add(new PlanningContext(refund.getCategory().getId(), refund.getPlanningMonth()));
+        for (Transaction tx : toCancel) {
+            tx.setStatus(TransactionStatus.CANCELED);
+            transactionRepository.saveAndFlush(tx);
+            if (tx.getType() == TransactionType.EXPENSE) {
+                contexts.add(new PlanningContext(tx.getCategory().getId(), tx.getPlanningMonth()));
             }
-            transactionRepository.flush();
+            // Excluir a compra exclui também os estornos dela.
+            if (!tx.isRefund()) {
+                for (Transaction refund : transactionRepository.findActiveRefunds(tx.getId())) {
+                    refund.setStatus(TransactionStatus.CANCELED);
+                    transactionRepository.save(refund);
+                    contexts.add(new PlanningContext(refund.getCategory().getId(), refund.getPlanningMonth()));
+                }
+            }
         }
+        transactionRepository.flush();
         budgetCalculationService.recalculateContexts(userId, contexts);
 
         log.info("Lançamento financeiro ID {} cancelado logicamente pelo usuário {}", id, userId);
+    }
+
+    // ===== Compra parcelada (#112) =====
+
+    private static final int MAX_INSTALLMENTS = 24;
+
+    private boolean wantsInstallments(Integer installments) {
+        return installments != null && installments > 1;
+    }
+
+    private TransactionResponseDTO createInstallments(TransactionRequestDTO request, User user, String description, BigDecimal total,
+                                                      Category category, Subcategory subcategory, FinancialAccount account) {
+        CreditCard card = requireInstallmentCard(request, account, user.getId());
+        InstallmentPurchase purchase = installmentPurchaseRepository.save(InstallmentPurchase.builder()
+                .user(user)
+                .totalAmount(total)
+                .installmentCount(request.installments())
+                .purchaseDate(request.referenceDate())
+                .build());
+        TransactionStatus status = request.status() != null ? request.status() : TransactionStatus.PENDING;
+        List<PlanningContext> contexts = new ArrayList<>();
+        List<Transaction> parcels = schedule(card, purchase, new ArrayList<>(), user, description, category, subcategory, account,
+                status, request.paymentDate(), contexts);
+        budgetCalculationService.recalculateContexts(user.getId(), contexts);
+        log.info("Compra parcelada ID {} em {}x criada para usuário {}", purchase.getId(), purchase.getInstallmentCount(), user.getId());
+        return TransactionResponseDTO.fromEntity(parcels.get(0));
+    }
+
+    private TransactionResponseDTO updateInstallments(Transaction existing, TransactionRequestDTO request, Long userId,
+                                                      String description, BigDecimal total) {
+        InstallmentPurchase purchase = existing.getInstallmentPurchase();
+        if (purchase != null && transactionRepository.hasActiveRefundsInInstallments(purchase.getId())) {
+            throw new IllegalArgumentException("Esta compra tem estorno: exclua o estorno antes de editar a compra.");
+        }
+        if (purchase == null && Objects.requireNonNullElse(transactionRepository.sumActiveRefunds(existing.getId()), BigDecimal.ZERO)
+                .compareTo(BigDecimal.ZERO) > 0) {
+            throw new IllegalArgumentException("Esta compra tem estorno: exclua o estorno antes de parcelar.");
+        }
+        Long oldCategoryId = existing.getCategory().getId();
+        Long oldSubcategoryId = existing.getSubcategory() != null ? existing.getSubcategory().getId() : null;
+        Long oldAccountId = existing.getFinancialAccount() != null ? existing.getFinancialAccount().getId() : null;
+        Category category = resolveAllowedCategory(request.categoryId(), userId, request.type(), oldCategoryId);
+        Subcategory subcategory = resolveAllowedSubcategory(request.subcategoryId(), category, userId, oldSubcategoryId);
+        FinancialAccount account = resolveAllowedAccount(request.financialAccountId(), userId, oldAccountId);
+        int count = request.installments() != null ? request.installments()
+                : purchase != null ? purchase.getInstallmentCount() : 1;
+        TransactionRequestDTO effective = new TransactionRequestDTO(request.type(), description, total, request.referenceDate(),
+                request.paymentDate(), request.categoryId(), request.subcategoryId(), request.financialAccountId(),
+                request.paymentMethod(), request.status(), null, count);
+        CreditCard card = requireInstallmentCard(effective, account, userId);
+
+        List<Transaction> current = new ArrayList<>(purchase != null ? transactionRepository.findInstallments(purchase.getId()) : List.of(existing));
+        if (purchase == null) {
+            purchase = InstallmentPurchase.builder().user(existing.getUser()).build();
+        }
+        purchase.setTotalAmount(total);
+        purchase.setInstallmentCount(count);
+        purchase.setPurchaseDate(request.referenceDate());
+        purchase = installmentPurchaseRepository.save(purchase);
+
+        List<PlanningContext> contexts = new ArrayList<>();
+        for (Transaction tx : current) {
+            if (tx.getStatus() != TransactionStatus.CANCELED) {
+                contexts.add(new PlanningContext(tx.getCategory().getId(), tx.getPlanningMonth()));
+            }
+        }
+        TransactionStatus status = request.status() != null ? request.status() : existing.getStatus();
+        List<Transaction> parcels = schedule(card, purchase, current, existing.getUser(), description, category, subcategory, account,
+                status, request.paymentDate(), contexts);
+        budgetCalculationService.recalculateContexts(userId, contexts);
+
+        int number = existing.getInstallmentNumber() != null ? existing.getInstallmentNumber() : 1;
+        Transaction edited = parcels.get(Math.min(number, parcels.size()) - 1);
+        log.info("Compra parcelada ID {} atualizada ({}x) pelo usuário {}", purchase.getId(), count, userId);
+        return TransactionResponseDTO.fromEntity(edited);
+    }
+
+    private CreditCard requireInstallmentCard(TransactionRequestDTO request, FinancialAccount account, Long userId) {
+        if (request.type() != TransactionType.EXPENSE || account == null || account.getType() != AccountType.CREDIT_CARD) {
+            throw new IllegalArgumentException("Parcelamento só vale para compras no cartão de crédito.");
+        }
+        if (request.installments() == null || request.installments() < 1 || request.installments() > MAX_INSTALLMENTS) {
+            throw new IllegalArgumentException("O número de parcelas deve ser de 1 a 24.");
+        }
+        return creditCardRepository.findByAccountIdAndUserId(account.getId(), userId)
+                .orElseThrow(() -> new IllegalArgumentException("Parcelamento só vale para compras no cartão de crédito."));
+    }
+
+    /**
+     * Distribui a compra em parcelas, uma por fatura seguida. Reaproveita as parcelas que já existem
+     * (pelo número) e cancela as que sobram. A sobra dos centavos fica na 1ª parcela.
+     */
+    private List<Transaction> schedule(CreditCard card, InstallmentPurchase purchase, List<Transaction> current, User user,
+                                       String description, Category category, Subcategory subcategory, FinancialAccount account,
+                                       TransactionStatus status, LocalDate paymentDate, List<PlanningContext> contexts) {
+        int count = purchase.getInstallmentCount();
+        List<BigDecimal> amounts = splitInstallments(purchase.getTotalAmount(), count);
+        List<BillingCycle> cycles = invoiceService.installmentCycles(card, purchase.getPurchaseDate(), count);
+        java.util.Map<Integer, Transaction> byNumber = new java.util.HashMap<>();
+        List<Transaction> leftovers = new ArrayList<>();
+        for (Transaction tx : current) {
+            int number = tx.getInstallmentNumber() != null ? tx.getInstallmentNumber() : 1;
+            if (number <= count && !byNumber.containsKey(number)) byNumber.put(number, tx);
+            else leftovers.add(tx);
+        }
+
+        List<Transaction> parcels = new ArrayList<>();
+        for (int i = 1; i <= count; i++) {
+            BillingCycle cycle = cycles.get(i - 1);
+            Transaction parcel = byNumber.getOrDefault(i, Transaction.builder().user(user).build());
+            parcel.setType(TransactionType.EXPENSE);
+            parcel.setDescription(description);
+            parcel.setAmount(amounts.get(i - 1));
+            parcel.setReferenceDate(InvoiceService.installmentDate(purchase.getPurchaseDate(), i, cycle));
+            parcel.setPlanningMonth(cycle.planningMonth().toString());
+            parcel.setPaymentDate(paymentDate);
+            parcel.setCategory(category);
+            parcel.setSubcategory(subcategory);
+            parcel.setFinancialAccount(account);
+            parcel.setPaymentMethod(PaymentMethod.CREDIT_CARD);
+            parcel.setStatus(status);
+            parcel.setInstallmentPurchase(purchase);
+            parcel.setInstallmentNumber(i);
+            parcels.add(transactionRepository.save(parcel));
+            if (status != TransactionStatus.CANCELED) {
+                contexts.add(new PlanningContext(category.getId(), parcel.getPlanningMonth()));
+            }
+        }
+        for (Transaction extra : leftovers) {
+            extra.setStatus(TransactionStatus.CANCELED);
+            transactionRepository.save(extra);
+        }
+        transactionRepository.flush();
+        return parcels;
+    }
+
+    /** R$ 100 em 3x = 33,34 + 33,33 + 33,33: os centavos que sobram ficam na 1ª parcela. */
+    static List<BigDecimal> splitInstallments(BigDecimal total, int count) {
+        BigDecimal base = total.divide(BigDecimal.valueOf(count), 2, RoundingMode.DOWN);
+        BigDecimal first = total.subtract(base.multiply(BigDecimal.valueOf(count - 1L)));
+        List<BigDecimal> amounts = new ArrayList<>();
+        amounts.add(first);
+        for (int i = 1; i < count; i++) amounts.add(base);
+        return amounts;
     }
 
     private Category resolveAllowedCategory(

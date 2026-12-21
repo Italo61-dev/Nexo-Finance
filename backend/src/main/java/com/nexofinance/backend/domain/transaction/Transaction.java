@@ -89,6 +89,15 @@ public class Transaction {
     @JoinColumn(name = "REFUND_OF_ID")
     private Transaction refundOf;
 
+    /** Compra parcelada a que esta parcela pertence (#112). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "INSTALLMENT_PURCHASE_ID")
+    private InstallmentPurchase installmentPurchase;
+
+    /** Número da parcela (1 = primeira). */
+    @Column(name = "INSTALLMENT_NUMBER")
+    private Integer installmentNumber;
+
     @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(name = "TRANSACTION_STATUS", nullable = false, length = 20)
@@ -99,6 +108,10 @@ public class Transaction {
 
     @Column(name = "UPDATED_AT", nullable = false)
     private LocalDateTime updatedAt;
+
+    public boolean isInstallment() {
+        return installmentPurchase != null;
+    }
 
     public boolean isRefund() {
         return refundOf != null;

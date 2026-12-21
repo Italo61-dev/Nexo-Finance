@@ -27,6 +27,12 @@ export interface Transaction {
   refundOfId?: number | null;
   /** Quanto desta compra já foi estornado. */
   refundedAmount?: number;
+  /** Compra parcelada (#112): nulos quando é à vista. */
+  installmentPurchaseId?: number | null;
+  installmentNumber?: number | null;
+  installmentCount?: number | null;
+  installmentTotalAmount?: number | null;
+  installmentPurchaseDate?: string | null;
 }
 
 /** Estorno de compra no cartão: valor total ou parcial e a data. */
@@ -44,9 +50,10 @@ export function expenseValue(transaction: Pick<Transaction, 'amount' | 'refundOf
   return isRefund(transaction) ? -Number(transaction.amount) : Number(transaction.amount);
 }
 
-/** Quanto ainda dá para estornar da compra. */
+/** Quanto ainda dá para estornar da compra. Parcela futura (data depois de hoje) ainda não pode ser estornada. */
 export function refundableAmount(transaction: Transaction): number {
   if (isRefund(transaction)) return 0;
+  if (transaction.referenceDate > todayIso()) return 0;
   return Math.max(0, Math.round((Number(transaction.amount) - Number(transaction.refundedAmount ?? 0)) * 100) / 100);
 }
 
@@ -70,6 +77,8 @@ export interface TransactionRequest {
   financialAccountId: number | null;
   paymentMethod: PaymentMethod | null;
   status: TransactionStatus;
+  /** Número de parcelas da compra no cartão; na compra parcelada, amount é o total. */
+  installments?: number | null;
 }
 
 /** Página do Spring Data. */
@@ -80,12 +89,25 @@ export interface Page<T> {
   totalElements: number;
 }
 
+/** É parcela de uma compra em 2x ou mais. */
+export function isInstallment(transaction: Pick<Transaction, 'installmentCount'>): boolean {
+  return (transaction.installmentCount ?? 1) > 1;
+}
+
+/** "Parcela 2 de 3"; nulo quando é à vista. */
+export function installmentLabel(transaction: Pick<Transaction, 'installmentNumber' | 'installmentCount'>): string | null {
+  return isInstallment(transaction) ? `Parcela ${transaction.installmentNumber} de ${transaction.installmentCount}` : null;
+}
+
+/** Na compra parcelada, o pedido vale para a compra inteira: total, data da compra e número de parcelas. */
 export function toTransactionRequest(transaction: Transaction, changes: Partial<TransactionRequest> = {}): TransactionRequest {
+  const installment = transaction.installmentPurchaseId != null;
   return {
     type: transaction.type,
     description: transaction.description,
-    amount: transaction.amount,
-    referenceDate: transaction.referenceDate,
+    amount: installment ? Number(transaction.installmentTotalAmount) : transaction.amount,
+    referenceDate: installment ? transaction.installmentPurchaseDate! : transaction.referenceDate,
+    installments: installment ? transaction.installmentCount : null,
     paymentDate: transaction.paymentDate,
     categoryId: transaction.categoryId,
     subcategoryId: transaction.subcategoryId,
@@ -94,4 +116,9 @@ export function toTransactionRequest(transaction: Transaction, changes: Partial<
     status: transaction.status,
     ...changes
   };
+}
+
+function todayIso(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }

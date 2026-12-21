@@ -96,6 +96,7 @@ class TransactionServiceTest {
                 budgetCalculationService,
                 mock(CreditCardRepository.class),
                 mock(com.nexofinance.backend.domain.card.InvoiceService.class),
+                mock(InstallmentPurchaseRepository.class),
                 passThroughRetry
         );
         user = User.builder().id(1L).name("Usuário").email("user@test.com").role(Role.ROLE_USER).active(true).build();

@@ -14,9 +14,14 @@ import { Transaction, TransactionRequest, TransactionType } from '../../core/mod
 import { CategoryService } from '../../core/services/category.service';
 import { CreditCardService } from '../../core/services/credit-card.service';
 import { TransactionService } from '../../core/services/transaction.service';
-import { capitalize, dayMonth, isoDate, monthName, parseMoney } from '../../core/utils/date-format.util';
+import { capitalize, dayMonth, formatCurrency, isoDate, monthName, parseMoney } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
+
+/** Valor de cada parcela (a 1ª leva a sobra dos centavos; aqui, o valor das demais). */
+function installmentValue(total: number, count: number): number {
+  return Math.floor((total * 100) / count) / 100;
+}
 
 export interface TransactionFormDialogData {
   /** Lançamento a editar; sem ele, cria um novo. */
@@ -148,14 +153,31 @@ const DESCRIPTION_MAX = 255;
           </div>
 
           @if (isCard()) {
+            <div class="field">
+              <label id="txInstallmentsLabel" for="txInstallments">Parcelas</label>
+              <nexo-select inputId="txInstallments" ariaLabelledBy="txInstallmentsLabel txInstallments"
+                           [options]="installmentOptions()" [value]="installments()"
+                           (valueChange)="installments.set(Number($event) || 1)" />
+              @if (editsInstallments) {
+                <p class="field-hint">Vale para a compra inteira: o valor é o total e a data é a da compra.</p>
+              }
+            </div>
             <div class="invoice" role="status" aria-live="polite">
               <mat-icon aria-hidden="true">credit_card</mat-icon>
               @if (cycle(); as c) {
-                <p>
-                  Entra na <strong>fatura de {{ month(c.planningMonth) }}</strong>
-                  (fecha {{ short(c.closingDate) }}, vence {{ short(c.dueDate) }})
-                  e conta no teto de <strong>{{ month(c.planningMonth) }}</strong>.
-                </p>
+                @if (installments() > 1) {
+                  <p>
+                    A 1ª parcela entra na <strong>fatura de {{ month(c.planningMonth) }}</strong>
+                    (vence {{ short(c.dueDate) }}) e as outras {{ installments() - 1 }} nas faturas seguintes.
+                    Cada parcela conta no teto do mês da sua fatura.
+                  </p>
+                } @else {
+                  <p>
+                    Entra na <strong>fatura de {{ month(c.planningMonth) }}</strong>
+                    (fecha {{ short(c.closingDate) }}, vence {{ short(c.dueDate) }})
+                    e conta no teto de <strong>{{ month(c.planningMonth) }}</strong>.
+                  </p>
+                }
               } @else if (cycleMissing()) {
                 <p>Complete os dados deste cartão na Carteira para saber em qual fatura a compra entra.</p>
               } @else {
@@ -250,6 +272,7 @@ const DESCRIPTION_MAX = 255;
     .input:focus { outline: none; border-color: var(--nexo-primary); box-shadow: 0 0 0 3px var(--nexo-primary-glow); }
     .input[aria-invalid="true"] { border-color: var(--nexo-danger); }
     .field-error { margin: -0.25rem 0 0; font-size: 0.8rem; color: var(--nexo-danger); }
+    .field-hint { margin: 0; font-size: 0.8rem; color: var(--nexo-text-muted); }
     .no-category {
       display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;
       padding: 0.8rem 0.9rem; border-radius: var(--nexo-radius-md); background: var(--nexo-warning-bg);
@@ -313,9 +336,14 @@ export class TransactionFormDialogComponent implements OnInit {
   private readonly initial = this.data.transaction;
   readonly step = signal<Step>(this.initial || this.data.type ? 'details' : 'type');
   readonly type = signal<TransactionType>(this.initial?.type ?? this.data.type ?? 'EXPENSE');
-  readonly amountText = signal(this.initial ? this.initial.amount.toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '');
+  /** Parcela de compra parcelada: o formulário edita a compra inteira (total e data da compra). */
+  readonly editsInstallments = this.initial?.installmentPurchaseId != null;
+  readonly amountText = signal(this.initial
+    ? Number(this.editsInstallments ? this.initial.installmentTotalAmount : this.initial.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
+    : '');
   readonly description = signal(this.initial?.description ?? '');
-  readonly date = signal(this.initial?.referenceDate ?? this.today);
+  readonly date = signal((this.editsInstallments ? this.initial?.installmentPurchaseDate : this.initial?.referenceDate) ?? this.today);
+  readonly installments = signal<number>(this.initial?.installmentCount ?? 1);
   readonly categoryId = signal<number | null>(this.initial?.categoryId ?? null);
   readonly subcategoryId = signal<number | null>(this.initial?.subcategoryId ?? null);
   readonly accountId = signal<number | null>(this.initial?.financialAccountId ?? null);
@@ -374,6 +402,16 @@ export class TransactionFormDialogComponent implements OnInit {
 
   readonly selectedAccount = computed(() => this.data.accounts.find(account => account.id === this.accountId()) ?? null);
   readonly isCard = computed(() => this.type() === 'EXPENSE' && this.selectedAccount()?.type === 'CREDIT_CARD');
+
+  /** À vista, 2x … 24x, com o valor de cada parcela. */
+  readonly installmentOptions = computed<SelectOption<number>[]>(() => {
+    const total = this.amountValue();
+    return Array.from({ length: 24 }, (_, i) => i + 1).map(count => ({
+      value: count,
+      label: count === 1 ? 'À vista' : total ? `${count}x de ${formatCurrency(installmentValue(total, count))}` : `${count}x`,
+      icon: count === 1 ? 'payments' : 'calendar_view_month'
+    }));
+  });
 
   readonly title = computed(() => {
     if (this.step() === 'type') return 'Novo lançamento';
@@ -434,6 +472,8 @@ export class TransactionFormDialogComponent implements OnInit {
     this.refreshCycle();
   }
 
+  readonly Number = Number;
+
   month(planningMonth: string): string {
     return monthName(planningMonth);
   }
@@ -470,7 +510,8 @@ export class TransactionFormDialogComponent implements OnInit {
       subcategoryId: this.subcategoryId(),
       financialAccountId: this.accountId(),
       paymentMethod: card ? 'CREDIT_CARD' : this.initial?.paymentMethod ?? null,
-      status
+      status,
+      installments: card ? this.installments() : null
     };
 
     this.saving.set(true);

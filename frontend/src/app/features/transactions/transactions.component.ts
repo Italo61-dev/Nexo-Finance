@@ -13,7 +13,7 @@ import { TransactionService } from '../../core/services/transaction.service';
 import { BudgetAlertStore, alertMessage } from '../../core/services/budget-alert.store';
 import { FinancialAccount } from '../../core/models/account.models';
 import { Category } from '../../core/models/category.models';
-import { Transaction, TransactionType, expenseValue, isRefund, refundLabel, refundableAmount, toTransactionRequest } from '../../core/models/transaction.models';
+import { Transaction, TransactionType, expenseValue, installmentLabel, isRefund, refundLabel, refundableAmount, toTransactionRequest } from '../../core/models/transaction.models';
 import { formatCurrency, isoDate, longDay, monthLabel, monthName } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
@@ -221,7 +221,12 @@ export class TransactionsComponent implements OnInit {
   badge(transaction: Transaction): string | null {
     const refund = refundLabel(transaction);
     if (refund) return refund;
-    if (this.isCardPurchase(transaction)) return `Fatura de ${monthName(transaction.planningMonth)}`;
+    if (this.isCardPurchase(transaction)) {
+      const installment = installmentLabel(transaction);
+      return installment
+        ? `${transaction.installmentNumber}/${transaction.installmentCount} · fatura de ${monthName(transaction.planningMonth)}`
+        : `Fatura de ${monthName(transaction.planningMonth)}`;
+    }
     if (transaction.status === 'PENDING') return transaction.type === 'EXPENSE' ? 'A pagar' : 'A receber';
     return null;
   }
@@ -308,9 +313,14 @@ export class TransactionsComponent implements OnInit {
           this.notify('Estorno excluído.');
           return;
         }
-        // Excluir a compra exclui também os estornos dela.
-        this.transactions.update(list => list.filter(t => t.id !== transaction.id && t.refundOfId !== transaction.id));
-        this.notify(`"${transaction.description}" foi excluído.`, 'Desfazer', () => this.undoRemove(transaction));
+        // Excluir a compra exclui também os estornos dela; na parcelada, todas as parcelas (#112).
+        const group = transaction.installmentPurchaseId ?? null;
+        this.transactions.update(list => list.filter(t =>
+          t.id !== transaction.id && t.refundOfId !== transaction.id && (group === null || t.installmentPurchaseId !== group)));
+        const message = group !== null
+          ? `"${transaction.description}" foi excluída (${transaction.installmentCount} parcelas).`
+          : `"${transaction.description}" foi excluído.`;
+        this.notify(message, 'Desfazer', () => this.undoRemove(transaction));
       },
       error: error => this.handleActionError(error)
     });
