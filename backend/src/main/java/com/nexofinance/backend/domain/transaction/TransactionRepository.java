@@ -29,4 +29,20 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
             @Param("id") Long id,
             @Param("userId") Long userId
     );
+
+    @Query("""
+            SELECT t FROM Transaction t
+            JOIN FETCH t.category c
+            LEFT JOIN FETCH t.subcategory s
+            LEFT JOIN FETCH t.financialAccount fa
+            WHERE t.user.id = :userId AND fa.id = :accountId
+              AND t.referenceDate >= :fromDate AND t.referenceDate < :untilDate
+            ORDER BY t.referenceDate DESC, t.id DESC
+            """)
+    java.util.List<Transaction> findCardPurchases(
+            @Param("userId") Long userId,
+            @Param("accountId") Long accountId,
+            @Param("fromDate") java.time.LocalDate from,
+            @Param("untilDate") java.time.LocalDate until
+    );
 }

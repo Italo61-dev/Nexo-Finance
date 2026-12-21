@@ -20,4 +20,9 @@ public interface CreditCardRepository extends JpaRepository<CreditCard, Long> {
     Optional<CreditCard> findByAccountIdAndUserId(@Param("accountId") Long accountId, @Param("userId") Long userId);
 
     boolean existsByAccount_Id(Long accountId);
+
+    /** Serializes invoice creation for one card (Issue #105). */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT card FROM CreditCard card WHERE card.id = :id")
+    Optional<CreditCard> lockById(@Param("id") Long id);
 }

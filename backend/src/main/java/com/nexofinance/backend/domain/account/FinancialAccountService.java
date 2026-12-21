@@ -22,6 +22,7 @@ public class FinancialAccountService {
 
     private final FinancialAccountRepository financialAccountRepository;
     private final CreditCardRepository creditCardRepository;
+    private final com.nexofinance.backend.domain.card.InvoiceService invoiceService;
 
     @Transactional(readOnly = true)
     public List<FinancialAccountResponseDTO> listAccounts(Long userId, boolean includeInactiveAccounts) {
@@ -105,7 +106,10 @@ public class FinancialAccountService {
         }
 
         try {
-            creditCardRepository.findByAccountIdAndUserId(id, userId).ifPresent(creditCardRepository::delete);
+            creditCardRepository.findByAccountIdAndUserId(id, userId).ifPresent(card -> {
+                invoiceService.deleteAllForCard(card);
+                creditCardRepository.delete(card);
+            });
             financialAccountRepository.delete(account);
             financialAccountRepository.flush();
         } catch (DataIntegrityViolationException exception) {

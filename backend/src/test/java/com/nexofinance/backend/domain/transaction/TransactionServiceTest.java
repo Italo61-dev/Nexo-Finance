@@ -1,7 +1,5 @@
 package com.nexofinance.backend.domain.transaction;
 
-import com.nexofinance.backend.domain.card.BillingCycleCalculator;
-import com.nexofinance.backend.domain.card.BusinessDayCalendar;
 import com.nexofinance.backend.domain.card.CreditCardRepository;
 import com.nexofinance.backend.common.concurrency.ConcurrencyRetryExecutor;
 import com.nexofinance.backend.domain.account.AccountType;
@@ -97,7 +95,7 @@ class TransactionServiceTest {
                 financialAccountRepository,
                 budgetCalculationService,
                 mock(CreditCardRepository.class),
-                new BillingCycleCalculator(new BusinessDayCalendar()),
+                mock(com.nexofinance.backend.domain.card.InvoiceService.class),
                 passThroughRetry
         );
         user = User.builder().id(1L).name("Usuário").email("user@test.com").role(Role.ROLE_USER).active(true).build();

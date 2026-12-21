@@ -113,22 +113,11 @@
         } @else {
           <ul class="invoice-list" role="list">
             @for (invoice of invoices(); track invoice.card.accountId) {
-              <li class="invoice" [attr.data-urgency]="urgency(invoice)">
-                <span class="card-chip" [style.background]="invoice.color" aria-hidden="true">
-                  @if (invoice.logo) {
-                    <img [src]="invoice.logo" alt="">
-                  } @else {
-                    <mat-icon>credit_card</mat-icon>
-                  }
-                </span>
-                <span class="invoice-text">
-                  <span class="invoice-name">{{ invoice.card.name }}</span>
-                  <span class="invoice-meta">Fecha {{ invoice.closing }} · final {{ invoice.card.lastFourDigits }}</span>
-                </span>
-                <span class="invoice-due">
-                  <span class="due-date">{{ invoice.due }}</span>
-                  <span class="due-badge">{{ invoice.dueLabel }}</span>
-                </span>
+              <li class="invoice">
+                <button type="button" class="invoice-open" (click)="openInvoice(invoice.card)"
+                        [attr.aria-label]="'Abrir fatura do cartão ' + invoice.card.name">
+                  <nexo-invoice-tile [card]="invoice.card" [invoice]="invoice.card.nextInvoice ?? null" />
+                </button>
               </li>
             }
           </ul>

@@ -9,8 +9,8 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { forkJoin } from 'rxjs';
 import { AccountService } from '../../core/services/account.service';
 import { CreditCardService } from '../../core/services/credit-card.service';
-import { CreditCard, cardBankOption } from '../../core/models/credit-card.models';
-import { dayMonth } from '../../core/utils/date-format.util';
+import { CreditCard, cardBankOption, invoiceStatusLabel } from '../../core/models/credit-card.models';
+import { dayMonth, formatCurrency } from '../../core/utils/date-format.util';
 import { AuthService } from '../../core/services/auth.service';
 import {
   ACCOUNT_TYPE_OPTIONS,
@@ -26,6 +26,7 @@ import { SkeletonLoaderComponent } from '../../shared/components/skeleton-loader
 import { SwipeAction, SwipeRowComponent } from '../../shared/components/swipe-row/swipe-row.component';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
 import { AccountFormDialogComponent, AccountFormDialogData, isOpenCardWizardResult } from './account-form-dialog.component';
+import { InvoicesDialogComponent, InvoicesDialogData } from './invoices-dialog.component';
 import { CARD_WIZARD_BACK, CardWizardDialogComponent, CardWizardDialogData } from './card-wizard-dialog.component';
 
 export type AccountsView = 'ACTIVE' | 'ARCHIVED';
@@ -180,12 +181,41 @@ export class AccountsComponent implements OnInit {
   meta(account: FinancialAccount): string {
     const card = this.cardOf(account);
     if (card) {
-      return `${card.bankName} · final ${card.lastFourDigits} · vence ${dayMonth(card.openCycle.dueDate)}`;
+      return `${card.bankName} · final ${card.lastFourDigits}`;
     }
     if (account.type === 'CREDIT_CARD' && account.active) {
       return 'Complete os dados do cartão';
     }
     return account.institution ? `${account.institution} · ${this.typeLabel(account.type)}` : this.typeLabel(account.type);
+  }
+
+  /** Linha da fatura a pagar no cartão: valor, vencimento e estado. */
+  invoiceLine(account: FinancialAccount): { text: string; tone: string } | null {
+    const invoice = account.active ? this.cardOf(account)?.nextInvoice : null;
+    if (!invoice) return null;
+    const status = invoiceStatusLabel(invoice);
+    const value = invoice.status === 'OPEN' ? Number(invoice.totalAmount) : Number(invoice.remainingAmount);
+    const tone = invoice.overdue ? 'danger' : invoice.status === 'CLOSED' ? 'warning' : 'normal';
+    return { text: `Fatura ${status.toLowerCase()} · ${formatCurrency(value)} · vence ${dayMonth(invoice.dueDate)}`, tone };
+  }
+
+  openInvoices(account: FinancialAccount): void {
+    const card = this.cardOf(account);
+    if (!card) return;
+    this.dialog.open(InvoicesDialogComponent, {
+      data: { card } satisfies InvoicesDialogData,
+      width: '520px',
+      maxWidth: '100vw',
+      panelClass: 'nexo-sheet',
+      autoFocus: 'dialog',
+      ariaLabelledBy: 'invoicesTitle'
+    }).afterClosed().subscribe(result => {
+      if (result === DIALOG_UNAUTHORIZED) return this.redirectToLogin();
+      this.creditCardService.getCards({ includeArchived: true }).subscribe({
+        next: cards => this.cards.set(Object.fromEntries(cards.map(c => [c.accountId, c]))),
+        error: () => undefined
+      });
+    });
   }
 
   onAction(account: FinancialAccount, actionId: string): void {

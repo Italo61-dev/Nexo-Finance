@@ -83,7 +83,7 @@ describe('HomeComponent', () => {
     expect(component.invoices().map(i => i.card.name)).toEqual(['Viagem', 'Roxinho']);
     expect(component.invoices()[0].dueLabel).toBe('Vence amanhã');
     expect(component.invoices()[1].dueLabel).toBe('Vence em 25 dias');
-    expect(text()).toContain('Fecha 12/12 · final 1234');
+    expect(text().replace(/\s/g, ' ')).toContain('FaturaAbertaR$ 0,00Viagem•••• •••• •••• 1234Melhor dia de compra12/12Vence em18/12');
     expect(text().replace(/\s/g, ' ')).toContain('Limite total R$ 10.000');
   });
 

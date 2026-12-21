@@ -164,14 +164,6 @@
     <!-- Topbar Superior -->
     <header class="layout-topbar">
       <div class="topbar-left">
-        <button
-          type="button"
-          class="mobile-menu-button mobile-only"
-          (click)="toggleMobileMenu()"
-          aria-label="Abrir menu de navegação"
-        >
-          <mat-icon>menu</mat-icon>
-        </button>
       </div>
 
       <div class="topbar-right">
@@ -265,4 +257,34 @@
       <router-outlet></router-outlet>
     </main>
   </div>
+
+  <!-- Barra de navegação de baixo (celular) -->
+  <nav class="bottom-nav" aria-label="Navegação principal">
+    <a routerLink="/home" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="bottom-item" aria-label="Início">
+      <span class="bottom-icon"><mat-icon>home</mat-icon></span>
+      <span class="bottom-label">Início</span>
+    </a>
+    <a routerLink="/transactions" routerLinkActive="active" class="bottom-item" aria-label="Lançamentos">
+      <span class="bottom-icon"><mat-icon>receipt_long</mat-icon></span>
+      <span class="bottom-label">Lançamentos</span>
+    </a>
+    <a routerLink="/budgets" routerLinkActive="active" class="bottom-item" aria-label="Tetos">
+      <span class="bottom-icon">
+        <mat-icon>savings</mat-icon>
+        @if (alertStore.unreadCount() > 0) {
+          <span class="bottom-dot" aria-hidden="true"></span>
+        }
+      </span>
+      <span class="bottom-label">Tetos</span>
+    </a>
+    <a routerLink="/accounts" routerLinkActive="active" class="bottom-item" aria-label="Carteira">
+      <span class="bottom-icon"><mat-icon>account_balance_wallet</mat-icon></span>
+      <span class="bottom-label">Carteira</span>
+    </a>
+    <button type="button" class="bottom-item" [class.active]="isMobileMenuOpen()" (click)="toggleMobileMenu()"
+            aria-label="Menu" [attr.aria-expanded]="isMobileMenuOpen()">
+      <span class="bottom-icon"><mat-icon>more_horiz</mat-icon></span>
+      <span class="bottom-label">Menu</span>
+    </button>
+  </nav>
 </div>

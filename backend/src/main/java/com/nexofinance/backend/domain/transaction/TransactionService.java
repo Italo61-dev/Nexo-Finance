@@ -8,7 +8,7 @@ import com.nexofinance.backend.domain.account.PaymentMethod;
 import com.nexofinance.backend.domain.account.exception.FinancialAccountNotFoundException;
 import com.nexofinance.backend.domain.budget.BudgetCalculationService;
 import com.nexofinance.backend.domain.budget.PlanningContext;
-import com.nexofinance.backend.domain.card.BillingCycleCalculator;
+import com.nexofinance.backend.domain.card.InvoiceService;
 import com.nexofinance.backend.domain.card.CreditCardRepository;
 import com.nexofinance.backend.domain.category.Category;
 import com.nexofinance.backend.domain.category.CategoryRepository;
@@ -62,7 +62,7 @@ public class TransactionService {
     private final FinancialAccountRepository financialAccountRepository;
     private final BudgetCalculationService budgetCalculationService;
     private final CreditCardRepository creditCardRepository;
-    private final BillingCycleCalculator billingCycleCalculator;
+    private final InvoiceService invoiceService;
     private final ConcurrencyRetryExecutor concurrencyRetryExecutor;
 
     @Transactional(readOnly = true)
@@ -330,10 +330,7 @@ public class TransactionService {
             return Optional.empty();
         }
         return creditCardRepository.findByAccountIdAndUserId(account.getId(), userId)
-                .map(card -> billingCycleCalculator
-                        .cycleFor(referenceDate, card.getDueDay(), card.getClosingDaysBeforeDue())
-                        .planningMonth()
-                        .toString());
+                .map(card -> invoiceService.cycleFor(card, referenceDate).planningMonth().toString());
     }
 
     private PaymentMethod resolvePaymentMethod(FinancialAccount account, PaymentMethod requested) {
