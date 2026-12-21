@@ -10,13 +10,15 @@ import { AuthService } from '../../core/services/auth.service';
 import { AccountService } from '../../core/services/account.service';
 import { CategoryService } from '../../core/services/category.service';
 import { TransactionService } from '../../core/services/transaction.service';
+import { BudgetAlertStore, alertMessage } from '../../core/services/budget-alert.store';
 import { FinancialAccount } from '../../core/models/account.models';
 import { Category } from '../../core/models/category.models';
 import { Transaction, TransactionType, toTransactionRequest } from '../../core/models/transaction.models';
-import { addMonths, capitalize, formatCurrency, isoDate, longDay, monthLabel, monthName } from '../../core/utils/date-format.util';
+import { formatCurrency, isoDate, longDay, monthLabel, monthName } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 import { SkeletonLoaderComponent } from '../../shared/components/skeleton-loader/skeleton-loader.component';
+import { MonthSwitchComponent } from '../../shared/components/month-switch/month-switch.component';
 import { SwipeAction, SwipeRowComponent } from '../../shared/components/swipe-row/swipe-row.component';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
 import { OPEN_CATEGORIES, TransactionFormDialogComponent, TransactionFormDialogData } from './transaction-form-dialog.component';
@@ -39,7 +41,7 @@ const REMOVE: SwipeAction = { id: 'delete', label: 'Excluir', icon: 'delete', to
 @Component({
   selector: 'app-transactions',
   standalone: true,
-  imports: [MatIconModule, MatButtonModule, MatSnackBarModule, MatDialogModule, EmptyStateComponent, SkeletonLoaderComponent, SwipeRowComponent],
+  imports: [MatIconModule, MatButtonModule, MatSnackBarModule, MatDialogModule, EmptyStateComponent, SkeletonLoaderComponent, SwipeRowComponent, MonthSwitchComponent],
   templateUrl: './transactions.component.html',
   styleUrl: './transactions.component.scss'
 })
@@ -51,6 +53,7 @@ export class TransactionsComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
+  private readonly alertStore = inject(BudgetAlertStore);
 
   readonly month = signal(isoDate(0).slice(0, 7));
   readonly transactions = signal<Transaction[]>([]);
@@ -61,10 +64,6 @@ export class TransactionsComponent implements OnInit {
   readonly search = signal('');
   readonly typeFilter = signal<TransactionTypeFilter>('ALL');
 
-  readonly monthTitle = computed(() => monthLabel(this.month()));
-  readonly monthOnly = computed(() => capitalize(monthName(this.month())));
-  readonly yearOnly = computed(() => this.month().slice(0, 4));
-  readonly isCurrentMonth = computed(() => this.month() === isoDate(0).slice(0, 7));
 
   /** Cancelados não aparecem nem contam. */
   private readonly valid = computed(() => this.transactions().filter(t => t.status !== 'CANCELED'));
@@ -111,6 +110,7 @@ export class TransactionsComponent implements OnInit {
   }
 
   loadAll(): void {
+    this.alertStore.rememberMonth(this.month());
     this.loading.set(true);
     this.loadError.set(null);
     forkJoin({
@@ -128,13 +128,8 @@ export class TransactionsComponent implements OnInit {
     });
   }
 
-  changeMonth(delta: number): void {
-    this.month.update(month => addMonths(month, delta));
-    this.loadMonth();
-  }
-
-  goToCurrentMonth(): void {
-    this.month.set(isoDate(0).slice(0, 7));
+  setMonth(month: string): void {
+    this.month.set(month);
     this.loadMonth();
   }
 
@@ -226,6 +221,22 @@ export class TransactionsComponent implements OnInit {
         this.loadMonth();
       });
     }
+    if (saved.type === 'EXPENSE' && saved.status !== 'CANCELED') this.warnIfBudgetChanged(saved);
+  }
+
+  /** Se a despesa mudou a faixa do teto, avisa na hora (ex.: "Alimentação chegou a 85% do teto"). */
+  private warnIfBudgetChanged(saved: Transaction): void {
+    this.alertStore.checkChanges([{ categoryId: saved.categoryId, month: saved.planningMonth }]).subscribe(changed => {
+      const alert = changed[0];
+      if (!alert) return;
+      const ref = this.snackBar.open(alertMessage(alert), 'Ver tetos', {
+        duration: 7000,
+        horizontalPosition: 'center',
+        verticalPosition: 'bottom',
+        panelClass: [alert.alertStatus === 'EXCEEDED' ? 'snackbar-danger-alert' : 'snackbar-warning']
+      });
+      ref.onAction().subscribe(() => this.router.navigate(['/budgets'], { queryParams: { month: alert.referenceMonth } }));
+    });
   }
 
   private setStatus(transaction: Transaction, status: 'PAID' | 'PENDING'): void {
@@ -262,6 +273,7 @@ export class TransactionsComponent implements OnInit {
   }
 
   private loadMonth(): void {
+    this.alertStore.rememberMonth(this.month());
     this.loading.set(true);
     this.loadError.set(null);
     const month = this.month();

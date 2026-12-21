@@ -11,6 +11,8 @@ import { TransactionService } from '../../core/services/transaction.service';
 import { Transaction } from '../../core/models/transaction.models';
 import { FinancialAccount } from '../../core/models/account.models';
 import { CreditCard } from '../../core/models/credit-card.models';
+import { BudgetService } from '../../core/services/budget.service';
+import { BudgetDetail, MonthlyPlanningSummary } from '../../core/models/budget.models';
 
 describe('HomeComponent', () => {
   let fixture: ComponentFixture<HomeComponent>;
@@ -18,6 +20,7 @@ describe('HomeComponent', () => {
   let accountSpy: jasmine.SpyObj<AccountService>;
   let cardSpy: jasmine.SpyObj<CreditCardService>;
   let txSpy: jasmine.SpyObj<TransactionService>;
+  let budgetSpy: jasmine.SpyObj<BudgetService>;
   const now = '2026-12-17T10:00:00';
 
   const account = (id: number, name: string, type: FinancialAccount['type']): FinancialAccount =>
@@ -28,7 +31,7 @@ describe('HomeComponent', () => {
     openCycle: { purchasesFrom: '2026-12-01', purchasesUntil: closing, closingDate: closing, dueDate: due, planningMonth: '2026-12' }
   });
 
-  function setup(accounts: FinancialAccount[], cards: CreditCard[], transactions: Transaction[] = []): void {
+  function setup(accounts: FinancialAccount[], cards: CreditCard[], transactions: Transaction[] = [], budgets: BudgetDetail[] = []): void {
     jasmine.clock().install();
     jasmine.clock().mockDate(new Date(2026, 11, 17, 9, 0));
     accountSpy = jasmine.createSpyObj<AccountService>('AccountService', ['getAccounts']);
@@ -37,6 +40,12 @@ describe('HomeComponent', () => {
     cardSpy.getCards.and.returnValue(of(cards));
     txSpy = jasmine.createSpyObj<TransactionService>('TransactionService', ['getMonth']);
     txSpy.getMonth.and.returnValue(of(transactions));
+    budgetSpy = jasmine.createSpyObj<BudgetService>('BudgetService', ['getSummary']);
+    const limit = budgets.reduce((sum, d) => sum + d.budget.limitAmount, 0);
+    const spent = budgets.reduce((sum, d) => sum + d.spentAmount, 0);
+    budgetSpy.getSummary.and.returnValue(of({
+      planningMonth: '2026-12', totalBudgetLimit: limit, totalBudgetCommitted: spent, totalBudgetRemaining: limit - spent, categories: budgets
+    } as MonthlyPlanningSummary));
     TestBed.configureTestingModule({
       imports: [HomeComponent],
       providers: [
@@ -45,7 +54,8 @@ describe('HomeComponent', () => {
         provideHttpClientTesting(),
         { provide: AccountService, useValue: accountSpy },
         { provide: CreditCardService, useValue: cardSpy },
-        { provide: TransactionService, useValue: txSpy }
+        { provide: TransactionService, useValue: txSpy },
+        { provide: BudgetService, useValue: budgetSpy }
       ]
     });
     fixture = TestBed.createComponent(HomeComponent);
@@ -103,5 +113,28 @@ describe('HomeComponent', () => {
     expect(component.monthExpense()).toBe(1500.5);
     expect(component.monthBalance()).toBe(3499.5);
     expect(text()).toContain('1 conta a pagar neste mês');
+  });
+
+  it('mostra os tetos mais perto do limite e quanto ainda pode gastar', () => {
+    const detail = (id: number, name: string, limit: number, spent: number, status: BudgetDetail['alertStatus']): BudgetDetail => ({
+      budget: { id, categoryName: name, limitAmount: limit } as BudgetDetail['budget'],
+      spentAmount: spent, remainingAmount: limit - spent, reachedPercentage: Math.round((spent / limit) * 100), alertStatus: status, alert: null
+    });
+    setup([account(1, 'Conta', 'CHECKING')], [], [], [
+      detail(1, 'Lazer', 200, 20, 'NORMAL'),
+      detail(2, 'Mercado', 1000, 850, 'WARNING'),
+      detail(3, 'Transporte', 300, 360, 'EXCEEDED')
+    ]);
+    expect(budgetSpy.getSummary).toHaveBeenCalledWith('2026-12');
+    expect(component.topBudgets().map(d => d.budget.categoryName)).toEqual(['Transporte', 'Mercado', 'Lazer']);
+    const content = text().replace(/\s/g, ' ');
+    expect(content).toContain('Ainda pode gastar R$ 270,00');
+    expect(content).toContain('Passou R$ 60,00');
+    expect(content).toContain('Estourado');
+  });
+
+  it('sem tetos, convida a definir', () => {
+    setup([account(1, 'Conta', 'CHECKING')], []);
+    expect(text()).toContain('Definir tetos');
   });
 });

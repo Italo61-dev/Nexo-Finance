@@ -81,8 +81,7 @@ describe('TransactionsComponent', () => {
     expect(component.totalIncome()).toBe(5000);
     expect(component.totalExpense()).toBeCloseTo(2302.35, 2);
     expect(component.balance()).toBeCloseTo(2697.65, 2);
-    expect(component.monthOnly()).toBe('Dezembro');
-    expect(component.yearOnly()).toBe('2026');
+    expect(text()).toContain('Dezembro');
     expect(text()).not.toContain('Cancelado');
   });
 
@@ -108,10 +107,11 @@ describe('TransactionsComponent', () => {
   });
 
   it('troca de mês e volta para o atual', () => {
-    component.changeMonth(-1);
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[aria-label="Mês anterior"]')!.click();
     expect(txSpy.getMonth).toHaveBeenCalledWith('2026-11');
-    expect(component.isCurrentMonth()).toBeFalse();
-    component.goToCurrentMonth();
+    fixture.detectChanges();
+    expect(text()).toContain('Novembro');
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[aria-label="Voltar para o mês atual"]')!.click();
     expect(component.month()).toBe('2026-12');
   });
 

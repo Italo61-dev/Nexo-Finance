@@ -55,6 +55,46 @@
         }
       </section>
 
+      <!-- Tetos -->
+      <section class="panel budgets" aria-labelledby="budgetsTitle">
+        <div class="panel-head">
+          <h2 id="budgetsTitle">Tetos do mês</h2>
+          @if (budgetCount() > 0) {
+            <a routerLink="/budgets" class="link">Ver todos</a>
+          }
+        </div>
+
+        @if (budgetCount() === 0) {
+          <div class="inline-empty">
+            <mat-icon>savings</mat-icon>
+            <p>Defina quanto quer gastar por categoria e receba um aviso antes de passar do limite.</p>
+            <a routerLink="/budgets" class="link">Definir tetos</a>
+          </div>
+        } @else {
+          <p class="budget-total" [class.over]="budgetRemaining() < 0">
+            {{ budgetRemaining() < 0 ? 'Passou ' + money(-budgetRemaining()) + ' do planejado' : 'Ainda pode gastar ' + money(budgetRemaining()) }}
+          </p>
+          <ul class="budget-list" role="list">
+            @for (detail of topBudgets(); track detail.budget.id) {
+              <li class="budget" [attr.data-status]="detail.alertStatus">
+                <div class="budget-line">
+                  <span class="budget-name">{{ detail.budget.categoryName }}</span>
+                  @if (detail.alertStatus !== 'NORMAL') {
+                    <span class="budget-badge">{{ budgetStatus(detail) }}</span>
+                  }
+                  <span class="budget-left">{{ budgetLeft(detail) }}</span>
+                </div>
+                <div class="budget-bar" role="progressbar" [attr.aria-label]="'Uso do teto de ' + detail.budget.categoryName"
+                     [attr.aria-valuenow]="detail.reachedPercentage" aria-valuemin="0" aria-valuemax="100">
+                  <span [style.width.%]="budgetWidth(detail)"></span>
+                </div>
+                <span class="budget-meta">{{ money(detail.spentAmount) }} de {{ money(detail.budget.limitAmount) }}</span>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
       <!-- Faturas -->
       <section class="panel invoices" aria-labelledby="invoicesTitle">
         <div class="panel-head">

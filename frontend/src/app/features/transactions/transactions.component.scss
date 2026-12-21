@@ -1,113 +1,5 @@
 @use '../../shared/styles/list-page';
 
-/* Seletor de mês */
-.month-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.month-switch {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px;
-  border-radius: 999px;
-  background: var(--nexo-surface);
-  border: 1px solid var(--nexo-border);
-}
-
-.month-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border: none;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--nexo-text-secondary);
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-
-  mat-icon {
-    font-size: 22px;
-    width: 22px;
-    height: 22px;
-  }
-
-  &:hover {
-    background: var(--nexo-surface-hover);
-    color: var(--nexo-text-primary);
-  }
-
-  &:active {
-    transform: scale(0.94);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--nexo-primary);
-    outline-offset: 1px;
-  }
-}
-
-.month-label {
-  display: inline-flex;
-  align-items: baseline;
-  justify-content: center;
-  gap: 6px;
-  min-width: 128px;
-  padding: 0 6px;
-  font-variant-numeric: tabular-nums;
-}
-
-.month-name {
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--nexo-text-primary);
-}
-
-.month-year {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--nexo-text-muted);
-}
-
-.today-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 34px;
-  padding: 0 12px 0 10px;
-  border: none;
-  border-radius: 999px;
-  background: var(--nexo-primary-glow);
-  color: var(--nexo-primary);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  animation: today-in 0.18s ease-out;
-
-  mat-icon {
-    font-size: 17px;
-    width: 17px;
-    height: 17px;
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--nexo-primary);
-    outline-offset: 1px;
-  }
-}
-
-@keyframes today-in {
-  from {
-    opacity: 0;
-    transform: translateX(-4px);
-  }
-}
-
 /* Totais */
 .totals {
   display: grid;
@@ -273,4 +165,8 @@
   .total strong {
     font-size: 20px;
   }
+}
+
+.month {
+  margin-top: 10px;
 }

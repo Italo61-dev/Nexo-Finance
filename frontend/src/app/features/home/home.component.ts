@@ -1,10 +1,12 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
-import { forkJoin } from 'rxjs';
+import { catchError, forkJoin, of } from 'rxjs';
 import { AccountService } from '../../core/services/account.service';
 import { CreditCardService } from '../../core/services/credit-card.service';
 import { TransactionService } from '../../core/services/transaction.service';
+import { BudgetService } from '../../core/services/budget.service';
+import { ALERT_LABEL, BudgetDetail, MonthlyPlanningSummary } from '../../core/models/budget.models';
 import { Transaction } from '../../core/models/transaction.models';
 import { AuthService } from '../../core/services/auth.service';
 import { FinancialAccount, accountTypeOption } from '../../core/models/account.models';
@@ -36,6 +38,7 @@ export class HomeComponent {
   private readonly accountService = inject(AccountService);
   private readonly creditCardService = inject(CreditCardService);
   private readonly transactionService = inject(TransactionService);
+  private readonly budgetService = inject(BudgetService);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
 
@@ -44,6 +47,16 @@ export class HomeComponent {
   readonly accounts = signal<FinancialAccount[]>([]);
   readonly cards = signal<CreditCard[]>([]);
   readonly transactions = signal<Transaction[]>([]);
+  readonly budgetSummary = signal<MonthlyPlanningSummary | null>(null);
+
+  /** Os 4 tetos mais perto do limite. */
+  readonly topBudgets = computed<BudgetDetail[]>(() =>
+    [...(this.budgetSummary()?.categories ?? [])]
+      .sort((a, b) => Number(b.reachedPercentage) - Number(a.reachedPercentage))
+      .slice(0, 4)
+  );
+  readonly budgetCount = computed(() => this.budgetSummary()?.categories.length ?? 0);
+  readonly budgetRemaining = computed(() => Number(this.budgetSummary()?.totalBudgetRemaining ?? 0));
   readonly monthTitle = capitalize(monthName(isoDate(0)));
 
   readonly today = signal(this.startOfToday());
@@ -108,9 +121,11 @@ export class HomeComponent {
     forkJoin({
       accounts: this.accountService.getAccounts(),
       cards: this.creditCardService.getCards(),
-      transactions: this.transactionService.getMonth(isoDate(0).slice(0, 7))
+      transactions: this.transactionService.getMonth(isoDate(0).slice(0, 7)),
+      budgets: this.budgetService.getSummary(isoDate(0).slice(0, 7)).pipe(catchError(() => of(null)))
     }).subscribe({
-      next: ({ accounts, cards, transactions }) => {
+      next: ({ accounts, cards, transactions, budgets }) => {
+        this.budgetSummary.set(budgets);
         this.accounts.set(accounts);
         this.cards.set(cards);
         this.transactions.set(transactions);
@@ -135,7 +150,20 @@ export class HomeComponent {
   }
 
   money(value: number): string {
-    return formatCurrency(value);
+    return formatCurrency(Number(value));
+  }
+
+  budgetWidth(detail: BudgetDetail): number {
+    return Math.min(100, Number(detail.reachedPercentage));
+  }
+
+  budgetStatus(detail: BudgetDetail): string {
+    return ALERT_LABEL[detail.alertStatus];
+  }
+
+  budgetLeft(detail: BudgetDetail): string {
+    const value = Number(detail.remainingAmount);
+    return value < 0 ? `Passou ${formatCurrency(-value)}` : `Faltam ${formatCurrency(value)}`;
   }
 
   private sumOf(type: Transaction['type']): number {

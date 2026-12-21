@@ -333,6 +333,104 @@
   }
 }
 
+/* Tetos */
+.budget-total {
+  margin: -4px 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--nexo-text-secondary);
+
+  &.over {
+    color: var(--nexo-danger);
+  }
+}
+
+.budget-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.budget {
+  --tone: var(--nexo-primary);
+  --tone-bg: var(--nexo-success-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  &[data-status='WARNING'] {
+    --tone: var(--nexo-warning);
+    --tone-bg: var(--nexo-warning-bg);
+  }
+
+  &[data-status='LIMIT_REACHED'],
+  &[data-status='EXCEEDED'] {
+    --tone: var(--nexo-danger);
+    --tone-bg: var(--nexo-danger-bg);
+  }
+}
+
+.budget-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+}
+
+.budget-name {
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.budget-badge {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 999px;
+  color: var(--tone);
+  background: var(--tone-bg);
+}
+
+.budget-left {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--nexo-text-secondary);
+  white-space: nowrap;
+}
+
+[data-status='EXCEEDED'] .budget-left {
+  color: var(--nexo-danger);
+}
+
+.budget-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--nexo-surface-secondary);
+  overflow: hidden;
+
+  span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--tone);
+  }
+}
+
+.budget-meta {
+  font-size: 12px;
+  color: var(--nexo-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Vazio, erro e carregando */
 .inline-empty {
   display: flex;
@@ -477,7 +575,8 @@
   .grid {
     grid-template-areas:
       'month month'
-      'invoices wallet';
+      'budgets invoices'
+      'budgets wallet';
   }
 
   .month {
@@ -494,6 +593,10 @@
 
   .wallet {
     grid-area: wallet;
+  }
+
+  .budgets {
+    grid-area: budgets;
   }
 
 }

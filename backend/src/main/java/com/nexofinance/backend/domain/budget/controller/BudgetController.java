@@ -14,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -104,6 +105,26 @@ public class BudgetController {
     ) {
         User user = resolveCurrentUser(principal);
         return ResponseEntity.ok(budgetService.updateBudget(id, request, user.getId()));
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteBudget(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        User user = resolveCurrentUser(principal);
+        budgetService.deleteBudget(id, user.getId());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/copy")
+    public ResponseEntity<List<BudgetDetailResponseDTO>> copyBudgets(
+            @RequestParam(name = "from") String fromMonth,
+            @RequestParam(name = "to") String toMonth,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        User user = resolveCurrentUser(principal);
+        return ResponseEntity.ok(budgetService.copyBudgets(fromMonth, toMonth, user));
     }
 
     private User resolveCurrentUser(UserDetails principal) {

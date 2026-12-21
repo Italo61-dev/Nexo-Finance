@@ -3,26 +3,7 @@
   <header class="top">
     <div class="top-text">
       <h1>Lançamentos</h1>
-      <div class="month-row">
-        <div class="month-switch" role="group" aria-label="Mês">
-          <button type="button" class="month-btn" (click)="changeMonth(-1)" aria-label="Mês anterior">
-            <mat-icon>chevron_left</mat-icon>
-          </button>
-          <span class="month-label" aria-live="polite">
-            <span class="month-name">{{ monthOnly() }}</span>
-            <span class="month-year">{{ yearOnly() }}</span>
-          </span>
-          <button type="button" class="month-btn" (click)="changeMonth(1)" aria-label="Próximo mês">
-            <mat-icon>chevron_right</mat-icon>
-          </button>
-        </div>
-        @if (!isCurrentMonth()) {
-          <button type="button" class="today-btn" (click)="goToCurrentMonth()" aria-label="Voltar para o mês atual">
-            <mat-icon aria-hidden="true">today</mat-icon>
-            Hoje
-          </button>
-        }
-      </div>
+      <nexo-month-switch class="month" [month]="month()" (monthChange)="setMonth($event)" />
     </div>
     @if (!showsFirstInvite()) {
       <button type="button" class="new-btn" (click)="openCreate()">

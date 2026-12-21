@@ -80,6 +80,21 @@
       </a>
 
       <a
+        routerLink="/budgets"
+        routerLinkActive="active"
+        class="nav-item"
+        (click)="closeMobileMenu()"
+      >
+        <mat-icon class="nav-icon">savings</mat-icon>
+        @if (!isSidebarCollapsed()) {
+          <span class="nav-label">Tetos</span>
+        }
+        @if (alertStore.unreadCount() > 0) {
+          <span class="nav-dot" [attr.aria-label]="alertStore.unreadCount() + ' alertas não lidos'"></span>
+        }
+      </a>
+
+      <a
         routerLink="/categories"
         routerLinkActive="active"
         class="nav-item"
@@ -170,6 +185,55 @@
             Conta Pessoal
           </nexo-badge>
         }
+
+        <!-- Alertas de teto -->
+        <button
+          type="button"
+          class="bell-button"
+          [matMenuTriggerFor]="alertsMenu"
+          [attr.aria-label]="alertStore.unreadCount() ? 'Alertas de teto, ' + alertStore.unreadCount() + ' não lidos' : 'Alertas de teto'"
+          matTooltip="Alertas de teto"
+        >
+          <mat-icon>{{ alertStore.unreadCount() ? 'notifications_active' : 'notifications' }}</mat-icon>
+          @if (alertStore.unreadCount() > 0) {
+            <span class="bell-count" aria-hidden="true">{{ alertStore.unreadCount() > 9 ? '9+' : alertStore.unreadCount() }}</span>
+          }
+        </button>
+        <mat-menu #alertsMenu="matMenu" xPosition="before" class="alerts-menu">
+          <div class="alerts-panel">
+            <header class="alerts-head">
+              <span class="alerts-title">Alertas</span>
+              @if (alertStore.unreadCount() > 0) {
+                <button type="button" class="alerts-link" (click)="$event.stopPropagation(); alertStore.markAllRead()">Marcar todos como lidos</button>
+              }
+            </header>
+            @if (visibleAlerts().length === 0) {
+              <p class="alerts-empty">
+                <mat-icon aria-hidden="true">notifications_none</mat-icon>
+                Nenhum alerta. Avisamos aqui quando um teto estiver perto do limite.
+              </p>
+            } @else {
+              <ul class="alerts-list" role="list">
+                @for (alert of visibleAlerts(); track alert.id) {
+                  <li class="alert-item" [class.unread]="!alert.read" [attr.data-status]="alert.alertStatus">
+                    <button type="button" class="alert-open" (click)="openAlert(alert)">
+                      <span class="alert-icon" aria-hidden="true"><mat-icon>{{ alert.alertStatus === 'EXCEEDED' ? 'error' : 'warning' }}</mat-icon></span>
+                      <span class="alert-text">
+                        <span class="alert-message">{{ message(alert) }}</span>
+                        <span class="alert-meta">{{ alertMonth(alert) }}</span>
+                      </span>
+                    </button>
+                    @if (!alert.read) {
+                      <button type="button" class="alert-read" (click)="$event.stopPropagation(); alertStore.markRead(alert)" [attr.aria-label]="'Marcar como lido: ' + message(alert)" matTooltip="Marcar como lido">
+                        <mat-icon>done</mat-icon>
+                      </button>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+          </div>
+        </mat-menu>
 
         <!-- Alternador de Tema (Dark / Light) -->
         <button
