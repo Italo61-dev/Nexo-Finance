@@ -28,6 +28,7 @@ import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Objects;
 
@@ -173,10 +174,13 @@ public class InvoiceService {
     public InvoiceDetailResponseDTO findInvoice(Long accountId, String dueMonth, Long userId) {
         CreditCard card = findOwnedCard(accountId, userId);
         Step step = findStep(card, dueMonth);
-        List<TransactionResponseDTO> purchases = transactionRepository
+        List<Transaction> cyclePurchases = transactionRepository
                 .findCardPurchases(userId, accountId, step.from(), step.closing()).stream()
                 .filter(tx -> tx.getStatus() != TransactionStatus.CANCELED && tx.getType() == TransactionType.EXPENSE)
-                .map(TransactionResponseDTO::fromEntity)
+                .toList();
+        Map<Long, BigDecimal> refunded = transactionRepository.refundTotals(cyclePurchases);
+        List<TransactionResponseDTO> purchases = cyclePurchases.stream()
+                .map(tx -> TransactionResponseDTO.fromEntity(tx, refunded.get(tx.getId())))
                 .toList();
         List<InvoicePaymentDTO> payments = step.id() == null ? List.of()
                 : paymentRepository.findByInvoiceId(step.id()).stream().map(InvoicePaymentDTO::from).toList();
@@ -359,6 +363,11 @@ public class InvoiceService {
 
     private String money(BigDecimal value) {
         return NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR")).format(value).replace('\u00a0', ' ');
+    }
+
+    /** Hoje no fuso das faturas. */
+    public LocalDate billingToday() {
+        return today();
     }
 
     private LocalDate today() {

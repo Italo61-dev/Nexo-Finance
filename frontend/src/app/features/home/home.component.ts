@@ -8,7 +8,7 @@ import { CreditCardService } from '../../core/services/credit-card.service';
 import { TransactionService } from '../../core/services/transaction.service';
 import { BudgetService } from '../../core/services/budget.service';
 import { ALERT_LABEL, BudgetDetail, MonthlyPlanningSummary } from '../../core/models/budget.models';
-import { Transaction } from '../../core/models/transaction.models';
+import { Transaction, expenseValue } from '../../core/models/transaction.models';
 import { AuthService } from '../../core/services/auth.service';
 import { FinancialAccount, accountTypeOption } from '../../core/models/account.models';
 import { CreditCard, cardBankOption, cardTheme, invoiceStatusLabel } from '../../core/models/credit-card.models';
@@ -207,7 +207,7 @@ export class HomeComponent {
   }
 
   private sumOf(type: Transaction['type']): number {
-    return this.validTransactions().filter(t => t.type === type).reduce((sum, t) => sum + Number(t.amount), 0);
+    return this.validTransactions().filter(t => t.type === type).reduce((sum, t) => sum + (type === 'EXPENSE' ? expenseValue(t) : Number(t.amount)), 0);
   }
 
   private isCardAccount(id: number | null): boolean {

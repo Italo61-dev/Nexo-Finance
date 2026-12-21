@@ -52,6 +52,9 @@ export interface InvoicePurchase {
   referenceDate: string;
   categoryName?: string | null;
   subcategoryName?: string | null;
+  /** Compra que este item estorna (#106). */
+  refundOfId?: number | null;
+  refundedAmount?: number;
 }
 
 export interface InvoiceDetail {

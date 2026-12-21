@@ -18,6 +18,7 @@ import com.nexofinance.backend.domain.category.SubcategoryRepository;
 import com.nexofinance.backend.domain.category.exception.CategoryNotFoundException;
 import com.nexofinance.backend.domain.category.exception.SubcategoryNotFoundException;
 import com.nexofinance.backend.domain.transaction.dto.TransactionFilterRequestDTO;
+import com.nexofinance.backend.domain.transaction.dto.RefundRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.TransactionRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.TransactionResponseDTO;
 import com.nexofinance.backend.domain.transaction.exception.TransactionNotFoundException;
@@ -102,14 +103,16 @@ public class TransactionService {
             return cb.and(predicates.toArray(new Predicate[0]));
         };
 
-        return transactionRepository.findAll(spec, safePageable).map(TransactionResponseDTO::fromEntity);
+        Page<Transaction> page = transactionRepository.findAll(spec, safePageable);
+        java.util.Map<Long, BigDecimal> refunded = transactionRepository.refundTotals(page.getContent());
+        return page.map(t -> TransactionResponseDTO.fromEntity(t, refunded.get(t.getId())));
     }
 
     @Transactional(readOnly = true)
     public TransactionResponseDTO findById(Long id, Long userId) {
         Transaction transaction = transactionRepository.findByIdAndUserIdWithDetails(id, userId)
                 .orElseThrow(() -> new TransactionNotFoundException(id));
-        return TransactionResponseDTO.fromEntity(transaction);
+        return TransactionResponseDTO.fromEntity(transaction, transactionRepository.refundTotals(List.of(transaction)).get(id));
     }
 
     public TransactionResponseDTO createTransaction(TransactionRequestDTO request, User user) {
@@ -122,6 +125,76 @@ public class TransactionService {
 
     public void cancelTransaction(Long id, Long userId) {
         concurrencyRetryExecutor.runInTransactionWithRetry(() -> cancelTransactionInTransaction(id, userId));
+    }
+
+    /**
+     * Estorno de compra no cartão (#106): um lançamento separado, ligado à compra, que a compensa.
+     * Entra na fatura da data do estorno (antes do fechamento, a atual; depois, a seguinte) e
+     * libera o teto do mês de planejamento dessa fatura. A compra original continua registrada.
+     */
+    public TransactionResponseDTO refundTransaction(Long id, RefundRequestDTO request, User user) {
+        return concurrencyRetryExecutor.executeInTransactionWithRetry(() -> refundInTransaction(id, request, user));
+    }
+
+    private TransactionResponseDTO refundInTransaction(Long id, RefundRequestDTO request, User user) {
+        Transaction purchase = transactionRepository.findForUpdate(id, user.getId())
+                .orElseThrow(() -> new TransactionNotFoundException(id));
+        FinancialAccount account = purchase.getFinancialAccount();
+        if (purchase.isRefund()) {
+            throw new IllegalArgumentException("Não dá para estornar um estorno.");
+        }
+        if (purchase.getType() != TransactionType.EXPENSE || account == null || account.getType() != AccountType.CREDIT_CARD) {
+            throw new IllegalArgumentException("Só compras no cartão de crédito podem ser estornadas.");
+        }
+        if (purchase.getStatus() == TransactionStatus.CANCELED) {
+            throw new IllegalArgumentException("Esta compra foi excluída e não pode ser estornada.");
+        }
+        LocalDate refundDate = request.refundDate();
+        if (refundDate.isBefore(purchase.getReferenceDate())) {
+            throw new IllegalArgumentException("O estorno não pode ser antes da data da compra.");
+        }
+        LocalDate today = invoiceService.billingToday();
+        if (today != null && refundDate.isAfter(today)) {
+            throw new IllegalArgumentException("A data do estorno não pode ser no futuro.");
+        }
+        BigDecimal amount = validateAndNormalizeAmount(request.amount());
+        BigDecimal available = purchase.getAmount().subtract(
+                Objects.requireNonNullElse(transactionRepository.sumActiveRefunds(purchase.getId()), BigDecimal.ZERO));
+        if (available.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Esta compra já foi estornada por inteiro.");
+        }
+        if (amount.compareTo(available) > 0) {
+            throw new IllegalArgumentException(String.format(
+                    "O estorno passa do valor da compra. Ainda dá para estornar R$ %s.",
+                    available.setScale(2, RoundingMode.HALF_UP).toPlainString().replace('.', ',')));
+        }
+
+        String planningMonth = cardInvoicePlanningMonth(account, user.getId(), refundDate)
+                .orElseGet(() -> YearMonth.from(refundDate).toString());
+        String description = "Estorno: " + purchase.getDescription();
+        Transaction refund = Transaction.builder()
+                .user(user)
+                .type(TransactionType.EXPENSE)
+                .description(description.length() > 255 ? description.substring(0, 255) : description)
+                .amount(amount)
+                .referenceDate(refundDate)
+                .planningMonth(planningMonth)
+                .paymentDate(refundDate)
+                .category(purchase.getCategory())
+                .subcategory(purchase.getSubcategory())
+                .financialAccount(account)
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .status(TransactionStatus.PAID)
+                .refundOf(purchase)
+                .build();
+        Transaction saved = transactionRepository.saveAndFlush(refund);
+
+        budgetCalculationService.recalculateContexts(user.getId(), List.of(
+                new PlanningContext(purchase.getCategory().getId(), planningMonth)
+        ));
+        log.info("Estorno ID {} da compra ID {} registrado pelo usuário {} no planejamento {}",
+                saved.getId(), purchase.getId(), user.getId(), planningMonth);
+        return TransactionResponseDTO.fromEntity(saved);
     }
 
     private TransactionResponseDTO createTransactionInTransaction(TransactionRequestDTO request, User user) {
@@ -170,6 +243,22 @@ public class TransactionService {
 
         Transaction existing = transactionRepository.findByIdAndUserIdWithDetails(id, userId)
                 .orElseThrow(() -> new TransactionNotFoundException(id));
+        if (existing.isRefund()) {
+            throw new IllegalArgumentException("Um estorno não pode ser editado. Exclua e registre de novo.");
+        }
+        BigDecimal refunded = Objects.requireNonNullElse(transactionRepository.sumActiveRefunds(existing.getId()), BigDecimal.ZERO);
+        if (refunded.compareTo(BigDecimal.ZERO) > 0) {
+            boolean sameLinks = request.type() == existing.getType()
+                    && Objects.equals(request.categoryId(), existing.getCategory().getId())
+                    && Objects.equals(request.subcategoryId(), existing.getSubcategory() != null ? existing.getSubcategory().getId() : null)
+                    && Objects.equals(request.financialAccountId(), existing.getFinancialAccount() != null ? existing.getFinancialAccount().getId() : null);
+            if (!sameLinks) {
+                throw new IllegalArgumentException("Esta compra tem estorno: não dá para mudar o tipo, a categoria ou a conta.");
+            }
+            if (amount.compareTo(refunded) < 0) {
+                throw new IllegalArgumentException("O valor da compra não pode ficar menor que o já estornado.");
+            }
+        }
 
         TransactionType oldType = existing.getType();
         Long oldCategoryId = existing.getCategory().getId();
@@ -217,7 +306,7 @@ public class TransactionService {
         budgetCalculationService.recalculateContexts(userId, contextsToRecalculate);
 
         log.info("Lançamento financeiro ID {} atualizado pelo usuário {}", id, userId);
-        return TransactionResponseDTO.fromEntity(updated);
+        return TransactionResponseDTO.fromEntity(updated, refunded);
     }
 
     private void cancelTransactionInTransaction(Long id, Long userId) {
@@ -231,11 +320,20 @@ public class TransactionService {
         existing.setStatus(TransactionStatus.CANCELED);
         transactionRepository.saveAndFlush(existing);
 
+        List<PlanningContext> contexts = new ArrayList<>();
         if (existing.getType() == TransactionType.EXPENSE) {
-            budgetCalculationService.recalculateContexts(userId, List.of(
-                    new PlanningContext(existing.getCategory().getId(), existing.getPlanningMonth())
-            ));
+            contexts.add(new PlanningContext(existing.getCategory().getId(), existing.getPlanningMonth()));
         }
+        // Excluir a compra exclui também os estornos dela.
+        if (!existing.isRefund()) {
+            for (Transaction refund : transactionRepository.findActiveRefunds(existing.getId())) {
+                refund.setStatus(TransactionStatus.CANCELED);
+                transactionRepository.save(refund);
+                contexts.add(new PlanningContext(refund.getCategory().getId(), refund.getPlanningMonth()));
+            }
+            transactionRepository.flush();
+        }
+        budgetCalculationService.recalculateContexts(userId, contexts);
 
         log.info("Lançamento financeiro ID {} cancelado logicamente pelo usuário {}", id, userId);
     }

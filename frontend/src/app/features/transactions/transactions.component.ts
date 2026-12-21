@@ -13,7 +13,7 @@ import { TransactionService } from '../../core/services/transaction.service';
 import { BudgetAlertStore, alertMessage } from '../../core/services/budget-alert.store';
 import { FinancialAccount } from '../../core/models/account.models';
 import { Category } from '../../core/models/category.models';
-import { Transaction, TransactionType, toTransactionRequest } from '../../core/models/transaction.models';
+import { Transaction, TransactionType, expenseValue, isRefund, refundLabel, refundableAmount, toTransactionRequest } from '../../core/models/transaction.models';
 import { formatCurrency, isoDate, longDay, monthLabel, monthName } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
@@ -21,6 +21,7 @@ import { SkeletonLoaderComponent } from '../../shared/components/skeleton-loader
 import { MonthSwitchComponent } from '../../shared/components/month-switch/month-switch.component';
 import { SwipeAction, SwipeRowComponent } from '../../shared/components/swipe-row/swipe-row.component';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
+import { RefundDialogComponent, RefundDialogData } from './refund-dialog.component';
 import { OPEN_CATEGORIES, TransactionFormDialogComponent, TransactionFormDialogData } from './transaction-form-dialog.component';
 
 export type TransactionTypeFilter = 'ALL' | TransactionType;
@@ -35,6 +36,7 @@ export interface DayGroup {
 const EDIT: SwipeAction = { id: 'edit', label: 'Editar', icon: 'edit', tone: 'primary' };
 const MARK_PAID: SwipeAction = { id: 'paid', label: 'Pago', icon: 'check_circle', tone: 'success' };
 const MARK_PENDING: SwipeAction = { id: 'pending', label: 'Pendente', icon: 'schedule', tone: 'warning' };
+const REFUND: SwipeAction = { id: 'refund', label: 'Estornar', icon: 'undo', tone: 'warning' };
 const REMOVE: SwipeAction = { id: 'delete', label: 'Excluir', icon: 'delete', tone: 'danger' };
 
 /** Lançamentos de um mês: totais, busca, filtro por tipo e lista agrupada por dia. */
@@ -69,7 +71,8 @@ export class TransactionsComponent implements OnInit {
   private readonly valid = computed(() => this.transactions().filter(t => t.status !== 'CANCELED'));
 
   readonly totalIncome = computed(() => this.sum(this.valid().filter(t => t.type === 'INCOME')));
-  readonly totalExpense = computed(() => this.sum(this.valid().filter(t => t.type === 'EXPENSE')));
+  /** Estornos descontam das saídas (#106). */
+  readonly totalExpense = computed(() => this.valid().filter(t => t.type === 'EXPENSE').reduce((total, t) => total + expenseValue(t), 0));
   readonly balance = computed(() => this.totalIncome() - this.totalExpense());
 
   private readonly query = computed(() => this.normalize(this.search().trim()));
@@ -95,7 +98,7 @@ export class TransactionsComponent implements OnInit {
       .map(([date, items]) => ({
         date,
         label: this.dayLabel(date),
-        total: items.reduce((sum, t) => sum + (t.type === 'INCOME' ? t.amount : -t.amount), 0),
+        total: items.reduce((sum, t) => sum + (t.type === 'INCOME' ? Number(t.amount) : -expenseValue(t)), 0),
         items: [...items].sort((a, b) => b.id - a.id)
       }));
   });
@@ -143,7 +146,11 @@ export class TransactionsComponent implements OnInit {
   }
 
   actionsFor(transaction: Transaction): SwipeAction[] {
-    if (this.isCardPurchase(transaction)) return [EDIT, REMOVE];
+    // Estorno não se edita: exclua e registre de novo.
+    if (isRefund(transaction)) return [REMOVE];
+    if (this.isCardPurchase(transaction)) {
+      return transaction.type === 'EXPENSE' && refundableAmount(transaction) > 0 ? [EDIT, REFUND, REMOVE] : [EDIT, REMOVE];
+    }
     return [EDIT, transaction.status === 'PAID' ? MARK_PENDING : MARK_PAID, REMOVE];
   }
 
@@ -152,8 +159,43 @@ export class TransactionsComponent implements OnInit {
       case 'edit': return this.openForm(transaction);
       case 'paid': return this.setStatus(transaction, 'PAID');
       case 'pending': return this.setStatus(transaction, 'PENDING');
+      case 'refund': return this.openRefund(transaction);
       case 'delete': return this.remove(transaction);
     }
+  }
+
+  /** Abre a janela de estorno; ao salvar, mostra o estorno e atualiza o total estornado da compra. */
+  openRefund(purchase: Transaction): void {
+    this.dialog.open(RefundDialogComponent, {
+      data: { purchase } satisfies RefundDialogData,
+      width: '440px',
+      maxWidth: '100vw',
+      panelClass: 'nexo-sheet',
+      autoFocus: 'dialog',
+      ariaLabelledBy: 'refundTitle'
+    }).afterClosed().subscribe(result => {
+      if (result === DIALOG_UNAUTHORIZED) return this.redirectToLogin();
+      if (!result || typeof result !== 'object') return;
+      const refund = result as Transaction;
+      const refunded = Math.round((Number(purchase.refundedAmount ?? 0) + Number(refund.amount)) * 100) / 100;
+      this.transactions.update(list => {
+        const updated = list.map(t => (t.id === purchase.id ? { ...t, refundedAmount: refunded } : t));
+        return refund.planningMonth === this.month() ? [...updated, refund] : updated;
+      });
+      if (refund.planningMonth === this.month()) {
+        this.notify('Estorno registrado.');
+      } else {
+        this.notify(`Estorno registrado na fatura de ${monthName(refund.planningMonth)}.`, 'Ver', () => {
+          this.month.set(refund.planningMonth);
+          this.loadMonth();
+        });
+      }
+      this.alertStore.checkChanges([{ categoryId: refund.categoryId, month: refund.planningMonth }]).subscribe();
+    });
+  }
+
+  isRefund(transaction: Transaction): boolean {
+    return isRefund(transaction);
   }
 
   openCreate(type?: TransactionType): void {
@@ -165,7 +207,8 @@ export class TransactionsComponent implements OnInit {
   }
 
   signedAmount(transaction: Transaction): string {
-    return `${transaction.type === 'EXPENSE' ? '−' : '+'} ${formatCurrency(transaction.amount)}`;
+    const minus = transaction.type === 'EXPENSE' && !isRefund(transaction);
+    return `${minus ? '−' : '+'} ${formatCurrency(transaction.amount)}`;
   }
 
   meta(transaction: Transaction): string {
@@ -176,6 +219,8 @@ export class TransactionsComponent implements OnInit {
 
   /** Selo ao lado do valor: fatura do cartão ou pendente. */
   badge(transaction: Transaction): string | null {
+    const refund = refundLabel(transaction);
+    if (refund) return refund;
     if (this.isCardPurchase(transaction)) return `Fatura de ${monthName(transaction.planningMonth)}`;
     if (transaction.status === 'PENDING') return transaction.type === 'EXPENSE' ? 'A pagar' : 'A receber';
     return null;
@@ -253,7 +298,18 @@ export class TransactionsComponent implements OnInit {
   private remove(transaction: Transaction): void {
     this.transactionService.cancel(transaction.id).subscribe({
       next: () => {
-        this.transactions.update(list => list.filter(t => t.id !== transaction.id));
+        if (isRefund(transaction)) {
+          // Excluir o estorno devolve o valor à compra; estorno não volta com "Desfazer" (registre de novo).
+          this.transactions.update(list => list
+            .filter(t => t.id !== transaction.id)
+            .map(t => t.id === transaction.refundOfId
+              ? { ...t, refundedAmount: Math.max(0, Math.round((Number(t.refundedAmount ?? 0) - Number(transaction.amount)) * 100) / 100) }
+              : t));
+          this.notify('Estorno excluído.');
+          return;
+        }
+        // Excluir a compra exclui também os estornos dela.
+        this.transactions.update(list => list.filter(t => t.id !== transaction.id && t.refundOfId !== transaction.id));
         this.notify(`"${transaction.description}" foi excluído.`, 'Desfazer', () => this.undoRemove(transaction));
       },
       error: error => this.handleActionError(error)

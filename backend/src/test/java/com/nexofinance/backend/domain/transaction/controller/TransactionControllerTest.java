@@ -239,7 +239,9 @@ class TransactionControllerTest {
                 PaymentMethod.PIX,
                 TransactionStatus.PAID,
                 now,
-                now
+                now,
+                null,
+                BigDecimal.ZERO
         );
     }
 }

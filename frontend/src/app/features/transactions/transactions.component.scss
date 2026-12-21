@@ -94,7 +94,8 @@
     background: var(--nexo-danger-bg);
   }
 
-  &[data-kind='INCOME'] {
+  &[data-kind='INCOME'],
+  &[data-kind='REFUND'] {
     color: var(--nexo-primary);
     background: var(--nexo-success-bg);
   }
@@ -138,6 +139,11 @@
   &.card {
     color: var(--nexo-info);
     background: var(--nexo-info-bg);
+  }
+
+  &.refund {
+    color: var(--nexo-primary);
+    background: var(--nexo-success-bg);
   }
 }
 

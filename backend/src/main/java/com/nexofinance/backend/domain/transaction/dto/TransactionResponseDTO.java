@@ -27,9 +27,17 @@ public record TransactionResponseDTO(
         PaymentMethod paymentMethod,
         TransactionStatus status,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        /** Compra estornada por este lançamento; nulo quando não é estorno (#106). */
+        Long refundOfId,
+        /** Quanto desta compra já foi estornado (estornos não cancelados). */
+        BigDecimal refundedAmount
 ) {
     public static TransactionResponseDTO fromEntity(Transaction transaction) {
+        return fromEntity(transaction, BigDecimal.ZERO);
+    }
+
+    public static TransactionResponseDTO fromEntity(Transaction transaction, BigDecimal refundedAmount) {
         return new TransactionResponseDTO(
                 transaction.getId(),
                 transaction.getUser().getId(),
@@ -48,7 +56,9 @@ public record TransactionResponseDTO(
                 transaction.getPaymentMethod(),
                 transaction.getStatus(),
                 transaction.getCreatedAt(),
-                transaction.getUpdatedAt()
+                transaction.getUpdatedAt(),
+                transaction.getRefundOf() != null ? transaction.getRefundOf().getId() : null,
+                refundedAmount != null ? refundedAmount : BigDecimal.ZERO
         );
     }
 }

@@ -45,4 +45,52 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
             @Param("fromDate") java.time.LocalDate from,
             @Param("untilDate") java.time.LocalDate until
     );
+
+    /** Trava a compra para registrar estorno sem passar do valor em pedidos simultâneos. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT t FROM Transaction t
+            JOIN FETCH t.category c
+            LEFT JOIN FETCH t.subcategory s
+            LEFT JOIN FETCH t.financialAccount fa
+            WHERE t.id = :id AND t.user.id = :userId
+            """)
+    Optional<Transaction> findForUpdate(@Param("id") Long id, @Param("userId") Long userId);
+
+    @Query("""
+            SELECT COALESCE(SUM(t.amount), 0) FROM Transaction t
+            WHERE t.refundOf.id = :purchaseId
+              AND t.status <> com.nexofinance.backend.domain.transaction.TransactionStatus.CANCELED
+            """)
+    java.math.BigDecimal sumActiveRefunds(@Param("purchaseId") Long purchaseId);
+
+    /** Total estornado de cada compra da lista: [id da compra, total]. */
+    @Query("""
+            SELECT t.refundOf.id, SUM(t.amount) FROM Transaction t
+            WHERE t.refundOf.id IN :purchaseIds
+              AND t.status <> com.nexofinance.backend.domain.transaction.TransactionStatus.CANCELED
+            GROUP BY t.refundOf.id
+            """)
+    java.util.List<Object[]> sumActiveRefundsByPurchase(@Param("purchaseIds") java.util.Collection<Long> purchaseIds);
+
+    @Query("""
+            SELECT t FROM Transaction t
+            JOIN FETCH t.category c
+            WHERE t.refundOf.id = :purchaseId
+              AND t.status <> com.nexofinance.backend.domain.transaction.TransactionStatus.CANCELED
+            """)
+    java.util.List<Transaction> findActiveRefunds(@Param("purchaseId") Long purchaseId);
+
+    /** Total estornado de cada compra da lista (estornos não cancelados). */
+    default java.util.Map<Long, java.math.BigDecimal> refundTotals(java.util.Collection<Transaction> transactions) {
+        java.util.List<Long> ids = transactions.stream().filter(t -> !t.isRefund()).map(Transaction::getId).toList();
+        if (ids.isEmpty()) {
+            return java.util.Map.of();
+        }
+        java.util.Map<Long, java.math.BigDecimal> totals = new java.util.HashMap<>();
+        for (Object[] row : sumActiveRefundsByPurchase(ids)) {
+            totals.put((Long) row[0], (java.math.BigDecimal) row[1]);
+        }
+        return totals;
+    }
 }

@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { EMPTY, Observable, expand, map, reduce } from 'rxjs';
-import { Page, Transaction, TransactionRequest } from '../models/transaction.models';
+import { Page, Transaction, TransactionRequest, RefundRequest } from '../models/transaction.models';
 
 const PAGE_SIZE = 100;
 
@@ -35,6 +35,11 @@ export class TransactionService {
 
   update(id: number, request: TransactionRequest): Observable<Transaction> {
     return this.http.put<Transaction>(`${this.url}/${id}`, request);
+  }
+
+  /** Registra o estorno de uma compra no cartão (#106). */
+  refund(id: number, request: RefundRequest): Observable<Transaction> {
+    return this.http.post<Transaction>(`${this.url}/${id}/refunds`, request);
   }
 
   /** Cancela o lançamento: ele deixa de contar nos totais e nos tetos. */

@@ -94,17 +94,17 @@
               <li class="list-item">
                 <nexo-swipe-row [actions]="actionsFor(transaction)" [label]="transaction.description" (action)="onAction(transaction, $event)">
                   <div class="row static">
-                    <span class="avatar tx" [attr.data-kind]="isCardPurchase(transaction) ? 'CARD' : transaction.type" aria-hidden="true">
-                      <mat-icon>{{ isCardPurchase(transaction) ? 'credit_card' : transaction.type === 'EXPENSE' ? 'south_east' : 'north_east' }}</mat-icon>
+                    <span class="avatar tx" [attr.data-kind]="isRefund(transaction) ? 'REFUND' : isCardPurchase(transaction) ? 'CARD' : transaction.type" aria-hidden="true">
+                      <mat-icon>{{ isRefund(transaction) ? 'undo' : isCardPurchase(transaction) ? 'credit_card' : transaction.type === 'EXPENSE' ? 'south_east' : 'north_east' }}</mat-icon>
                     </span>
                     <span class="row-text">
                       <span class="row-title">{{ transaction.description }}</span>
                       <span class="row-meta">{{ meta(transaction) }}</span>
                     </span>
                     <span class="amount-col">
-                      <span class="amount" [class.income]="transaction.type === 'INCOME'">{{ signedAmount(transaction) }}</span>
+                      <span class="amount" [class.income]="transaction.type === 'INCOME' || isRefund(transaction)">{{ signedAmount(transaction) }}</span>
                       @if (badge(transaction); as label) {
-                        <span class="badge" [class.card]="isCardPurchase(transaction)">{{ label }}</span>
+                        <span class="badge" [class.card]="isCardPurchase(transaction) && !label.startsWith('Estorn')" [class.refund]="label.startsWith('Estorn')">{{ label }}</span>
                       }
                     </span>
                   </div>
@@ -116,7 +116,7 @@
       }
       <p class="hint">
         <mat-icon aria-hidden="true">swipe_left</mat-icon>
-        Deslize um lançamento para a esquerda para editar, marcar como pago ou excluir.
+        Deslize um lançamento para a esquerda para editar, marcar como pago, estornar ou excluir.
       </p>
     }
   </main>

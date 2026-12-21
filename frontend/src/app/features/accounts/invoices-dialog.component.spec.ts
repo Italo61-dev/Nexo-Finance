@@ -139,4 +139,22 @@ describe('InvoicesDialogComponent', () => {
     expect(dialogRef.close).toHaveBeenCalled();
     expect(router.navigate).toHaveBeenCalledWith(['/transactions']);
   });
+
+  it('mostra o estorno com + e o selo, e só oferece estornar o que ainda dá', () => {
+    component.detail.set({
+      invoice: closed,
+      purchases: [
+        { id: 9, description: 'Mercado', amount: 200, referenceDate: '2026-11-02', categoryName: 'Alimentação', refundedAmount: 50 },
+        { id: 10, description: 'Estorno: Mercado', amount: 50, referenceDate: '2026-11-05', categoryName: 'Alimentação', refundOfId: 9 }
+      ],
+      payments: []
+    });
+    fixture.detectChanges();
+    expect(text()).toContain('+ R$ 50,00');
+    expect(text()).toContain('Estorno parcial');
+    expect(text()).toContain('Estorno');
+    const buttons = (fixture.nativeElement as HTMLElement).querySelectorAll('.refund-btn');
+    expect(buttons.length).toBe(1);
+    expect(buttons[0].getAttribute('aria-label')).toBe('Estornar Mercado');
+  });
 });

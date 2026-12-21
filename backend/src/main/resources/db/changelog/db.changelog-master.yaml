@@ -37,3 +37,5 @@ databaseChangeLog:
       file: db/changelog/migrations/018-create-table-budget-months.yaml
   - include:
       file: db/changelog/migrations/019-create-tables-card-invoices.yaml
+  - include:
+      file: db/changelog/migrations/020-add-refund-of-to-transactions.yaml

@@ -84,6 +84,11 @@ public class Transaction {
     @Column(name = "PAYMENT_METHOD", length = 30)
     private PaymentMethod paymentMethod;
 
+    /** Compra original que este lançamento estorna (#106). Estornos descontam dos tetos e da fatura. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "REFUND_OF_ID")
+    private Transaction refundOf;
+
     @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(name = "TRANSACTION_STATUS", nullable = false, length = 20)
@@ -94,6 +99,10 @@ public class Transaction {
 
     @Column(name = "UPDATED_AT", nullable = false)
     private LocalDateTime updatedAt;
+
+    public boolean isRefund() {
+        return refundOf != null;
+    }
 
     @PrePersist
     protected void onCreate() {

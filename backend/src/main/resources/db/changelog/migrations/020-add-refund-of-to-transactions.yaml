@@ -1,0 +1,23 @@
+databaseChangeLog:
+  - changeSet:
+      id: 020-add-refund-of-to-transactions
+      author: italo
+      comment: "Card purchase refunds (Issue #106): a refund is its own transaction linked to the original purchase."
+      changes:
+        - addColumn:
+            tableName: TRANSACTIONS
+            columns:
+              - column:
+                  name: REFUND_OF_ID
+                  type: BIGINT
+                  remarks: "Original purchase this transaction refunds. Refunds subtract from budgets and invoices."
+                  constraints:
+                    nullable: true
+                    foreignKeyName: FK_TRANSACTION_REFUND_OF
+                    references: TRANSACTIONS(ID)
+        - createIndex:
+            tableName: TRANSACTIONS
+            indexName: IDX_TRANSACTION_REFUND_OF
+            columns:
+              - column:
+                  name: REFUND_OF_ID

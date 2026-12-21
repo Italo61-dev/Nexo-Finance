@@ -78,7 +78,7 @@ public interface CategoryBudgetRepository extends JpaRepository<CategoryBudget, 
     Optional<BigDecimal> findDefaultAlertPercentageByUserId(@Param("userId") Long userId);
 
     @Query(value = """
-            SELECT COALESCE(SUM(t.amount), 0)
+            SELECT GREATEST(COALESCE(SUM(CASE WHEN t.refund_of_id IS NULL THEN t.amount ELSE -t.amount END), 0), 0)
             FROM transactions t
             WHERE t.user_id = :userId
               AND t.category_id = :categoryId
@@ -93,7 +93,7 @@ public interface CategoryBudgetRepository extends JpaRepository<CategoryBudget, 
     );
 
     @Query(value = """
-            SELECT COALESCE(SUM(t.amount), 0)
+            SELECT COALESCE(SUM(CASE WHEN t.refund_of_id IS NULL THEN t.amount ELSE -t.amount END), 0)
             FROM transactions t
             WHERE t.user_id = :userId
               AND t.planning_month = :planningMonth
