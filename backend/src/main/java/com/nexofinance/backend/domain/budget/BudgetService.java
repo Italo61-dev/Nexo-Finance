@@ -24,6 +24,7 @@ import java.math.RoundingMode;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -92,6 +93,18 @@ public class BudgetService {
 
     public BudgetDetailResponseDTO updateBudget(Long id, BudgetUpdateRequestDTO request, Long userId) {
         return concurrencyRetryExecutor.executeInTransactionWithRetry(() -> updateBudgetInTransaction(id, request, userId));
+    }
+
+    public void deleteBudget(Long id, Long userId) {
+        concurrencyRetryExecutor.runInTransactionWithRetry(() -> deleteBudgetInTransaction(id, userId));
+    }
+
+    /**
+     * Copia os tetos de {@code fromMonth} para {@code toMonth}, ignorando categorias que já têm teto no destino
+     * ou que foram arquivadas. Retorna apenas os tetos criados.
+     */
+    public List<BudgetDetailResponseDTO> copyBudgets(String fromMonth, String toMonth, User user) {
+        return concurrencyRetryExecutor.executeInTransactionWithRetry(() -> copyBudgetsInTransaction(fromMonth, toMonth, user));
     }
 
     @Transactional(readOnly = true)
@@ -180,6 +193,56 @@ public class BudgetService {
 
         log.info("Orçamento ID {} atualizado pelo usuário {}", id, userId);
         return BudgetDetailResponseDTO.of(updatedBudget, effectivePercentage, alert);
+    }
+
+    private void deleteBudgetInTransaction(Long id, Long userId) {
+        CategoryBudget budget = categoryBudgetRepository.findByIdAndUserIdWithCategory(id, userId)
+                .orElseThrow(() -> new BudgetNotFoundException(id));
+
+        categoryAlertRepository
+                .findByUser_IdAndCategory_IdAndReferenceMonth(userId, budget.getCategory().getId(), budget.getReferenceMonth())
+                .ifPresent(categoryAlertRepository::delete);
+        categoryBudgetRepository.delete(budget);
+        categoryBudgetRepository.flush();
+
+        log.info("Orçamento ID {} removido pelo usuário {}", id, userId);
+    }
+
+    private List<BudgetDetailResponseDTO> copyBudgetsInTransaction(String fromMonth, String toMonth, User user) {
+        String source = budgetCalculationService.validatePlanningMonth(fromMonth);
+        String target = budgetCalculationService.validatePlanningMonth(toMonth);
+        if (source.equals(target)) {
+            throw new IllegalArgumentException("O mês de origem e o de destino devem ser diferentes");
+        }
+
+        Set<Long> existingCategoryIds = categoryBudgetRepository
+                .findByUserIdAndReferenceMonthOrderByCategoryName(user.getId(), target)
+                .stream()
+                .map(budget -> budget.getCategory().getId())
+                .collect(Collectors.toSet());
+
+        BigDecimal userDefaultPercentage = budgetCalculationService.resolveUserDefaultAlertPercentage(user.getId());
+        List<BudgetDetailResponseDTO> created = categoryBudgetRepository
+                .findByUserIdAndReferenceMonthOrderByCategoryName(user.getId(), source)
+                .stream()
+                .filter(budget -> !existingCategoryIds.contains(budget.getCategory().getId()))
+                .filter(budget -> Boolean.TRUE.equals(budget.getCategory().getActive()))
+                .map(budget -> {
+                    CategoryBudget copy = categoryBudgetRepository.save(CategoryBudget.builder()
+                            .user(user)
+                            .category(budget.getCategory())
+                            .referenceMonth(target)
+                            .limitAmount(budget.getLimitAmount())
+                            .alertPercentage(budget.getAlertPercentage())
+                            .build());
+                    BigDecimal effectivePercentage = budgetCalculationService.effectiveAlertPercentage(copy, userDefaultPercentage);
+                    CategoryAlert alert = budgetCalculationService.recalculateAlertForBudget(copy, effectivePercentage);
+                    return BudgetDetailResponseDTO.of(copy, effectivePercentage, alert);
+                })
+                .toList();
+
+        log.info("{} orçamento(s) copiado(s) de {} para {} pelo usuário {}", created.size(), source, target, user.getId());
+        return created;
     }
 
     private Category resolveAllowedExpenseCategory(Long categoryId, Long userId) {

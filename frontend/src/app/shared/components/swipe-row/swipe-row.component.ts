@@ -122,10 +122,20 @@ const DIRECTION_LOCK_THRESHOLD = 8;
       overflow: hidden;
       background: var(--nexo-surface);
     }
+    /* Fechada, a camada de ações fica escondida: sem isso, um fio dela aparece na borda
+       quando a largura muda (ex.: abrir ou recolher a barra lateral). Ao fechar, some só
+       depois que a linha volta ao lugar. */
     .swipe-actions {
       position: absolute;
       inset: 0 0 0 auto;
       display: flex;
+      visibility: hidden;
+      transition: visibility 0s linear 0.22s;
+    }
+    .is-open .swipe-actions,
+    .is-dragging .swipe-actions {
+      visibility: visible;
+      transition: none;
     }
     .swipe-action {
       flex: 1;

@@ -5,6 +5,10 @@ import { AuthService } from '../../services/auth.service';
 import { ThemeService } from '../../services/theme.service';
 import { signal, computed } from '@angular/core';
 import { Role } from '../../models/auth.models';
+import { of } from 'rxjs';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { BudgetService } from '../../services/budget.service';
+import { BudgetAlert } from '../../models/budget.models';
 
 describe('MainLayoutComponent', () => {
   let fixture: ComponentFixture<MainLayoutComponent>;
@@ -12,6 +16,13 @@ describe('MainLayoutComponent', () => {
   let authServiceSpy: jasmine.SpyObj<AuthService>;
   let themeServiceSpy: jasmine.SpyObj<ThemeService>;
   let router: Router;
+  let budgetSpy: jasmine.SpyObj<BudgetService>;
+
+  const alert = (id: number, name: string, status: BudgetAlert['alertStatus'], read: boolean): BudgetAlert => ({
+    id, userId: 1, categoryId: id, categoryName: name, referenceMonth: '2026-12', alertStatus: status,
+    spentAmount: 100, reachedPercentage: status === 'EXCEEDED' ? 120 : 85, notifiedAt: '2026-12-17T10:00:00', read,
+    createdAt: '2026-12-17T10:00:00', updatedAt: '2026-12-17T10:00:00'
+  });
 
   const mockToken = signal<string | null>('fake-token');
   const mockRole = signal<Role | null>('ROLE_USER');
@@ -34,10 +45,16 @@ describe('MainLayoutComponent', () => {
       isDarkMode: mockIsDarkMode
     });
 
+    budgetSpy = jasmine.createSpyObj<BudgetService>('BudgetService', ['getAlerts', 'markAlertRead']);
+    budgetSpy.getAlerts.and.returnValue(of([alert(1, 'Mercado', 'WARNING', false), alert(2, 'Lazer', 'EXCEEDED', true)]));
+    budgetSpy.markAlertRead.and.callFake(id => of({ ...alert(id, 'x', 'WARNING', true) }));
+
     await TestBed.configureTestingModule({
       imports: [MainLayoutComponent],
       providers: [
         provideRouter([]),
+        provideNoopAnimations(),
+        { provide: BudgetService, useValue: budgetSpy },
         { provide: AuthService, useValue: authServiceSpy },
         { provide: ThemeService, useValue: themeServiceSpy }
       ]
@@ -107,5 +124,16 @@ describe('MainLayoutComponent', () => {
 
     expect(authServiceSpy.logout).toHaveBeenCalled();
     expect(router.navigate).toHaveBeenCalledWith(['/login']);
+  });
+
+  it('mostra no sino quantos alertas de teto não foram lidos e marca como lido', () => {
+    const bell = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.bell-button')!;
+    expect(bell.querySelector('.bell-count')?.textContent?.trim()).toBe('1');
+    expect(component.visibleAlerts().map(a => a.categoryName)).toEqual(['Mercado', 'Lazer']);
+
+    component.alertStore.markRead(component.visibleAlerts()[0]);
+    fixture.detectChanges();
+    expect(budgetSpy.markAlertRead).toHaveBeenCalledWith(1);
+    expect(bell.querySelector('.bell-count')).toBeNull();
   });
 });

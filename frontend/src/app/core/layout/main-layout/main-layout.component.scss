@@ -261,6 +261,7 @@
 }
 
 .theme-toggle-button,
+.bell-button,
 .mobile-menu-button {
   background: var(--nexo-surface-secondary);
   border: 1px solid var(--nexo-border);
@@ -375,4 +376,46 @@
   .layout-content {
     padding: 1rem;
   }
+}
+
+/* Sino de alertas */
+.bell-button {
+  position: relative;
+}
+
+.bell-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 18px;
+  text-align: center;
+  color: #fff;
+  background: var(--nexo-danger);
+  border: 2px solid var(--nexo-surface);
+  border-radius: 999px;
+}
+
+.nav-item {
+  position: relative;
+}
+
+.nav-dot {
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--nexo-danger);
+}
+
+.sidebar-collapsed .nav-dot {
+  position: absolute;
+  top: 8px;
+  right: 8px;
 }
