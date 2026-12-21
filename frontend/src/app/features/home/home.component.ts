@@ -7,12 +7,12 @@ import { AccountService } from '../../core/services/account.service';
 import { CreditCardService } from '../../core/services/credit-card.service';
 import { TransactionService } from '../../core/services/transaction.service';
 import { BudgetService } from '../../core/services/budget.service';
-import { ALERT_LABEL, BudgetDetail, MonthlyPlanningSummary } from '../../core/models/budget.models';
+import { ALERT_LABEL, BudgetDetail, CommitmentMonth, MonthlyPlanningSummary } from '../../core/models/budget.models';
 import { Transaction, expenseValue } from '../../core/models/transaction.models';
 import { AuthService } from '../../core/services/auth.service';
 import { FinancialAccount, accountTypeOption } from '../../core/models/account.models';
 import { CreditCard, cardBankOption, cardTheme, invoiceStatusLabel } from '../../core/models/credit-card.models';
-import { capitalize, dayMonth, formatCurrency, formatMoney, isoDate, monthName, parseIsoDate } from '../../core/utils/date-format.util';
+import { capitalize, dayMonth, formatCurrency, formatMoney, isoDate, monthLabel, monthName, parseIsoDate } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { InvoiceTileComponent } from '../../shared/components/invoice-tile/invoice-tile.component';
 import { InvoicesDialogComponent, InvoicesDialogData } from '../accounts/invoices-dialog.component';
@@ -62,6 +62,19 @@ export class HomeComponent {
   readonly cards = signal<CreditCard[]>([]);
   readonly transactions = signal<Transaction[]>([]);
   readonly budgetSummary = signal<MonthlyPlanningSummary | null>(null);
+  /** Próximos meses já comprometidos (#86); null se não carregou. */
+  readonly commitments = signal<CommitmentMonth[] | null>(null);
+  /** Busca tudo o que está à frente (parcelas vão até 24x) e mostra os primeiros meses. */
+  readonly commitmentMonths = 24;
+  readonly commitmentVisible = 4;
+  readonly showAllCommitments = signal(false);
+  readonly visibleCommitments = computed(() => {
+    const months = this.commitments() ?? [];
+    return this.showAllCommitments() ? months : months.slice(0, this.commitmentVisible);
+  });
+  readonly commitmentTotal = computed(() =>
+    (this.commitments() ?? []).reduce((sum, month) => sum + Number(month.totalAmount), 0)
+  );
 
   /** Os 4 tetos mais perto do limite. */
   readonly topBudgets = computed<BudgetDetail[]>(() =>
@@ -143,10 +156,12 @@ export class HomeComponent {
       accounts: this.accountService.getAccounts(),
       cards: this.creditCardService.getCards(),
       transactions: this.transactionService.getMonth(isoDate(0).slice(0, 7)),
-      budgets: this.budgetService.getSummary(isoDate(0).slice(0, 7)).pipe(catchError(() => of(null)))
+      budgets: this.budgetService.getSummary(isoDate(0).slice(0, 7)).pipe(catchError(() => of(null))),
+      commitments: this.budgetService.getCommitments(this.commitmentMonths).pipe(catchError(() => of(null)))
     }).subscribe({
-      next: ({ accounts, cards, transactions, budgets }) => {
+      next: ({ accounts, cards, transactions, budgets, commitments }) => {
         this.budgetSummary.set(budgets);
+        this.commitments.set(commitments);
         this.accounts.set(accounts);
         this.cards.set(cards);
         this.transactions.set(transactions);
@@ -162,6 +177,33 @@ export class HomeComponent {
         this.loadError.set(resolveHttpErrorMessage(error, 'Não foi possível carregar o resumo.'));
       }
     });
+  }
+
+  /** "Janeiro de 2027" */
+  commitmentMonthLabel(month: string): string {
+    return monthLabel(month);
+  }
+
+  /** Carrossel de faturas: qual cartão está à vista. */
+  readonly invoiceIndex = signal(0);
+
+  onInvoiceScroll(track: HTMLElement): void {
+    const item = track.querySelector<HTMLElement>('.invoice');
+    if (!item) return;
+    const step = item.offsetWidth + this.trackGap(track);
+    this.invoiceIndex.set(Math.min(this.invoices().length - 1, Math.max(0, Math.round(track.scrollLeft / step))));
+  }
+
+  scrollInvoices(track: HTMLElement, direction: 1 | -1): void {
+    const item = track.querySelector<HTMLElement>('.invoice');
+    if (!item) return;
+    const next = Math.min(this.invoices().length - 1, Math.max(0, this.invoiceIndex() + direction));
+    track.scrollTo({ left: next * (item.offsetWidth + this.trackGap(track)), behavior: 'smooth' });
+    this.invoiceIndex.set(next);
+  }
+
+  private trackGap(track: HTMLElement): number {
+    return parseFloat(getComputedStyle(track).columnGap) || 0;
   }
 
   /** Abre o detalhe da fatura; ao fechar, recarrega o resumo (pode ter havido pagamento). */

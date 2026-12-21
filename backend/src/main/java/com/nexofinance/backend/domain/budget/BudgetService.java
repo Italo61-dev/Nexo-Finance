@@ -5,6 +5,7 @@ import com.nexofinance.backend.domain.budget.dto.AlertResponseDTO;
 import com.nexofinance.backend.domain.budget.dto.BudgetDetailResponseDTO;
 import com.nexofinance.backend.domain.budget.dto.BudgetRequestDTO;
 import com.nexofinance.backend.domain.budget.dto.BudgetUpdateRequestDTO;
+import com.nexofinance.backend.domain.budget.dto.CommitmentMonthResponseDTO;
 import com.nexofinance.backend.domain.budget.dto.MonthlyPlanningSummaryResponseDTO;
 import com.nexofinance.backend.domain.budget.exception.AlertNotFoundException;
 import com.nexofinance.backend.domain.budget.exception.BudgetAlreadyExistsException;
@@ -21,6 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -66,6 +70,44 @@ public class BudgetService {
                     return BudgetDetailResponseDTO.of(budget, effectivePercentage, alert);
                 })
                 .toList();
+    }
+
+    /** Parcelas vão até 24x: a janela cobre tudo o que já está comprometido. */
+    public static final int MAX_COMMITMENT_MONTHS = 24;
+
+    /**
+     * Compromissos futuros (#86): o que já está comprometido nos próximos meses de planejamento,
+     * a partir do mês seguinte ao atual. Só lê; não prepara os tetos desses meses.
+     */
+    @Transactional(readOnly = true)
+    public List<CommitmentMonthResponseDTO> listCommitments(Long userId, int months) {
+        if (months < 1 || months > MAX_COMMITMENT_MONTHS) {
+            throw new IllegalArgumentException("Escolha de 1 a " + MAX_COMMITMENT_MONTHS + " meses.");
+        }
+        YearMonth current = YearMonth.parse(budgetCalculationService.resolveOrValidateMonth(null));
+        String from = current.plusMonths(1).toString();
+        String until = current.plusMonths(months).toString();
+
+        Map<String, List<CategoryBudgetRepository.CommitmentRow>> byMonth = new LinkedHashMap<>();
+        for (CategoryBudgetRepository.CommitmentRow row : categoryBudgetRepository.findCommitments(userId, from, until)) {
+            byMonth.computeIfAbsent(row.getPlanningMonth(), key -> new ArrayList<>()).add(row);
+        }
+
+        List<CommitmentMonthResponseDTO> result = new ArrayList<>();
+        byMonth.forEach((month, rows) -> {
+            BigDecimal total = rows.stream().map(CategoryBudgetRepository.CommitmentRow::getAmount)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add).max(BigDecimal.ZERO);
+            if (total.signum() == 0) return;
+            long installments = rows.stream().mapToLong(CategoryBudgetRepository.CommitmentRow::getInstallmentCount).sum();
+            long items = rows.stream().mapToLong(CategoryBudgetRepository.CommitmentRow::getItemCount).sum();
+            List<CommitmentMonthResponseDTO.CategoryCommitment> categories = rows.stream()
+                    .filter(row -> row.getAmount().signum() > 0)
+                    .map(row -> new CommitmentMonthResponseDTO.CategoryCommitment(
+                            row.getCategoryId(), row.getCategoryName(), row.getAmount()))
+                    .toList();
+            result.add(new CommitmentMonthResponseDTO(month, total, installments, items, categories));
+        });
+        return result;
     }
 
     @Transactional

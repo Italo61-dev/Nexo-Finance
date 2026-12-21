@@ -7,8 +7,7 @@ import {
   BudgetRequest,
   BudgetUpdateRequest,
   DEFAULT_ALERT_PERCENTAGE,
-  MonthlyPlanningSummary
-} from '../models/budget.models';
+  MonthlyPlanningSummary, CommitmentMonth } from '../models/budget.models';
 
 
 @Injectable({
@@ -19,6 +18,11 @@ export class BudgetService {
   private readonly url = '/api/v1/budgets';
 
   /** Tetos de um mês (AAAA-MM) com gasto, quanto falta e faixa de alerta. */
+  /** Compromissos dos próximos meses: parcelas, compras depois do fechamento e contas lançadas para frente. */
+  getCommitments(months = 24): Observable<CommitmentMonth[]> {
+    return this.http.get<CommitmentMonth[]>(`${this.url}/commitments`, { params: new HttpParams().set('months', months) });
+  }
+
   getSummary(month: string): Observable<MonthlyPlanningSummary> {
     return this.http.get<MonthlyPlanningSummary>(`${this.url}/summary`, { params: new HttpParams().set('month', month) });
   }

@@ -12,7 +12,7 @@ import { Transaction } from '../../core/models/transaction.models';
 import { FinancialAccount } from '../../core/models/account.models';
 import { CreditCard } from '../../core/models/credit-card.models';
 import { BudgetService } from '../../core/services/budget.service';
-import { BudgetDetail, MonthlyPlanningSummary } from '../../core/models/budget.models';
+import { BudgetDetail, CommitmentMonth, MonthlyPlanningSummary } from '../../core/models/budget.models';
 
 describe('HomeComponent', () => {
   let fixture: ComponentFixture<HomeComponent>;
@@ -31,7 +31,7 @@ describe('HomeComponent', () => {
     openCycle: { purchasesFrom: '2026-12-01', purchasesUntil: closing, closingDate: closing, dueDate: due, planningMonth: '2026-12' }
   });
 
-  function setup(accounts: FinancialAccount[], cards: CreditCard[], transactions: Transaction[] = [], budgets: BudgetDetail[] = []): void {
+  function setup(accounts: FinancialAccount[], cards: CreditCard[], transactions: Transaction[] = [], budgets: BudgetDetail[] = [], commitments: CommitmentMonth[] = []): void {
     jasmine.clock().install();
     jasmine.clock().mockDate(new Date(2026, 11, 17, 9, 0));
     accountSpy = jasmine.createSpyObj<AccountService>('AccountService', ['getAccounts']);
@@ -40,7 +40,8 @@ describe('HomeComponent', () => {
     cardSpy.getCards.and.returnValue(of(cards));
     txSpy = jasmine.createSpyObj<TransactionService>('TransactionService', ['getMonth']);
     txSpy.getMonth.and.returnValue(of(transactions));
-    budgetSpy = jasmine.createSpyObj<BudgetService>('BudgetService', ['getSummary']);
+    budgetSpy = jasmine.createSpyObj<BudgetService>('BudgetService', ['getSummary', 'getCommitments']);
+    budgetSpy.getCommitments.and.returnValue(of(commitments));
     const limit = budgets.reduce((sum, d) => sum + d.budget.limitAmount, 0);
     const spent = budgets.reduce((sum, d) => sum + d.spentAmount, 0);
     budgetSpy.getSummary.and.returnValue(of({
@@ -85,6 +86,30 @@ describe('HomeComponent', () => {
     expect(component.invoices()[1].dueLabel).toBe('Vence em 25 dias');
     expect(text().replace(/\s/g, ' ')).toContain('FaturaAbertaR$ 0,00Viagem•••• •••• •••• 1234Melhor dia de compra12/12Vence em18/12');
     expect(text().replace(/\s/g, ' ')).toContain('Limite total R$ 10.000');
+  });
+
+  it('com mais de um cartão, as faturas viram carrossel com pontos e setas', () => {
+    setup(
+      [account(1, 'Roxinho', 'CREDIT_CARD'), account(2, 'Viagem', 'CREDIT_CARD')],
+      [card(1, 'Roxinho', '2027-01-03', '2027-01-11'), card(2, 'Viagem', '2026-12-12', '2026-12-18')]
+    );
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.invoice-list')!.classList).toContain('carousel');
+    expect(el.querySelectorAll('.carousel-dots .dot').length).toBe(2);
+    expect(el.querySelector<HTMLButtonElement>('[aria-label="Fatura anterior"]')!.disabled).toBeTrue();
+    el.querySelector<HTMLButtonElement>('[aria-label="Próxima fatura"]')!.click();
+    fixture.detectChanges();
+    expect(component.invoiceIndex()).toBe(1);
+    expect(el.querySelector<HTMLButtonElement>('[aria-label="Próxima fatura"]')!.disabled).toBeTrue();
+    expect(el.querySelectorAll('.carousel-dots .dot')[1].classList).toContain('active');
+  });
+
+  it('com um cartão só, não mostra carrossel', () => {
+    setup([account(1, 'Roxinho', 'CREDIT_CARD')], [card(1, 'Roxinho', '2027-01-03', '2027-01-11')]);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.invoice-list')!.classList).not.toContain('carousel');
+    expect(el.querySelector('.carousel-nav')).toBeNull();
+    expect(el.textContent).toContain('Ver fatura');
   });
 
   it('resume a carteira por tipo e avisa quando não há cartão', () => {
@@ -136,5 +161,70 @@ describe('HomeComponent', () => {
   it('sem tetos, convida a definir', () => {
     setup([account(1, 'Conta', 'CHECKING')], []);
     expect(text()).toContain('Definir tetos');
+  });
+
+  describe('próximos meses (#86)', () => {
+    const jan: CommitmentMonth = {
+      planningMonth: '2027-01', totalAmount: 1900, installmentCount: 1, itemCount: 3,
+      categories: [
+        { categoryId: 1, categoryName: 'Casa', amount: 1500 },
+        { categoryId: 2, categoryName: 'Eletrônicos', amount: 400 }
+      ]
+    };
+    const feb: CommitmentMonth = {
+      planningMonth: '2027-02', totalAmount: 400, installmentCount: 1, itemCount: 1,
+      categories: [
+        { categoryId: 2, categoryName: 'Eletrônicos', amount: 300 },
+        { categoryId: 3, categoryName: 'Lazer', amount: 50 },
+        { categoryId: null, categoryName: null, amount: 50 }
+      ]
+    };
+    const mar: CommitmentMonth = {
+      planningMonth: '2027-03', totalAmount: 37.5, installmentCount: 1, itemCount: 1,
+      categories: [{ categoryId: 4, categoryName: 'Pessoal', amount: 37.5 }]
+    };
+
+    it('mostra o total e, em cada mês, só o valor, com link para os tetos do mês', () => {
+      setup([account(1, 'Conta', 'CHECKING')], [], undefined, undefined, [jan, feb, mar]);
+      const t = text().replace(/\s+/g, ' ');
+      expect(budgetSpy.getCommitments).toHaveBeenCalledWith(24);
+      expect(t).toContain('R$ 2.337,50 já comprometidos daqui para frente');
+      expect(t).toContain('Janeiro de 2027R$ 1.900,00');
+      expect(t).toContain('Março de 2027R$ 37,50');
+      expect(t).not.toContain('parcela');
+      expect(t).not.toContain('Casa');
+      const link = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('a.future-month')!;
+      expect(link.getAttribute('href')).toBe('/budgets?month=2027-01');
+    });
+
+    it('com muitos meses, mostra os 4 primeiros e abre o resto ali mesmo; o total conta todos', () => {
+      const months: CommitmentMonth[] = Array.from({ length: 10 }, (_, i) => ({
+        planningMonth: `2027-${String(i + 1).padStart(2, '0')}`, totalAmount: 100, installmentCount: 1, itemCount: 1,
+        categories: [{ categoryId: 1, categoryName: 'Casa', amount: 100 }]
+      }));
+      setup([account(1, 'Conta', 'CHECKING')], [], undefined, undefined, months);
+      const el = fixture.nativeElement as HTMLElement;
+      expect(text().replace(/\s+/g, ' ')).toContain('R$ 1.000,00 já comprometidos daqui para frente');
+      expect(el.querySelectorAll('a.future-month').length).toBe(4);
+      const more = el.querySelector<HTMLButtonElement>('.future-more')!;
+      expect(more.textContent).toContain('Ver mais 6 meses');
+      more.click();
+      fixture.detectChanges();
+      expect(el.querySelectorAll('a.future-month').length).toBe(10);
+    });
+
+    it('sem compromissos, explica o que aparece ali', () => {
+      setup([account(1, 'Conta', 'CHECKING')], []);
+      expect(text()).toContain('Nada comprometido nos próximos meses');
+    });
+
+    it('se os compromissos não carregam, o resto da tela continua', () => {
+      setup([account(1, 'Conta', 'CHECKING')], []);
+      budgetSpy.getCommitments.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+      component.load();
+      fixture.detectChanges();
+      expect(text()).not.toContain('Próximos meses');
+      expect(text()).toContain('Sua carteira');
+    });
   });
 });
