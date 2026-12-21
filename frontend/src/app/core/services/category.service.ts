@@ -18,14 +18,26 @@ export class CategoryService {
   private readonly subcategoriesUrl = '/api/v1/subcategories';
 
   /**
-   * Lista as categorias ativas do sistema e do usuário autenticado,
-   * ou apenas as categorias particulares arquivadas quando `archived` é verdadeiro.
+   * Lista as categorias próprias ativas (as do sistema ficam em `getSuggestions`),
+   * ou as arquivadas quando `archived` é verdadeiro.
    */
   getCategories(options: { type?: CategoryType; archived?: boolean } = {}): Observable<Category[]> {
     let params = new HttpParams();
     if (options.type) params = params.set('type', options.type);
     if (options.archived) params = params.set('archived', 'true');
     return this.http.get<Category[]>(this.categoriesUrl, { params });
+  }
+
+  /** Categorias do sistema que a pessoa ainda não usa. */
+  getSuggestions(type?: CategoryType): Observable<Category[]> {
+    let params = new HttpParams();
+    if (type) params = params.set('type', type);
+    return this.http.get<Category[]>(`${this.categoriesUrl}/suggestions`, { params });
+  }
+
+  /** Usa uma sugestão: cria (ou devolve, se já existe) a categoria própria com o mesmo nome. */
+  useSuggestion(id: number): Observable<Category> {
+    return this.http.post<Category>(`${this.categoriesUrl}/suggestions/${id}`, {});
   }
 
   getCategory(id: number): Observable<Category> {

@@ -31,3 +31,5 @@ databaseChangeLog:
       file: db/changelog/migrations/015-add-planning-month-to-transactions.yaml
   - include:
       file: db/changelog/migrations/016-create-table-credit-cards.yaml
+  - include:
+      file: db/changelog/migrations/017-migrate-system-categories-to-user-copies.yaml

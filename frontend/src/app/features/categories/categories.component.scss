@@ -89,25 +89,121 @@
   border-top: 1px solid var(--nexo-border-subtle);
 }
 
-.system-note {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 16px 14px 68px;
-  background: var(--nexo-surface-secondary);
-  border-top: 1px solid var(--nexo-border-subtle);
-
-  p {
-    margin: 0;
-    font-size: 13px;
-    line-height: 1.45;
-    color: var(--nexo-text-secondary);
-  }
-}
-
 .link-btn {
   padding: 4px 0;
   font-size: 13.5px;
+}
+
+/* Sugestões */
+.first-use {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--nexo-text-secondary);
+  background: var(--nexo-success-bg);
+  border-radius: var(--nexo-radius-lg);
+
+  mat-icon {
+    flex-shrink: 0;
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+    color: var(--nexo-primary);
+  }
+}
+
+.suggestion-row {
+  cursor: default;
+}
+
+label.suggestion-row {
+  cursor: pointer;
+}
+
+.sr-check {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin: 0 8px;
+  color: transparent;
+  border: 2px solid var(--nexo-border);
+  border-radius: 7px;
+  transition: background var(--nexo-transition-fast), border-color var(--nexo-transition-fast);
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+}
+
+.sr-check:checked + .check {
+  color: #fff;
+  background: var(--nexo-primary);
+  border-color: var(--nexo-primary);
+}
+
+.sr-check:focus-visible + .check {
+  outline: 2px solid var(--nexo-primary);
+  outline-offset: 2px;
+}
+
+.use-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 34px;
+  margin-right: 12px;
+  padding: 0 14px 0 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--nexo-primary);
+  background: var(--nexo-primary-glow);
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--nexo-primary);
+    outline-offset: 1px;
+  }
+}
+
+.use-selected {
+  align-self: stretch;
+  min-height: 48px;
+}
+
+@media (min-width: 768px) {
+  .use-selected {
+    align-self: flex-end;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

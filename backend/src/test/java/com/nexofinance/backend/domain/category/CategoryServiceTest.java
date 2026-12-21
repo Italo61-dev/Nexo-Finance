@@ -75,19 +75,73 @@ class CategoryServiceTest {
     }
 
     @Test
-    @DisplayName("Should list active user and system global categories")
-    void shouldListActiveUserAndGlobalCategories() {
-        when(categoryRepository.findAvailableByUserIdAndType(1L, null))
-                .thenReturn(List.of(globalCategory, user1Category));
+    @DisplayName("Lista só as categorias próprias ativas; as do sistema ficam como sugestão")
+    void shouldListOnlyOwnActiveCategories() {
+        when(categoryRepository.findActiveOwnByUserIdAndType(1L, null)).thenReturn(List.of(user1Category));
 
         List<CategoryResponseDTO> result = categoryService.listCategories(1L, null);
 
-        assertThat(result).hasSize(2);
-        assertThat(result.get(0).name()).isEqualTo("Alimentação");
-        assertThat(result.get(0).global()).isTrue();
-        assertThat(result.get(1).name()).isEqualTo("Side Projects");
-        assertThat(result.get(1).global()).isFalse();
-        assertThat(result.get(1).userId()).isEqualTo(1L);
+        assertThat(result).extracting(CategoryResponseDTO::name).containsExactly("Side Projects");
+        assertThat(result.get(0).global()).isFalse();
+    }
+
+    @Test
+    @DisplayName("Sugestões escondem as que o usuário já tem, ignorando maiúsculas e acentos (inclusive arquivadas)")
+    void shouldHideSuggestionsAlreadyOwned() {
+        Category transport = Category.builder().id(101L).user(null).name("Transporte").type(CategoryType.EXPENSE).active(true).build();
+        Category ownFood = Category.builder().id(201L).user(user1).name(" ALIMENTACAO ").type(CategoryType.EXPENSE).active(false).build();
+        when(categoryRepository.findAllOwnByUserIdAndType(1L, CategoryType.EXPENSE)).thenReturn(List.of(ownFood));
+        when(categoryRepository.findActiveGlobalByType(CategoryType.EXPENSE)).thenReturn(List.of(globalCategory, transport));
+
+        List<CategoryResponseDTO> result = categoryService.listSuggestions(1L, CategoryType.EXPENSE);
+
+        assertThat(result).extracting(CategoryResponseDTO::name).containsExactly("Transporte");
+    }
+
+    @Test
+    @DisplayName("Usar sugestão cria a categoria própria com o mesmo nome e tipo")
+    void shouldCreatePrivateCopyWhenUsingSuggestion() {
+        when(categoryRepository.findById(100L)).thenReturn(Optional.of(globalCategory));
+        when(categoryRepository.findAllOwnByUserIdAndType(1L, CategoryType.EXPENSE)).thenReturn(List.of());
+        when(categoryRepository.save(any(Category.class))).thenAnswer(invocation -> {
+            Category saved = invocation.getArgument(0);
+            saved.setId(300L);
+            return saved;
+        });
+
+        CategoryService.SuggestionUse result = categoryService.useSuggestion(100L, user1);
+
+        assertThat(result.created()).isTrue();
+        assertThat(result.category().id()).isEqualTo(300L);
+        assertThat(result.category().name()).isEqualTo("Alimentação");
+        assertThat(result.category().global()).isFalse();
+        assertThat(result.category().userId()).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("Usar sugestão já usada devolve a existente; se estiver arquivada, pede para restaurar")
+    void shouldReuseOrRejectWhenSuggestionAlreadyOwned() {
+        Category ownFood = Category.builder().id(201L).user(user1).name("alimentação").type(CategoryType.EXPENSE).active(true).build();
+        when(categoryRepository.findById(100L)).thenReturn(Optional.of(globalCategory));
+        when(categoryRepository.findAllOwnByUserIdAndType(1L, CategoryType.EXPENSE)).thenReturn(List.of(ownFood));
+
+        CategoryService.SuggestionUse reused = categoryService.useSuggestion(100L, user1);
+        assertThat(reused.created()).isFalse();
+        assertThat(reused.category().id()).isEqualTo(201L);
+
+        ownFood.setActive(false);
+        assertThatThrownBy(() -> categoryService.useSuggestion(100L, user1))
+                .isInstanceOf(CategoryAlreadyExistsException.class);
+        verify(categoryRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Só categorias do sistema podem ser usadas como sugestão")
+    void shouldRejectUsingPrivateCategoryAsSuggestion() {
+        when(categoryRepository.findById(200L)).thenReturn(Optional.of(user1Category));
+
+        assertThatThrownBy(() -> categoryService.useSuggestion(200L, user2))
+                .isInstanceOf(CategoryNotFoundException.class);
     }
 
     @Test

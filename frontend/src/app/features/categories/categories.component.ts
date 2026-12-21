@@ -68,6 +68,11 @@ export class CategoriesComponent implements OnInit {
   readonly subcategories = signal<Record<number, Subcategory[]>>({});
   readonly archivedCategories = signal<Category[]>([]);
   readonly archivedSubcategories = signal<Subcategory[]>([]);
+  /** Categorias do sistema que a pessoa ainda não usa. */
+  readonly suggestions = signal<Category[]>([]);
+  /** Sugestões marcadas no primeiro acesso (começam todas marcadas). */
+  readonly selectedSuggestions = signal<Set<number>>(new Set());
+  readonly usingSuggestions = signal(false);
 
   // Estado da tela
   readonly loading = signal(false);
@@ -89,8 +94,8 @@ export class CategoriesComponent implements OnInit {
     this.categories().filter(category => !category.global && this.matches(category, this.subcategories()[category.id] ?? []))
   );
 
-  readonly globalList = computed(() =>
-    this.categories().filter(category => category.global && this.matches(category, []))
+  readonly suggestionList = computed(() =>
+    this.suggestions().filter(category => this.matches(category, []))
   );
 
   readonly archivedCategoryList = computed(() =>
@@ -108,7 +113,10 @@ export class CategoriesComponent implements OnInit {
   });
 
   readonly customCount = computed(() => this.categories().filter(category => !category.global).length);
-  readonly globalCount = computed(() => this.categories().length - this.customCount());
+  readonly suggestionCount = computed(() => this.suggestions().length);
+  /** Primeiro acesso: sem categorias próprias, as sugestões aparecem já marcadas para escolher. */
+  readonly isFirstUse = computed(() => this.customCount() === 0 && !this.hasActiveFilters() && this.suggestions().length > 0);
+  readonly selectedCount = computed(() => this.suggestionList().filter(s => this.selectedSuggestions().has(s.id)).length);
   readonly archivedCount = computed(() => this.archivedCategories().length + this.archivedSubcategories().length);
   readonly hasActiveFilters = computed(() => !!this.query() || this.typeFilter() !== 'ALL');
   /** Sem categorias próprias: o botão de criar aparece dentro da caixa vazia, e não no topo. */
@@ -123,10 +131,11 @@ export class CategoriesComponent implements OnInit {
   loadAll(): void {
     this.loading.set(true);
     this.loadError.set(null);
-    forkJoin({ active: this.fetchActive(), archived: this.fetchArchived() }).subscribe({
-      next: ({ active, archived }) => {
+    forkJoin({ active: this.fetchActive(), archived: this.fetchArchived(), suggestions: this.categoryService.getSuggestions() }).subscribe({
+      next: ({ active, archived, suggestions }) => {
         this.applyActive(active);
         this.applyArchived(archived);
+        this.applySuggestions(suggestions);
         this.loading.set(false);
       },
       error: error => {
@@ -173,6 +182,58 @@ export class CategoriesComponent implements OnInit {
     return `${count} ${count === 1 ? 'subcategoria' : 'subcategorias'}`;
   }
 
+  // ===== Sugestões =====
+
+  isSelected(category: Category): boolean {
+    return this.selectedSuggestions().has(category.id);
+  }
+
+  toggleSuggestion(category: Category): void {
+    this.selectedSuggestions.update(current => {
+      const next = new Set(current);
+      if (next.has(category.id)) next.delete(category.id); else next.add(category.id);
+      return next;
+    });
+  }
+
+  /** Usa uma sugestão: vira categoria sua, que aceita subcategorias. */
+  useSuggestion(suggestion: Category): void {
+    if (this.usingSuggestions()) return;
+    this.usingSuggestions.set(true);
+    this.categoryService.useSuggestion(suggestion.id).subscribe({
+      next: created => {
+        this.usingSuggestions.set(false);
+        this.addOwnCategories([created]);
+        this.expandedId.set(created.id);
+        this.notify(`"${created.name}" agora é sua. Adicione subcategorias se quiser.`);
+      },
+      error: error => {
+        this.usingSuggestions.set(false);
+        this.handleActionError(error);
+        this.refreshSuggestions();
+      }
+    });
+  }
+
+  /** Primeiro acesso: usa de uma vez as sugestões marcadas. */
+  useSelectedSuggestions(): void {
+    const chosen = this.suggestionList().filter(s => this.selectedSuggestions().has(s.id));
+    if (!chosen.length || this.usingSuggestions()) return;
+    this.usingSuggestions.set(true);
+    forkJoin(chosen.map(s => this.categoryService.useSuggestion(s.id))).subscribe({
+      next: created => {
+        this.usingSuggestions.set(false);
+        this.addOwnCategories(created);
+        this.notify(`${created.length} ${created.length === 1 ? 'categoria adicionada' : 'categorias adicionadas'}.`);
+      },
+      error: error => {
+        this.usingSuggestions.set(false);
+        this.handleActionError(error);
+        this.loadAll();
+      }
+    });
+  }
+
   // ===== Ações de categoria =====
 
   onCategoryAction(category: Category, actionId: string): void {
@@ -197,6 +258,7 @@ export class CategoriesComponent implements OnInit {
       this.setView('ACTIVE');
       this.expandedId.set(created.id);
       this.notify(`Categoria "${created.name}" criada.`);
+      this.refreshSuggestions();
     });
   }
 
@@ -211,6 +273,7 @@ export class CategoriesComponent implements OnInit {
     }, updated => {
       this.categories.update(list => this.sortByName(list.map(item => item.id === updated.id ? updated : item)));
       this.notify(`Categoria "${updated.name}" atualizada.`);
+      this.refreshSuggestions();
     });
   }
 
@@ -256,6 +319,7 @@ export class CategoriesComponent implements OnInit {
         });
         this.archivedSubcategories.update(list => list.filter(sub => sub.categoryId !== category.id));
         this.notify(`"${category.name}" foi excluída.`);
+        this.refreshSuggestions();
       },
       category.active ? () => this.archiveCategory(category) : undefined
     );
@@ -371,6 +435,33 @@ export class CategoriesComponent implements OnInit {
   private applyActive(data: { categories: Category[]; subcategories: Record<number, Subcategory[]> }): void {
     this.categories.set(this.sortByName(data.categories));
     this.subcategories.set(data.subcategories);
+  }
+
+  private applySuggestions(list: Category[]): void {
+    const sorted = this.sortByName(list);
+    this.suggestions.set(sorted);
+    this.selectedSuggestions.set(new Set(sorted.map(s => s.id)));
+  }
+
+  /** As sugestões dependem dos nomes das suas categorias: recarrega depois de criar, renomear ou excluir. */
+  private refreshSuggestions(): void {
+    this.categoryService.getSuggestions().subscribe({
+      next: list => this.suggestions.set(this.sortByName(list)),
+      error: () => undefined
+    });
+  }
+
+  private addOwnCategories(created: Category[]): void {
+    const ids = new Set(created.map(c => c.id));
+    this.categories.update(list => this.sortByName([...list.filter(c => !ids.has(c.id)), ...created]));
+    this.subcategories.update(current => {
+      const next = { ...current };
+      for (const c of created) next[c.id] = next[c.id] ?? [];
+      return next;
+    });
+    const names = new Set(created.map(c => `${c.type}:${this.normalize(c.name)}`));
+    this.suggestions.update(list => list.filter(s => !names.has(`${s.type}:${this.normalize(s.name)}`)));
+    this.setView('ACTIVE');
   }
 
   private applyArchived(data: { categories: Category[]; subcategories: Subcategory[] }): void {

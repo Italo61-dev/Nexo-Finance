@@ -51,6 +51,34 @@ public class CategoryController {
         return ResponseEntity.ok(categories);
     }
 
+    /** Categorias do sistema que o usuário ainda não usa. */
+    @GetMapping("/suggestions")
+    public ResponseEntity<List<CategoryResponseDTO>> listSuggestions(
+            @RequestParam(required = false) CategoryType type,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        User user = resolveCurrentUser(principal);
+        return ResponseEntity.ok(categoryService.listSuggestions(user.getId(), type));
+    }
+
+    /** Usa uma sugestão: 201 quando cria a categoria própria, 200 quando ela já existia. */
+    @PostMapping("/suggestions/{id}")
+    public ResponseEntity<CategoryResponseDTO> useSuggestion(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        User user = resolveCurrentUser(principal);
+        CategoryService.SuggestionUse result = categoryService.useSuggestion(id, user);
+        if (!result.created()) {
+            return ResponseEntity.ok(result.category());
+        }
+        URI location = ServletUriComponentsBuilder.fromCurrentContextPath()
+                .path("/categories/{id}")
+                .buildAndExpand(result.category().id())
+                .toUri();
+        return ResponseEntity.created(location).body(result.category());
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<CategoryResponseDTO> findCategoryById(
             @PathVariable Long id,

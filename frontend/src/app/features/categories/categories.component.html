@@ -4,7 +4,7 @@
     <div class="top-text">
       <h1>Categorias</h1>
       <p class="top-caption">
-        {{ customCount() }} {{ customCount() === 1 ? 'sua' : 'suas' }} · {{ globalCount() }} do sistema
+        {{ customCount() }} {{ customCount() === 1 ? 'sua' : 'suas' }}@if (suggestionCount()) { · {{ suggestionCount() }} {{ suggestionCount() === 1 ? 'sugestão' : 'sugestões' }} }
       </p>
     </div>
     @if (!showsFirstCategoryInvite()) {
@@ -91,7 +91,12 @@
       <section aria-labelledby="mine-title">
         <h2 class="group-title" id="mine-title">Minhas categorias</h2>
 
-        @if (customList().length === 0) {
+        @if (isFirstUse()) {
+          <p class="first-use">
+            <mat-icon aria-hidden="true">auto_awesome</mat-icon>
+            Escolha suas categorias: marque abaixo as sugestões que quer usar. Depois dá para renomear e criar subcategorias.
+          </p>
+        } @else if (customList().length === 0) {
           <div class="list-card empty-card">
             @if (hasActiveFilters()) {
               <nexo-empty-state icon="search_off" title="Nada encontrado" description="Nenhuma categoria sua corresponde à busca.">
@@ -160,47 +165,51 @@
         }
       </section>
 
-      <!-- Sistema -->
-      @if (globalList().length) {
-        <section aria-labelledby="system-title">
-          <h2 class="group-title" id="system-title">
-            Do sistema
-            <span class="group-note"><mat-icon aria-hidden="true">lock</mat-icon> somente leitura</span>
+      <!-- Sugestões do sistema -->
+      @if (suggestionList().length) {
+        <section aria-labelledby="suggestions-title">
+          <h2 class="group-title" id="suggestions-title">
+            Sugestões
+            <span class="group-note">{{ isFirstUse() ? selectedCount() + ' marcadas' : 'toque em Usar para adicionar' }}</span>
           </h2>
           <ul class="list-card" role="list">
-            @for (category of globalList(); track category.id) {
+            @for (category of suggestionList(); track category.id) {
               <li class="list-item">
-                <nexo-swipe-row [label]="category.name">
-                  <button
-                    type="button"
-                    class="row"
-                    [attr.aria-expanded]="expandedId() === category.id"
-                    [attr.aria-controls]="'system-' + category.id"
-                    (click)="toggleExpanded(category)"
-                  >
+                @if (isFirstUse()) {
+                  <label class="row suggestion-row">
+                    <input type="checkbox" class="sr-check" [checked]="isSelected(category)" (change)="toggleSuggestion(category)">
+                    <span class="check" aria-hidden="true"><mat-icon>check</mat-icon></span>
+                    <span class="row-text">
+                      <span class="row-title">{{ category.name }}</span>
+                      <span class="row-meta">{{ typeLabel(category.type) }}</span>
+                    </span>
+                  </label>
+                } @else {
+                  <div class="row static suggestion-row">
                     <span class="avatar muted" [class.income]="category.type === 'INCOME'" aria-hidden="true">
                       <mat-icon>{{ category.type === 'INCOME' ? 'trending_up' : 'trending_down' }}</mat-icon>
                     </span>
                     <span class="row-text">
                       <span class="row-title">{{ category.name }}</span>
-                      <span class="row-meta">{{ typeLabel(category.type) }} · padrão</span>
+                      <span class="row-meta">{{ typeLabel(category.type) }} · sugestão</span>
                     </span>
-                    <mat-icon class="chevron" [class.open]="expandedId() === category.id" aria-hidden="true">expand_more</mat-icon>
-                  </button>
-                </nexo-swipe-row>
-
-                @if (expandedId() === category.id) {
-                  <div class="system-note" [id]="'system-' + category.id">
-                    <p>Categorias do sistema não podem ser editadas nem ter subcategorias. Use à vontade em lançamentos e tetos.</p>
-                    <button type="button" class="link-btn" (click)="openCreateCategory({ name: category.name, type: category.type })">
-                      <mat-icon>content_copy</mat-icon>
-                      Criar uma versão minha
+                    <button type="button" class="use-btn" (click)="useSuggestion(category)" [disabled]="usingSuggestions()"
+                            [attr.aria-label]="'Usar a categoria ' + category.name">
+                      <mat-icon aria-hidden="true">add</mat-icon>
+                      <span>Usar</span>
                     </button>
                   </div>
                 }
               </li>
             }
           </ul>
+          @if (isFirstUse()) {
+            <button mat-flat-button type="button" class="primary-btn use-selected" (click)="useSelectedSuggestions()"
+                    [disabled]="selectedCount() === 0 || usingSuggestions()">
+              <mat-icon>done_all</mat-icon>
+              Usar {{ selectedCount() }} {{ selectedCount() === 1 ? 'categoria' : 'categorias' }}
+            </button>
+          }
         </section>
       }
     } @else {

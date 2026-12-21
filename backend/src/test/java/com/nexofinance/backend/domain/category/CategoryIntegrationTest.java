@@ -205,9 +205,10 @@ class CategoryIntegrationTest {
         assertThat(namesList2).contains("Private User 2");
         assertThat(namesList2).doesNotContain("Private User 1");
 
-        // Both users must see global system categories
-        assertThat(namesList1).contains("Alimentação", "Transporte");
-        assertThat(namesList2).contains("Alimentação", "Transporte");
+        // Categorias do sistema não entram na lista: são sugestões (#108)
+        assertThat(namesList1).doesNotContain("Alimentação", "Transporte");
+        assertThat(categoryService.listSuggestions(user1.getId(), CategoryType.EXPENSE))
+                .extracting(CategoryResponseDTO::name).contains("Alimentação", "Transporte");
     }
 
     // ==========================================
@@ -436,7 +437,7 @@ class CategoryIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenUser1))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.name == 'Monthly Rent')]").exists())
-                .andExpect(jsonPath("$[?(@.name == 'Moradia')]").exists());
+                .andExpect(jsonPath("$[?(@.name == 'Moradia')]").doesNotExist());
 
         // 3. User 1 gets details of own category: GET /api/v1/categories/{id}
         mockMvc.perform(get("/api/v1/categories/" + catId)
