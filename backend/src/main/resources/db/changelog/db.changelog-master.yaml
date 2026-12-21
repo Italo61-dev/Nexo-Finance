@@ -33,3 +33,5 @@ databaseChangeLog:
       file: db/changelog/migrations/016-create-table-credit-cards.yaml
   - include:
       file: db/changelog/migrations/017-migrate-system-categories-to-user-copies.yaml
+  - include:
+      file: db/changelog/migrations/018-create-table-budget-months.yaml

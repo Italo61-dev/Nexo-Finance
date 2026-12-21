@@ -48,6 +48,7 @@ describe('BudgetFormDialogComponent', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent!.replace(/\s/g, ' ');
     expect(text).toContain('R$ 850,00');
     expect(text).toContain('85% do teto');
+    expect(text).toContain('e os meses seguintes. Os meses anteriores não mudam.');
     expect(component.previewStatus()).toBe('WARNING');
 
     component.save();

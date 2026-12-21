@@ -119,14 +119,15 @@ class BudgetDeleteCopyIntegrationTest {
     @DisplayName("POST /budgets/copy copia tetos sem duplicar, recalcula o gasto e ignora categorias arquivadas")
     void shouldCopyBudgetsWithoutDuplicates() throws Exception {
         Category archived = createCategory(user1, "Arquivada copy");
-        createBudget(tokenUser1, categoryA.getId(), "2026-11", "500.00", "70.00");
-        createBudget(tokenUser1, categoryB.getId(), "2026-11", "200.00", null);
-        createBudget(tokenUser1, archived.getId(), "2026-11", "300.00", null);
+        // Gravados direto, sem marcar os meses como preparados, para testar só a cópia manual
+        saveBudget(categoryA, "2026-11", "500.00", "70.00");
+        saveBudget(categoryB, "2026-11", "200.00", null);
+        saveBudget(archived, "2026-11", "300.00", null);
         archived.setActive(false);
         categoryRepository.saveAndFlush(archived);
 
         // Categoria B já tem teto no destino: não pode ser sobrescrita
-        createBudget(tokenUser1, categoryB.getId(), "2026-12", "999.00", null);
+        saveBudget(categoryB, "2026-12", "999.00", null);
         insertExpense(user1.getId(), categoryA.getId(), new BigDecimal("400.00"), LocalDate.of(2026, 12, 8));
         entityManager.flush();
 
@@ -216,6 +217,16 @@ class BudgetDeleteCopyIntegrationTest {
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
         return objectMapper.readValue(body, BudgetDetailResponseDTO.class);
+    }
+
+    private void saveBudget(Category category, String month, String limit, String alert) {
+        categoryBudgetRepository.save(CategoryBudget.builder()
+                .user(user1)
+                .category(category)
+                .referenceMonth(month)
+                .limitAmount(new BigDecimal(limit))
+                .alertPercentage(alert != null ? new BigDecimal(alert) : null)
+                .build());
     }
 
     private Category createCategory(User owner, String name) {

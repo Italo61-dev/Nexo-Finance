@@ -120,6 +120,11 @@ const ALERT_PRESETS = [70, 80, 90, 100];
         }
       </fieldset>
 
+      <p class="recurring-note">
+        <mat-icon aria-hidden="true">event_repeat</mat-icon>
+        Vale para {{ monthTitle.toLocaleLowerCase('pt-BR') }} e os meses seguintes. Os meses anteriores não mudam.
+      </p>
+
       @if (saveError()) {
         <p class="save-error" role="alert">{{ saveError() }}</p>
       }
@@ -196,6 +201,8 @@ const ALERT_PRESETS = [70, 80, 90, 100];
       font: inherit; color: inherit;
     }
     .custom input::placeholder { color: var(--nexo-text-muted); text-align: center; }
+    .recurring-note { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 0.8rem; color: var(--nexo-text-secondary); }
+    .recurring-note mat-icon { font-size: 18px; width: 18px; height: 18px; color: var(--nexo-primary); flex-shrink: 0; }
     .hint { margin: 0; font-size: 0.78rem; color: var(--nexo-text-muted); }
     .save-error { margin: 0; padding: 0.7rem 0.9rem; border-radius: var(--nexo-radius-md); font-size: 0.88rem; color: var(--nexo-danger); background: var(--nexo-danger-bg); }
     .sheet-footer { display: flex; }

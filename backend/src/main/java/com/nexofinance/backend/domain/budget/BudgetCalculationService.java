@@ -114,6 +114,9 @@ public class BudgetCalculationService {
             return;
         }
         TreeSet<PlanningContext> orderedUnique = new TreeSet<>(contexts);
+        // Um lançamento num mês ainda não aberto (ex.: parcela do cartão) já conta no teto desse mês
+        orderedUnique.stream().map(PlanningContext::planningMonth).distinct().sorted()
+                .forEach(month -> ensureMonthPrepared(userId, month));
         BigDecimal userDefaultPercentage = resolveUserDefaultAlertPercentage(userId);
         for (PlanningContext context : orderedUnique) {
             String normalizedMonth = validatePlanningMonth(context.planningMonth());
@@ -139,6 +142,43 @@ public class BudgetCalculationService {
                     CategoryAlert saved = recalculateAlertForBudget(budget, effectivePercentage);
                     return AlertResponseDTO.fromEntity(saved);
                 });
+    }
+
+    /**
+     * Tetos recorrentes (Issue #110): na primeira vez que um mês é usado, ele recebe os tetos
+     * do último mês preparado antes dele. Um mês já preparado nunca é preenchido de novo,
+     * então um mês esvaziado de propósito continua vazio.
+     */
+    @Transactional
+    public void ensureMonthPrepared(Long userId, String planningMonth) {
+        String month = validatePlanningMonth(planningMonth);
+        if (categoryBudgetRepository.markMonthPrepared(userId, month) == 0) {
+            return;
+        }
+        String source = categoryBudgetRepository.findLatestPreparedMonthBefore(userId, month);
+        if (source == null) {
+            return;
+        }
+        List<CategoryBudget> sourceBudgets = categoryBudgetRepository.findByUserIdAndReferenceMonthOrderByCategoryName(userId, source);
+        if (sourceBudgets.isEmpty()) {
+            return;
+        }
+        java.util.Set<Long> existing = categoryBudgetRepository.findByUserIdAndReferenceMonthOrderByCategoryName(userId, month)
+                .stream().map(b -> b.getCategory().getId()).collect(Collectors.toSet());
+        BigDecimal userDefaultPercentage = resolveUserDefaultAlertPercentage(userId);
+        for (CategoryBudget budget : sourceBudgets) {
+            if (existing.contains(budget.getCategory().getId()) || !Boolean.TRUE.equals(budget.getCategory().getActive())) {
+                continue;
+            }
+            CategoryBudget copy = categoryBudgetRepository.save(CategoryBudget.builder()
+                    .user(budget.getUser())
+                    .category(budget.getCategory())
+                    .referenceMonth(month)
+                    .limitAmount(budget.getLimitAmount())
+                    .alertPercentage(budget.getAlertPercentage())
+                    .build());
+            recalculateAlertForBudget(copy, effectiveAlertPercentage(copy, userDefaultPercentage));
+        }
     }
 
     @Transactional

@@ -1,0 +1,48 @@
+databaseChangeLog:
+  - changeSet:
+      id: 018-create-table-budget-months
+      author: italo
+      comment: "Months whose budgets were already prepared for each user, so budgets carry over to new months (Issue #110)."
+      changes:
+        - createTable:
+            tableName: BUDGET_MONTHS
+            remarks: "One row per (user, month) whose budgets were already prepared. A new month copies the budgets of the latest prepared month before it."
+            columns:
+              - column:
+                  name: ID
+                  type: BIGSERIAL
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: USER_ID
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: FK_BUDGET_MONTH_USER
+                    references: USERS(ID)
+                    deleteCascade: true
+              - column:
+                  name: REFERENCE_MONTH
+                  type: VARCHAR(7)
+                  remarks: "Month in YYYY-MM format."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: BUDGET_MONTHS
+            columnNames: USER_ID, REFERENCE_MONTH
+            constraintName: UK_BUDGET_MONTH_USER_MONTH
+        - sql:
+            comment: "Months that already have budgets count as prepared."
+            sql: >
+              INSERT INTO BUDGET_MONTHS (USER_ID, REFERENCE_MONTH)
+              SELECT DISTINCT USER_ID, REFERENCE_MONTH FROM CATEGORY_BUDGETS
+      rollback:
+        - dropTable:
+            tableName: BUDGET_MONTHS
