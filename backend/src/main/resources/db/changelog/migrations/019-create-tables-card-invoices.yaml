@@ -1,0 +1,126 @@
+databaseChangeLog:
+  - changeSet:
+      id: 019-create-tables-card-invoices
+      author: italo
+      comment: "Credit card invoices with frozen cycle dates and their payments (Issue #105)."
+      changes:
+        - createTable:
+            tableName: CARD_INVOICES
+            remarks: "One invoice per card and due month. Dates are frozen when the cycle starts, so later card setting changes only affect the next cycles."
+            columns:
+              - column:
+                  name: ID
+                  type: BIGSERIAL
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: CREDIT_CARD_ID
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: FK_CARD_INVOICE_CARD
+                    references: CREDIT_CARDS(ID)
+                    deleteCascade: true
+              - column:
+                  name: USER_ID
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: FK_CARD_INVOICE_USER
+                    references: USERS(ID)
+                    deleteCascade: true
+              - column:
+                  name: DUE_MONTH
+                  type: VARCHAR(7)
+                  remarks: "Nominal due month (YYYY-MM)."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: PURCHASES_FROM
+                  type: DATE
+                  remarks: "First purchase date of this invoice (previous closing date, inclusive)."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CLOSING_DATE
+                  type: DATE
+                  remarks: "Closing date; purchases on this day go to the next invoice."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: DUE_DATE
+                  type: DATE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: PLANNING_MONTH
+                  type: VARCHAR(7)
+                  remarks: "Budget planning month consumed by purchases of this invoice."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: CARD_INVOICES
+            columnNames: CREDIT_CARD_ID, DUE_MONTH
+            constraintName: UK_CARD_INVOICE_CARD_MONTH
+        - createIndex:
+            tableName: CARD_INVOICES
+            indexName: IDX_CARD_INVOICE_USER
+            columns:
+              - column:
+                  name: USER_ID
+        - createTable:
+            tableName: INVOICE_PAYMENTS
+            remarks: "Invoice payments. They do not create transactions, so they never consume budgets nor move account balances (#86, decisions 9 and 10)."
+            columns:
+              - column:
+                  name: ID
+                  type: BIGSERIAL
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: INVOICE_ID
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: FK_INVOICE_PAYMENT_INVOICE
+                    references: CARD_INVOICES(ID)
+                    deleteCascade: true
+              - column:
+                  name: USER_ID
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: FK_INVOICE_PAYMENT_USER
+                    references: USERS(ID)
+                    deleteCascade: true
+              - column:
+                  name: AMOUNT
+                  type: DECIMAL(15,2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: PAYMENT_DATE
+                  type: DATE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: "ALTER TABLE INVOICE_PAYMENTS ADD CONSTRAINT CK_INVOICE_PAYMENT_AMOUNT CHECK (AMOUNT > 0)"
+      rollback:
+        - dropTable:
+            tableName: INVOICE_PAYMENTS
+        - dropTable:
+            tableName: CARD_INVOICES

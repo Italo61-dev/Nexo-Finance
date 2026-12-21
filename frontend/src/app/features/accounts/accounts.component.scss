@@ -58,3 +58,23 @@
     display: inline-flex !important;
   }
 }
+
+/* Fatura a pagar no cartão (#105) */
+.invoice-line {
+  font-weight: 600;
+  color: var(--nexo-text-secondary);
+}
+
+.invoice-line[data-tone='warning'] {
+  color: var(--nexo-warning);
+}
+
+.invoice-line[data-tone='danger'] {
+  color: var(--nexo-danger);
+}
+
+.chevron {
+  flex-shrink: 0;
+  margin-right: 4px;
+  color: var(--nexo-text-muted);
+}

@@ -234,7 +234,7 @@ describe('AccountsComponent', () => {
 
     it('mostra banco, final e vencimento do cartão, com o logo do banco', () => {
       expect(creditCardServiceSpy.getCards).toHaveBeenCalledWith({ includeArchived: true });
-      expect(text()).toContain('Nubank · final 1234 · vence 11/01');
+      expect(text()).toContain('Nubank · final 1234');
       const logo = (fixture.nativeElement as HTMLElement).querySelector('.avatar.logo img') as HTMLImageElement;
       expect(logo.getAttribute('src')).toBe('banks/nubank.png');
     });

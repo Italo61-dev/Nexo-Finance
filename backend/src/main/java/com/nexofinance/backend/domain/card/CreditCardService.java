@@ -19,6 +19,7 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Objects;
 
 @Slf4j
 @Service
@@ -31,9 +32,10 @@ public class CreditCardService {
     private final CreditCardRepository creditCardRepository;
     private final FinancialAccountRepository financialAccountRepository;
     private final BillingCycleCalculator billingCycleCalculator;
+    private final InvoiceService invoiceService;
     private final Clock clock;
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<CreditCardResponseDTO> listCards(Long userId, boolean includeArchived) {
         LocalDate today = today();
         return creditCardRepository.findByUserId(userId, includeArchived).stream()
@@ -41,7 +43,7 @@ public class CreditCardService {
                 .toList();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public CreditCardResponseDTO findCard(Long accountId, Long userId) {
         return toResponse(findOwnedCard(accountId, userId), today());
     }
@@ -64,7 +66,8 @@ public class CreditCardService {
         CreditCard card = new CreditCard();
         card.setAccount(account);
         applyCardData(card, request);
-        CreditCard saved = creditCardRepository.save(card);
+        CreditCard saved = creditCardRepository.saveAndFlush(card);
+        invoiceService.freezeOpenInvoice(saved);
         log.info("Cartão de crédito da conta ID {} criado para o usuário {}", account.getId(), user.getId());
         return toResponse(saved, today());
     }
@@ -94,26 +97,41 @@ public class CreditCardService {
             created.setAccount(account);
             return created;
         });
+        // A fatura aberta guarda as datas atuais; a nova configuração vale a partir da seguinte (#86, decisão 6)
+        boolean existing = card.getId() != null;
+        boolean settingsChanged = existing && (!Objects.equals(card.getDueDay(), request.dueDay())
+                || !Objects.equals(card.getClosingDaysBeforeDue(), request.closingDaysBeforeDue()));
+        if (existing) {
+            invoiceService.freezeOpenInvoice(card);
+        }
         applyCardData(card, request);
         CreditCard saved = creditCardRepository.saveAndFlush(card);
+        if (!existing) {
+            invoiceService.freezeOpenInvoice(saved);
+        } else if (settingsChanged) {
+            invoiceService.applySettingsChange(saved);
+        }
         log.info("Cartão de crédito da conta ID {} atualizado pelo usuário {}", accountId, userId);
         return toResponse(saved, today());
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<BillingCycleDTO> listCycles(Long accountId, Long userId, int count) {
         CreditCard card = findOwnedCard(accountId, userId);
-        return billingCycleCalculator.cycles(today(), card.getDueDay(), card.getClosingDaysBeforeDue(), count).stream()
+        if (count < 1 || count > 24) {
+            throw new IllegalArgumentException("A quantidade de faturas deve estar entre 1 e 24.");
+        }
+        return invoiceService.cycles(card, count).stream()
                 .map(BillingCycleDTO::from)
                 .toList();
     }
 
     /** Invoice that a purchase made on {@code purchaseDate} with this card falls into. */
-    @Transactional(readOnly = true)
+    @Transactional
     public BillingCycleDTO cycleForPurchase(Long accountId, Long userId, LocalDate purchaseDate) {
         CreditCard card = findOwnedCard(accountId, userId);
         LocalDate date = purchaseDate != null ? purchaseDate : today();
-        return BillingCycleDTO.from(billingCycleCalculator.cycleFor(date, card.getDueDay(), card.getClosingDaysBeforeDue()));
+        return BillingCycleDTO.from(invoiceService.cycleFor(card, date));
     }
 
     /** Cycles for a configuration not saved yet, used by the registration flow before confirming. */
@@ -152,8 +170,8 @@ public class CreditCardService {
     }
 
     private CreditCardResponseDTO toResponse(CreditCard card, LocalDate today) {
-        BillingCycle open = billingCycleCalculator.cycleFor(today, card.getDueDay(), card.getClosingDaysBeforeDue());
-        return CreditCardResponseDTO.from(card, BillingCycleDTO.from(open));
+        BillingCycle open = invoiceService.cycleFor(card, today);
+        return CreditCardResponseDTO.from(card, BillingCycleDTO.from(open), invoiceService.nextInvoice(card));
     }
 
     private LocalDate today() {

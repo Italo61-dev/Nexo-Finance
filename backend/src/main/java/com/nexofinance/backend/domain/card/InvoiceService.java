@@ -1,0 +1,367 @@
+package com.nexofinance.backend.domain.card;
+
+import com.nexofinance.backend.domain.budget.BudgetCalculationService;
+import com.nexofinance.backend.domain.budget.PlanningContext;
+import com.nexofinance.backend.domain.card.dto.InvoiceDetailResponseDTO;
+import com.nexofinance.backend.domain.card.dto.InvoicePaymentDTO;
+import com.nexofinance.backend.domain.card.dto.InvoicePaymentRequestDTO;
+import com.nexofinance.backend.domain.card.dto.InvoiceResponseDTO;
+import com.nexofinance.backend.domain.card.exception.CreditCardNotFoundException;
+import com.nexofinance.backend.domain.card.exception.InvoiceNotFoundException;
+import com.nexofinance.backend.domain.transaction.Transaction;
+import com.nexofinance.backend.domain.transaction.TransactionRepository;
+import com.nexofinance.backend.domain.transaction.TransactionStatus;
+import com.nexofinance.backend.domain.transaction.TransactionType;
+import com.nexofinance.backend.domain.transaction.dto.TransactionResponseDTO;
+import com.nexofinance.backend.domain.user.User;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.text.NumberFormat;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+
+/**
+ * Card invoices (Issue #105, from #86).
+ *
+ * <p>Invoices form a contiguous chain per card: each one starts on the previous closing date. An invoice is saved,
+ * with its dates frozen, as soon as its cycle starts (or a purchase lands in it). Upcoming cycles are only a forecast
+ * from the current card settings, so changing due day or closing only affects cycles after the open invoice
+ * (decision 6) and never redistributes the history.</p>
+ *
+ * <p>Purchases belong to an invoice by date range ({@code purchasesFrom <= date < closingDate}). Payments are stored
+ * apart from transactions, so paying never consumes a budget nor moves a balance (decisions 9 and 10).</p>
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class InvoiceService {
+
+    private static final ZoneId BILLING_ZONE = ZoneId.of("America/Sao_Paulo");
+    private static final int MAX_STEPS = 600;
+    private static final int UPCOMING_COUNT = 2;
+    private static final int HISTORY_LIMIT = 12;
+
+    private final CardInvoiceRepository invoiceRepository;
+    private final InvoicePaymentRepository paymentRepository;
+    private final CreditCardRepository creditCardRepository;
+    private final TransactionRepository transactionRepository;
+    private final BillingCycleCalculator calculator;
+    private final BudgetCalculationService budgetCalculationService;
+    private final Clock clock;
+
+    /** A cycle, saved or forecast. */
+    private record Step(Long id, YearMonth dueMonth, LocalDate from, LocalDate closing, LocalDate due) {
+        boolean contains(LocalDate date) {
+            return !date.isBefore(from) && date.isBefore(closing);
+        }
+
+        BillingCycle toCycle() {
+            return new BillingCycle(from, closing.minusDays(1), closing, due, YearMonth.from(closing));
+        }
+    }
+
+    // ===== Used by cards and transactions =====
+
+    /** Invoice a purchase made on {@code date} with this card falls into. Saves the chain up to today. */
+    @Transactional
+    public BillingCycle cycleFor(CreditCard card, LocalDate date) {
+        List<Step> chain = prepare(card, date);
+        return locate(card, chain, date).toCycle();
+    }
+
+    /** The open invoice and the next ones, starting today. */
+    @Transactional
+    public List<BillingCycle> cycles(CreditCard card, int count) {
+        LocalDate today = today();
+        List<Step> chain = prepare(card, today);
+        Step step = locate(card, chain, today);
+        List<BillingCycle> cycles = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            cycles.add(step.toCycle());
+            step = forward(card, step);
+        }
+        return cycles;
+    }
+
+    /** Invoice to pay next: the oldest closed one still unpaid, otherwise the one open today. */
+    @Transactional
+    public InvoiceResponseDTO nextInvoice(CreditCard card) {
+        LocalDate today = today();
+        List<Step> chain = prepare(card, today);
+        List<Step> recent = chain.size() > HISTORY_LIMIT ? chain.subList(chain.size() - HISTORY_LIMIT, chain.size()) : chain;
+        InvoiceResponseDTO current = null;
+        for (Step step : recent) {
+            InvoiceResponseDTO invoice = toResponse(card, step, today);
+            if (invoice.status() == InvoiceStatus.CLOSED) return invoice;
+            if (invoice.current()) current = invoice;
+        }
+        return current != null ? current : toResponse(card, locate(card, chain, today), today);
+    }
+
+    /** Freezes the open invoice with the current settings. Call it before the settings change. */
+    @Transactional
+    public void freezeOpenInvoice(CreditCard card) {
+        prepare(card, today());
+    }
+
+    /**
+     * After the card settings change, purchases dated after the open invoice follow the new forecast.
+     * Their planning month is updated and the affected budgets recalculated.
+     */
+    @Transactional
+    public void applySettingsChange(CreditCard card) {
+        Long userId = card.getAccount().getUser().getId();
+        List<Step> chain = prepare(card, today());
+        LocalDate lastClosing = chain.get(chain.size() - 1).closing();
+        List<PlanningContext> contexts = new ArrayList<>();
+        for (Transaction tx : transactionRepository.findCardPurchases(userId, card.getAccount().getId(), lastClosing, LocalDate.of(9999, 1, 1))) {
+            String month = locate(card, chain, tx.getReferenceDate()).toCycle().planningMonth().toString();
+            if (!month.equals(tx.getPlanningMonth())) {
+                if (tx.getType() == TransactionType.EXPENSE) {
+                    contexts.add(new PlanningContext(tx.getCategory().getId(), tx.getPlanningMonth()));
+                    contexts.add(new PlanningContext(tx.getCategory().getId(), month));
+                }
+                tx.setPlanningMonth(month);
+                transactionRepository.save(tx);
+            }
+        }
+        transactionRepository.flush();
+        budgetCalculationService.recalculateContexts(userId, contexts);
+    }
+
+    /** Removes the card's invoices and payments; used before deleting a card that never had purchases. */
+    @Transactional
+    public void deleteAllForCard(CreditCard card) {
+        List<CardInvoice> invoices = invoiceRepository.findByCardIdOrdered(card.getId());
+        for (CardInvoice invoice : invoices) {
+            paymentRepository.deleteAll(paymentRepository.findByInvoiceId(invoice.getId()));
+        }
+        invoiceRepository.deleteAll(invoices);
+        invoiceRepository.flush();
+    }
+
+    // ===== Invoices API =====
+
+    @Transactional
+    public List<InvoiceResponseDTO> listInvoices(Long accountId, Long userId) {
+        CreditCard card = findOwnedCard(accountId, userId);
+        LocalDate today = today();
+        LocalDate first = invoiceRepository.findFirstPurchaseDate(userId, accountId);
+        List<Step> chain = prepare(card, first != null && first.isBefore(today) ? first : today);
+
+        List<Step> steps = new ArrayList<>(chain.size() > HISTORY_LIMIT ? chain.subList(chain.size() - HISTORY_LIMIT, chain.size()) : chain);
+        Step next = chain.get(chain.size() - 1);
+        for (int i = 0; i < UPCOMING_COUNT; i++) {
+            next = forward(card, next);
+            steps.add(next);
+        }
+        return steps.stream().map(step -> toResponse(card, step, today)).toList();
+    }
+
+    @Transactional
+    public InvoiceDetailResponseDTO findInvoice(Long accountId, String dueMonth, Long userId) {
+        CreditCard card = findOwnedCard(accountId, userId);
+        Step step = findStep(card, dueMonth);
+        List<TransactionResponseDTO> purchases = transactionRepository
+                .findCardPurchases(userId, accountId, step.from(), step.closing()).stream()
+                .filter(tx -> tx.getStatus() != TransactionStatus.CANCELED && tx.getType() == TransactionType.EXPENSE)
+                .map(TransactionResponseDTO::fromEntity)
+                .toList();
+        List<InvoicePaymentDTO> payments = step.id() == null ? List.of()
+                : paymentRepository.findByInvoiceId(step.id()).stream().map(InvoicePaymentDTO::from).toList();
+        return new InvoiceDetailResponseDTO(toResponse(card, step, today()), purchases, payments);
+    }
+
+    /** Full, partial or early payment (decision 9). Never above what is left to pay. */
+    @Transactional
+    public InvoiceDetailResponseDTO pay(Long accountId, String dueMonth, InvoicePaymentRequestDTO request, User user) {
+        CreditCard card = findOwnedCard(accountId, user.getId());
+        Step step = findStep(card, dueMonth);
+        if (step.id() == null) {
+            throw new IllegalArgumentException("Esta fatura ainda não começou. Só dá para pagar a fatura atual ou as anteriores.");
+        }
+        LocalDate today = today();
+        if (request.paymentDate().isAfter(today)) {
+            throw new IllegalArgumentException("A data do pagamento não pode ser no futuro.");
+        }
+        BigDecimal amount = request.amount().setScale(2, RoundingMode.HALF_UP);
+        InvoiceResponseDTO invoice = toResponse(card, step, today);
+        if (invoice.remainingAmount().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Esta fatura não tem valor a pagar.");
+        }
+        if (amount.compareTo(invoice.remainingAmount()) > 0) {
+            throw new IllegalArgumentException("O valor passa do que falta pagar (" + money(invoice.remainingAmount()) + ").");
+        }
+        paymentRepository.saveAndFlush(InvoicePayment.builder()
+                .invoice(invoiceRepository.getReferenceById(step.id()))
+                .user(user)
+                .amount(amount)
+                .paymentDate(request.paymentDate())
+                .build());
+        log.info("Pagamento de {} registrado na fatura {} do cartão da conta {} pelo usuário {}", amount, dueMonth, accountId, user.getId());
+        return findInvoice(accountId, dueMonth, user.getId());
+    }
+
+    @Transactional
+    public void deletePayment(Long accountId, Long paymentId, Long userId) {
+        findOwnedCard(accountId, userId);
+        InvoicePayment payment = paymentRepository.findOwned(paymentId, userId, accountId)
+                .orElseThrow(() -> new InvoiceNotFoundException("Pagamento não encontrado: " + paymentId));
+        paymentRepository.delete(payment);
+        paymentRepository.flush();
+    }
+
+    // ===== Chain =====
+
+    /** Locks the card and saves the chain so that it covers {@code date} (never beyond today). */
+    private List<Step> prepare(CreditCard card, LocalDate date) {
+        creditCardRepository.lockById(card.getId());
+        LocalDate today = today();
+        LocalDate target = date.isAfter(today) ? today : date;
+
+        List<Step> chain = new ArrayList<>(invoiceRepository.findByCardIdOrdered(card.getId()).stream().map(this::toStep).toList());
+        if (chain.isEmpty()) {
+            chain.add(save(card, initial(card, target)));
+        }
+        int guard = 0;
+        while (target.isBefore(chain.get(0).from()) && guard++ < MAX_STEPS) {
+            chain.add(0, save(card, backward(card, chain.get(0))));
+        }
+        while (!target.isBefore(chain.get(chain.size() - 1).closing()) && guard++ < MAX_STEPS) {
+            chain.add(save(card, forward(card, chain.get(chain.size() - 1))));
+        }
+        return chain;
+    }
+
+    /** Saved cycle containing the date, or the forecast after the last saved one. */
+    private Step locate(CreditCard card, List<Step> chain, LocalDate date) {
+        for (Step step : chain) {
+            if (step.contains(date)) return step;
+        }
+        Step step = chain.get(chain.size() - 1);
+        if (date.isBefore(chain.get(0).from())) {
+            step = chain.get(0);
+            for (int i = 0; i < MAX_STEPS && date.isBefore(step.from()); i++) step = backward(card, step);
+            return step;
+        }
+        for (int i = 0; i < MAX_STEPS && !date.isBefore(step.closing()); i++) step = forward(card, step);
+        return step;
+    }
+
+    private Step findStep(CreditCard card, String dueMonth) {
+        YearMonth month;
+        try {
+            month = YearMonth.parse(dueMonth);
+        } catch (RuntimeException ex) {
+            throw new IllegalArgumentException("O mês da fatura deve estar no formato YYYY-MM");
+        }
+        List<Step> chain = prepare(card, today());
+        for (Step step : chain) {
+            if (step.dueMonth().equals(month)) return step;
+        }
+        Step step = chain.get(chain.size() - 1);
+        for (int i = 0; i < 24 && step.dueMonth().isBefore(month); i++) {
+            step = forward(card, step);
+            if (step.dueMonth().equals(month)) return step;
+        }
+        throw new InvoiceNotFoundException("Fatura não encontrada: " + dueMonth);
+    }
+
+    private Step initial(CreditCard card, LocalDate date) {
+        BillingCycle cycle = calculator.cycleFor(date, card.getDueDay(), card.getClosingDaysBeforeDue());
+        YearMonth dueMonth = YearMonth.from(cycle.dueDate());
+        if (calculator.dueDate(dueMonth.minusMonths(1), card.getDueDay()).equals(cycle.dueDate())) {
+            dueMonth = dueMonth.minusMonths(1);
+        }
+        return new Step(null, dueMonth, cycle.purchasesFrom(), cycle.closingDate(), cycle.dueDate());
+    }
+
+    /** Next cycle with the current settings, starting on the previous closing date. */
+    private Step forward(CreditCard card, Step previous) {
+        YearMonth dueMonth = previous.dueMonth().plusMonths(1);
+        LocalDate due = calculator.dueDate(dueMonth, card.getDueDay());
+        LocalDate closing = due.minusDays(card.getClosingDaysBeforeDue());
+        // A shorter lead time after a settings change could close before the previous one: skip that month
+        while (!closing.isAfter(previous.closing())) {
+            dueMonth = dueMonth.plusMonths(1);
+            due = calculator.dueDate(dueMonth, card.getDueDay());
+            closing = due.minusDays(card.getClosingDaysBeforeDue());
+        }
+        return new Step(null, dueMonth, previous.closing(), closing, due);
+    }
+
+    /** Previous cycle with the current settings, closing on the next cycle's first day. */
+    private Step backward(CreditCard card, Step next) {
+        YearMonth dueMonth = next.dueMonth().minusMonths(1);
+        LocalDate due = calculator.dueDate(dueMonth, card.getDueDay());
+        LocalDate from = calculator.closingDate(dueMonth.minusMonths(1), card.getDueDay(), card.getClosingDaysBeforeDue());
+        if (!from.isBefore(next.from())) {
+            from = next.from().minusMonths(1);
+        }
+        return new Step(null, dueMonth, from, next.from(), due.isBefore(next.from()) ? next.from() : due);
+    }
+
+    private Step save(CreditCard card, Step step) {
+        CardInvoice saved = invoiceRepository.save(CardInvoice.builder()
+                .card(card)
+                .user(card.getAccount().getUser())
+                .dueMonth(step.dueMonth().toString())
+                .purchasesFrom(step.from())
+                .closingDate(step.closing())
+                .dueDate(step.due())
+                .planningMonth(YearMonth.from(step.closing()).toString())
+                .build());
+        return toStep(saved);
+    }
+
+    private Step toStep(CardInvoice invoice) {
+        return new Step(invoice.getId(), YearMonth.parse(invoice.getDueMonth()), invoice.getPurchasesFrom(),
+                invoice.getClosingDate(), invoice.getDueDate());
+    }
+
+    private InvoiceResponseDTO toResponse(CreditCard card, Step step, LocalDate today) {
+        Long userId = card.getAccount().getUser().getId();
+        Long accountId = card.getAccount().getId();
+        BigDecimal total = scale(invoiceRepository.sumPurchases(userId, accountId, step.from(), step.closing()));
+        long count = invoiceRepository.countPurchases(userId, accountId, step.from(), step.closing());
+        BigDecimal paid = step.id() == null ? scale(BigDecimal.ZERO) : scale(paymentRepository.sumByInvoiceId(step.id()));
+        BigDecimal remaining = total.subtract(paid).max(BigDecimal.ZERO);
+
+        boolean closed = !today.isBefore(step.closing());
+        InvoiceStatus status = !closed ? InvoiceStatus.OPEN
+                : remaining.compareTo(BigDecimal.ZERO) <= 0 ? InvoiceStatus.PAID : InvoiceStatus.CLOSED;
+        boolean upcoming = today.isBefore(step.from());
+        BillingCycle cycle = step.toCycle();
+        return new InvoiceResponseDTO(step.id(), step.dueMonth().toString(), cycle.purchasesFrom(), cycle.purchasesUntil(),
+                cycle.closingDate(), cycle.dueDate(), cycle.planningMonth().toString(), total, paid, remaining, count, status,
+                step.contains(today), upcoming, status == InvoiceStatus.CLOSED && today.isAfter(step.due()));
+    }
+
+    private CreditCard findOwnedCard(Long accountId, Long userId) {
+        return creditCardRepository.findByAccountIdAndUserId(accountId, userId)
+                .orElseThrow(() -> new CreditCardNotFoundException(accountId));
+    }
+
+    private BigDecimal scale(BigDecimal value) {
+        return Objects.requireNonNullElse(value, BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private String money(BigDecimal value) {
+        return NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR")).format(value).replace('\u00a0', ' ');
+    }
+
+    private LocalDate today() {
+        return LocalDate.now(clock.withZone(BILLING_ZONE));
+    }
+}

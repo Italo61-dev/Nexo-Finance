@@ -138,6 +138,20 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponseDTO);
     }
 
+    @ExceptionHandler(com.nexofinance.backend.domain.card.exception.InvoiceNotFoundException.class)
+    public ResponseEntity<ErrorResponseDTO> handleInvoiceNotFoundException(
+            com.nexofinance.backend.domain.card.exception.InvoiceNotFoundException exception,
+            HttpServletRequest request
+    ) {
+        ErrorResponseDTO errorResponseDTO = ErrorResponseDTO.of(
+                HttpStatus.NOT_FOUND.value(),
+                "Not Found",
+                exception.getMessage(),
+                request.getRequestURI()
+        );
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(errorResponseDTO);
+    }
+
     @ExceptionHandler(BudgetNotFoundException.class)
     public ResponseEntity<ErrorResponseDTO> handleBudgetNotFoundException(
             BudgetNotFoundException exception,

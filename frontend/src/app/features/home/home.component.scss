@@ -86,96 +86,38 @@
 }
 
 .invoice {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 0;
   border-top: 1px solid var(--nexo-border-subtle);
 
   &:first-child {
     border-top: none;
-    padding-top: 0;
   }
 }
 
-.card-chip {
-  flex-shrink: 0;
-  width: 48px;
-  height: 32px;
-  border-radius: 7px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+/* A fatura inteira é um botão que abre os detalhes */
+.invoice-open {
+  display: block;
+  width: 100%;
+  padding: 14px 0;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
 
-  img {
-    width: 22px;
-    height: 22px;
-    object-fit: contain;
-    padding: 2px;
-    border-radius: 5px;
-    background: #fff;
+  &:hover nexo-invoice-tile {
+    opacity: 0.92;
   }
 
-  mat-icon {
-    color: #fff;
-    font-size: 18px;
-    width: 18px;
-    height: 18px;
+  &:focus-visible {
+    outline: 2px solid var(--nexo-primary);
+    outline-offset: 4px;
   }
 }
 
-.invoice-text {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.invoice-name {
-  font-weight: 600;
-  font-size: 15px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.invoice-meta {
-  font-size: 12px;
-  color: var(--nexo-text-muted);
-}
-
-.invoice-due {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.due-date {
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.due-badge {
-  font-size: 11px;
-  font-weight: 600;
-  padding: 2px 8px;
-  border-radius: 999px;
-  color: var(--nexo-text-secondary);
-  background: var(--nexo-surface-secondary);
-}
-
-.invoice[data-urgency='soon'] .due-badge {
-  color: var(--nexo-danger);
-  background: var(--nexo-danger-bg);
-}
-
-.invoice[data-urgency='week'] .due-badge {
-  color: var(--nexo-warning);
-  background: var(--nexo-warning-bg);
+.invoice:first-child .invoice-open {
+  padding-top: 2px;
 }
 
 /* Mês */
@@ -606,3 +548,4 @@
     animation: none;
   }
 }
+

@@ -121,7 +121,8 @@
               [label]="account.name"
               (action)="onAction(account, $event)"
             >
-              <div class="row static">
+              @if (cardOf(account) && account.active) {
+                <button type="button" class="row" (click)="openInvoices(account)" [attr.aria-label]="'Ver faturas de ' + account.name">
                 @if (bankLogo(account); as logo) {
                   <span class="avatar logo" [class.faded]="!account.active" aria-hidden="true">
                     <img [src]="logo" alt="">
@@ -139,8 +140,37 @@
                 <span class="row-text">
                   <span class="row-title">{{ account.name }}</span>
                   <span class="row-meta" [class.warn]="account.type === 'CREDIT_CARD' && account.active && !cardOf(account)">{{ meta(account) }}</span>
+                  @if (invoiceLine(account); as line) {
+                    <span class="row-meta invoice-line" [attr.data-tone]="line.tone">{{ line.text }}</span>
+                  }
                 </span>
-              </div>
+                  <mat-icon class="chevron" aria-hidden="true">chevron_right</mat-icon>
+                </button>
+              } @else {
+                <div class="row static">
+                @if (bankLogo(account); as logo) {
+                  <span class="avatar logo" [class.faded]="!account.active" aria-hidden="true">
+                    <img [src]="logo" alt="">
+                  </span>
+                } @else {
+                  <span
+                    class="avatar"
+                    [class.muted]="!account.active"
+                    [attr.data-type]="account.type"
+                    aria-hidden="true"
+                  >
+                    <mat-icon>{{ account.active ? typeIcon(account.type) : 'inventory_2' }}</mat-icon>
+                  </span>
+                }
+                <span class="row-text">
+                  <span class="row-title">{{ account.name }}</span>
+                  <span class="row-meta" [class.warn]="account.type === 'CREDIT_CARD' && account.active && !cardOf(account)">{{ meta(account) }}</span>
+                  @if (invoiceLine(account); as line) {
+                    <span class="row-meta invoice-line" [attr.data-tone]="line.tone">{{ line.text }}</span>
+                  }
+                </span>
+                </div>
+              }
             </nexo-swipe-row>
           </li>
         }

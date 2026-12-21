@@ -20,10 +20,11 @@ public record CreditCardResponseDTO(
         int closingDaysBeforeDue,
         boolean active,
         BillingCycleDTO openCycle,
+        InvoiceResponseDTO nextInvoice,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
 ) {
-    public static CreditCardResponseDTO from(CreditCard card, BillingCycleDTO openCycle) {
+    public static CreditCardResponseDTO from(CreditCard card, BillingCycleDTO openCycle, InvoiceResponseDTO nextInvoice) {
         return new CreditCardResponseDTO(
                 card.getAccount().getId(),
                 card.getAccount().getName(),
@@ -36,6 +37,7 @@ public record CreditCardResponseDTO(
                 card.getClosingDaysBeforeDue(),
                 Boolean.TRUE.equals(card.getAccount().getActive()),
                 openCycle,
+                nextInvoice,
                 card.getCreatedAt(),
                 card.getUpdatedAt()
         );

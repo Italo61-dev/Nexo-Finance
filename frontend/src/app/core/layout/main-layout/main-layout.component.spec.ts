@@ -136,4 +136,13 @@ describe('MainLayoutComponent', () => {
     expect(budgetSpy.markAlertRead).toHaveBeenCalledWith(1);
     expect(bell.querySelector('.bell-count')).toBeNull();
   });
+
+  it('mostra a barra de baixo com Início, Lançamentos, Tetos, Carteira e Menu, e o Menu abre a lateral', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    const labels = Array.from(el.querySelectorAll('.bottom-nav .bottom-label')).map(n => n.textContent?.trim());
+    expect(labels).toEqual(['Início', 'Lançamentos', 'Tetos', 'Carteira', 'Menu']);
+    el.querySelector<HTMLButtonElement>('.bottom-nav button.bottom-item')!.click();
+    fixture.detectChanges();
+    expect(component.isMobileMenuOpen()).toBeTrue();
+  });
 });

@@ -14,6 +14,64 @@ export interface BillingCycle {
   planningMonth: string;
 }
 
+export type InvoiceStatus = 'OPEN' | 'CLOSED' | 'PAID';
+
+/** Espelha InvoiceResponseDTO da API. `id` vem nulo nas próximas faturas, que ainda são previsão. */
+export interface Invoice {
+  id: number | null;
+  /** AAAA-MM do vencimento */
+  dueMonth: string;
+  purchasesFrom: string;
+  purchasesUntil: string;
+  closingDate: string;
+  dueDate: string;
+  planningMonth: string;
+  totalAmount: number;
+  paidAmount: number;
+  remainingAmount: number;
+  purchaseCount: number;
+  status: InvoiceStatus;
+  /** Aberta hoje. */
+  current: boolean;
+  /** Ainda não começou (datas são previsão). */
+  upcoming: boolean;
+  /** Fechada, sem quitar e já passou do vencimento. */
+  overdue: boolean;
+}
+
+export interface InvoicePayment {
+  id: number;
+  amount: number;
+  paymentDate: string;
+}
+
+export interface InvoicePurchase {
+  id: number;
+  description: string;
+  amount: number;
+  referenceDate: string;
+  categoryName?: string | null;
+  subcategoryName?: string | null;
+}
+
+export interface InvoiceDetail {
+  invoice: Invoice;
+  purchases: InvoicePurchase[];
+  payments: InvoicePayment[];
+}
+
+export interface InvoicePaymentRequest {
+  amount: number;
+  paymentDate: string;
+}
+
+export function invoiceStatusLabel(invoice: Invoice): string {
+  if (invoice.upcoming) return 'Próxima';
+  if (invoice.status === 'OPEN') return 'Aberta';
+  if (invoice.status === 'PAID') return 'Paga';
+  return invoice.overdue ? 'Vencida' : 'Fechada';
+}
+
 /** Espelha CreditCardResponseDTO da API. O id do cartão é o id da conta. */
 export interface CreditCard {
   accountId: number;
@@ -27,6 +85,8 @@ export interface CreditCard {
   closingDaysBeforeDue: number;
   active: boolean;
   openCycle: BillingCycle;
+  /** Fatura a pagar: a fechada mais antiga sem quitar, ou a aberta. */
+  nextInvoice?: Invoice | null;
   createdAt: string;
   updatedAt: string;
 }

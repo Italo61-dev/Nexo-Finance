@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { MatDialog } from '@angular/material/dialog';
 import { catchError, forkJoin, of } from 'rxjs';
 import { AccountService } from '../../core/services/account.service';
 import { CreditCardService } from '../../core/services/credit-card.service';
@@ -10,9 +11,12 @@ import { ALERT_LABEL, BudgetDetail, MonthlyPlanningSummary } from '../../core/mo
 import { Transaction } from '../../core/models/transaction.models';
 import { AuthService } from '../../core/services/auth.service';
 import { FinancialAccount, accountTypeOption } from '../../core/models/account.models';
-import { CreditCard, cardBankOption, cardTheme } from '../../core/models/credit-card.models';
+import { CreditCard, cardBankOption, cardTheme, invoiceStatusLabel } from '../../core/models/credit-card.models';
 import { capitalize, dayMonth, formatCurrency, formatMoney, isoDate, monthName, parseIsoDate } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
+import { InvoiceTileComponent } from '../../shared/components/invoice-tile/invoice-tile.component';
+import { InvoicesDialogComponent, InvoicesDialogData } from '../accounts/invoices-dialog.component';
+import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
 
 export interface UpcomingInvoice {
   card: CreditCard;
@@ -22,6 +26,15 @@ export interface UpcomingInvoice {
   due: string;
   daysUntilDue: number;
   dueLabel: string;
+  /** Valor a pagar (aberta: total até agora; fechada: o que falta). */
+  amount: string;
+  status: string;
+  overdue: boolean;
+  /** Cor do texto sobre o cartão desenhado. */
+  ink: string;
+  /** Melhor dia de compra: o fechamento da fatura aberta (a partir dele, a compra cai na próxima). */
+  bestDay: string;
+  tone: 'open' | 'closed' | 'overdue' | 'paid';
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -30,7 +43,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [MatIconModule, RouterLink],
+  imports: [MatIconModule, RouterLink, InvoiceTileComponent],
   templateUrl: './home.component.html',
   styleUrl: './home.component.scss'
 })
@@ -41,6 +54,7 @@ export class HomeComponent {
   private readonly budgetService = inject(BudgetService);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
 
   readonly loading = signal(true);
   readonly loadError = signal<string | null>(null);
@@ -67,9 +81,10 @@ export class HomeComponent {
   /** Faturas abertas, da que vence primeiro para a última. */
   readonly invoices = computed<UpcomingInvoice[]>(() =>
     this.cards()
-      .filter(card => card.active && !!card.openCycle)
+      .filter(card => card.active && (!!card.nextInvoice || !!card.openCycle))
       .map(card => {
-        const cycle = card.openCycle!;
+        const invoice = card.nextInvoice ?? null;
+        const cycle = invoice ?? card.openCycle!;
         const days = Math.floor((parseIsoDate(cycle.dueDate).getTime() - this.today().getTime()) / DAY_MS);
         return {
           card,
@@ -78,7 +93,13 @@ export class HomeComponent {
           closing: dayMonth(cycle.closingDate),
           due: dayMonth(cycle.dueDate),
           daysUntilDue: days,
-          dueLabel: days <= 0 ? 'Vence hoje' : days === 1 ? 'Vence amanhã' : `Vence em ${days} dias`
+          dueLabel: invoice?.overdue ? 'Vencida' : days <= 0 ? 'Vence hoje' : days === 1 ? 'Vence amanhã' : `Vence em ${days} dias`,
+          amount: formatCurrency(invoice ? Number(invoice.status === 'OPEN' ? invoice.totalAmount : invoice.remainingAmount) : 0),
+          status: invoice ? invoiceStatusLabel(invoice) : 'Aberta',
+          overdue: !!invoice?.overdue,
+          ink: cardTheme(card.bank, card.color).ink,
+          bestDay: dayMonth((card.openCycle ?? cycle).closingDate),
+          tone: (invoice?.overdue ? 'overdue' : invoice?.status === 'CLOSED' ? 'closed' : invoice?.status === 'PAID' ? 'paid' : 'open') as UpcomingInvoice['tone']
         };
       })
       .sort((a, b) => a.daysUntilDue - b.daysUntilDue)
@@ -140,6 +161,25 @@ export class HomeComponent {
         }
         this.loadError.set(resolveHttpErrorMessage(error, 'Não foi possível carregar o resumo.'));
       }
+    });
+  }
+
+  /** Abre o detalhe da fatura; ao fechar, recarrega o resumo (pode ter havido pagamento). */
+  openInvoice(card: CreditCard): void {
+    this.dialog.open(InvoicesDialogComponent, {
+      data: { card } satisfies InvoicesDialogData,
+      width: '520px',
+      maxWidth: '100vw',
+      panelClass: 'nexo-sheet',
+      autoFocus: 'dialog',
+      ariaLabelledBy: 'invoicesTitle'
+    }).afterClosed().subscribe(result => {
+      if (result === DIALOG_UNAUTHORIZED) {
+        this.authService.logout();
+        this.router.navigate(['/login']);
+        return;
+      }
+      if (result) this.load();
     });
   }
 
