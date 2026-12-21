@@ -11,7 +11,12 @@ import {
   InvoicePayment,
   InvoicePurchase
 } from '../../core/models/credit-card.models';
-import { Transaction, installmentLabel, refundLabel, refundableAmount } from '../../core/models/transaction.models';
+import { Transaction, installmentLabel, isRefund, refundLabel, refundableAmount } from '../../core/models/transaction.models';
+import { TransactionService } from '../../core/services/transaction.service';
+import { CategoryService } from '../../core/services/category.service';
+import { AccountService } from '../../core/services/account.service';
+import { OPEN_CATEGORIES, TransactionFormDialogComponent, TransactionFormDialogData } from '../transactions/transaction-form-dialog.component';
+import { forkJoin } from 'rxjs';
 import { RefundDialogComponent, RefundDialogData } from '../transactions/refund-dialog.component';
 import { dayMonth, formatCurrency, isoDate, monthLabel, parseMoney } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
@@ -123,9 +128,9 @@ export interface InvoicesDialogData {
             <span class="shortcut-icon" aria-hidden="true"><mat-icon>update</mat-icon></span>
             <span class="shortcut-label">Próxima fatura</span>
           </button>
-          <button type="button" class="shortcut" (click)="goToTransactions()">
-            <span class="shortcut-icon" aria-hidden="true"><mat-icon>receipt_long</mat-icon></span>
-            <span class="shortcut-label">Lançamentos</span>
+          <button type="button" class="shortcut" (click)="openNewTransaction()">
+            <span class="shortcut-icon" aria-hidden="true"><mat-icon>add_card</mat-icon></span>
+            <span class="shortcut-label">Novo lançamento</span>
           </button>
         </nav>
 
@@ -154,12 +159,12 @@ export interface InvoicesDialogData {
           }
 
           <section aria-labelledby="purchasesTitle">
-            <h3 class="section-title" id="purchasesTitle">Últimos lançamentos</h3>
+            <h3 class="section-title" id="purchasesTitle">{{ showAll() ? 'Lançamentos da fatura' : 'Últimos lançamentos' }}</h3>
             @if (d.purchases.length === 0) {
               <p class="empty">Nenhuma compra nesta fatura.</p>
             } @else {
               <ul class="list" role="list">
-                @for (purchase of d.purchases; track purchase.id) {
+                @for (purchase of visiblePurchases(); track purchase.id) {
                   @let refund = isRefund(purchase);
                   @let tag = refundTag(purchase);
                   <li class="item" [class.tappable]="canRefund(purchase)">
@@ -175,6 +180,12 @@ export interface InvoicesDialogData {
                       <span class="item-amount" [class.paid]="refund">{{ refund ? '+ ' : '' }}{{ hidden(money(purchase.amount)) }}</span>
                       @if (tag) { <span class="item-tag">{{ tag }}</span> }
                       @else if (!refund) { <span class="item-meta">{{ installment(purchase) }}</span> }
+                      @if (refund) {
+                        <button type="button" class="refund-btn" (click)="removeRefund(purchase)" [disabled]="saving()"
+                                [attr.aria-label]="'Excluir estorno ' + purchase.description">
+                          <mat-icon aria-hidden="true">delete</mat-icon> Excluir
+                        </button>
+                      }
                       @if (canRefund(purchase)) {
                         <button type="button" class="refund-btn" (click)="openRefund(purchase)" [disabled]="saving()"
                                 [attr.aria-label]="'Estornar ' + purchase.description">
@@ -185,9 +196,15 @@ export interface InvoicesDialogData {
                   </li>
                 }
               </ul>
-              <button type="button" class="all-link" (click)="goToTransactions()">
-                Todos os lançamentos <mat-icon>chevron_right</mat-icon>
-              </button>
+              @if (d.purchases.length > recentLimit) {
+                <button type="button" class="all-link" (click)="showAll.set(!showAll())" [attr.aria-expanded]="showAll()">
+                  @if (showAll()) {
+                    Mostrar só os últimos <mat-icon aria-hidden="true">expand_less</mat-icon>
+                  } @else {
+                    Ver todos os {{ d.purchases.length }} lançamentos da fatura <mat-icon aria-hidden="true">expand_more</mat-icon>
+                  }
+                </button>
+              }
             }
           </section>
         } @else if (!detailError()) {
@@ -319,6 +336,9 @@ export class InvoicesDialogComponent {
 
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
+  private readonly transactionService = inject(TransactionService);
+  private readonly categoryService = inject(CategoryService);
+  private readonly accountService = inject(AccountService);
 
   /** Olho do topo: esconde os valores (útil em lugar público). */
   readonly hideValues = signal(false);
@@ -448,7 +468,59 @@ export class InvoicesDialogComponent {
   }
 
   isRefund(purchase: InvoicePurchase): boolean {
-    return purchase.refundOfId != null;
+    return isRefund(purchase);
+  }
+
+  /** Novo lançamento já neste cartão: Despesa ou Estorno (#116). Ao salvar, recarrega a fatura. */
+  openNewTransaction(): void {
+    forkJoin({
+      categories: this.categoryService.getCategories(),
+      accounts: this.accountService.getAccounts({ includeArchived: true })
+    }).subscribe({
+      next: ({ categories, accounts }) => {
+        const data: TransactionFormDialogData = { categories, accounts, cardAccountId: this.data.card.accountId };
+        this.dialog.open(TransactionFormDialogComponent, {
+          data,
+          width: '480px',
+          maxWidth: '100vw',
+          panelClass: 'nexo-sheet',
+          autoFocus: 'dialog',
+          ariaLabelledBy: 'transactionFormTitle'
+        }).afterClosed().subscribe(result => {
+          if (result === DIALOG_UNAUTHORIZED) return this.dialogRef.close(DIALOG_UNAUTHORIZED);
+          if (result === OPEN_CATEGORIES) {
+            this.dialogRef.close(this.changed);
+            this.router.navigate(['/categories']);
+            return;
+          }
+          if (!result || typeof result !== 'object') return;
+          this.changed = true;
+          this.reloadAll();
+        });
+      },
+      error: error => {
+        if (isUnauthorized(error)) return this.dialogRef.close(DIALOG_UNAUTHORIZED);
+        this.detailError.set(resolveHttpErrorMessage(error, 'Não foi possível abrir o lançamento.'));
+      }
+    });
+  }
+
+  /** Excluir (cancelar) um estorno pela fatura: o valor volta para a fatura e para o teto. */
+  removeRefund(purchase: InvoicePurchase): void {
+    if (this.saving()) return;
+    this.saving.set(true);
+    this.transactionService.cancel(purchase.id).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.changed = true;
+        this.reloadAll();
+      },
+      error: error => {
+        this.saving.set(false);
+        if (isUnauthorized(error)) return this.dialogRef.close(DIALOG_UNAUTHORIZED);
+        this.detailError.set(resolveHttpErrorMessage(error, 'Não foi possível excluir o estorno.'));
+      }
+    });
   }
 
   /** "Parcela 2 de 3" ou "à vista", como no extrato do banco. */
@@ -481,10 +553,14 @@ export class InvoicesDialogComponent {
     });
   }
 
-  goToTransactions(): void {
-    this.dialogRef.close(this.changed);
-    this.router.navigate(['/transactions']);
-  }
+  /** Quantos lançamentos aparecem antes de "Ver todos"; a lista completa abre aqui mesmo. */
+  readonly recentLimit = 5;
+  readonly showAll = signal(false);
+  private shownMonth: string | null = null;
+  readonly visiblePurchases = computed(() => {
+    const purchases = this.detail()?.purchases ?? [];
+    return this.showAll() ? purchases : purchases.slice(0, this.recentLimit);
+  });
 
   hidden(text: string): string {
     return this.hideValues() ? 'R$ ••••' : text;
@@ -546,6 +622,9 @@ export class InvoicesDialogComponent {
   private refreshSelected(): void {
     const invoice = this.selected();
     if (!invoice) return;
+    // Trocar de fatura volta a mostrar só os últimos; recarregar a mesma mantém a lista aberta.
+    if (invoice.dueMonth !== this.shownMonth) this.showAll.set(false);
+    this.shownMonth = invoice.dueMonth;
     this.detail.set(null);
     this.detailError.set(null);
     this.cardService.getInvoice(this.data.card.accountId, invoice.dueMonth).subscribe({

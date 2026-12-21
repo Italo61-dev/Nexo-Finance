@@ -171,6 +171,76 @@ class RefundIntegrationTest {
         transaction(id).andExpect(jsonPath("$.refundedAmount").value(0));
     }
 
+    @Test
+    @DisplayName("Estorno avulso no cartão (#116): R$ 50 com categoria desconta da fatura e libera o teto, sem compra ligada")
+    void standaloneRefund() throws Exception {
+        purchase("2026-06-10", "250.00");
+        budget("2026-06", "500.00");
+
+        standalone("2026-06-12", "50.00")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.refund").value(true))
+                .andExpect(jsonPath("$.refundOfId").doesNotExist())
+                .andExpect(jsonPath("$.status").value("PAID"))
+                .andExpect(jsonPath("$.planningMonth").value("2026-06"));
+
+        invoices()
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-07')].totalAmount").value(200.00))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-07')].purchaseCount").value(1));
+        budgets("2026-06").andExpect(jsonPath("$[0].spentAmount").value(200.00));
+    }
+
+    @Test
+    @DisplayName("Estorno avulso depois do fechamento entra na fatura seguinte")
+    void standaloneRefundAfterClosing() throws Exception {
+        purchase("2026-06-25", "100.00");
+        standalone("2026-06-21", "30.00").andExpect(jsonPath("$.planningMonth").value("2026-07"));
+        invoices().andExpect(jsonPath("$[?(@.dueMonth == '2026-08')].totalAmount").value(70.00));
+    }
+
+    @Test
+    @DisplayName("Estorno avulso só no cartão, sem parcelas e sem data futura; edita sem virar compra")
+    void standaloneRefundRules() throws Exception {
+        mockMvc.perform(json(post("/api/v1/transactions"), token1,
+                        "{\"type\":\"EXPENSE\",\"description\":\"Devolução\",\"amount\":10.00,\"referenceDate\":\"2026-06-10\",\"categoryId\":"
+                                + food.getId() + ",\"refund\":true}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Estorno só pode ser lançado num cartão de crédito."));
+        mockMvc.perform(json(post("/api/v1/transactions"), token1, standaloneBody("2026-06-10", "10.00").replace("}", ",\"installments\":2}")))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(json(post("/api/v1/transactions"), token1,
+                        standaloneBody(LocalDate.now(ZoneId.of("America/Sao_Paulo")).plusDays(1).toString(), "10.00")))
+                .andExpect(status().isBadRequest());
+
+        long refundId = idOf(standalone("2026-06-12", "50.00"));
+        mockMvc.perform(json(put("/api/v1/transactions/" + refundId), token1, standaloneBody("2026-06-12", "30.00")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.amount").value(30.00))
+                .andExpect(jsonPath("$.refund").value(true));
+        mockMvc.perform(json(put("/api/v1/transactions/" + refundId), token1, purchaseBody("2026-06-12", "30.00")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.refund").value(true));
+
+        long purchaseId = idOf(purchase("2026-06-10", "40.00"));
+        mockMvc.perform(json(put("/api/v1/transactions/" + purchaseId), token1, standaloneBody("2026-06-10", "40.00")))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(delete("/api/v1/transactions/" + refundId).contextPath("/api/v1").header(HttpHeaders.AUTHORIZATION, token2))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(delete("/api/v1/transactions/" + refundId).contextPath("/api/v1").header(HttpHeaders.AUTHORIZATION, token1))
+                .andExpect(status().isNoContent());
+        invoices().andExpect(jsonPath("$[?(@.dueMonth == '2026-07')].totalAmount").value(40.00));
+    }
+
+    private ResultActions standalone(String date, String amount) throws Exception {
+        return mockMvc.perform(json(post("/api/v1/transactions"), token1, standaloneBody(date, amount)));
+    }
+
+    private String standaloneBody(String date, String amount) {
+        return "{\"type\":\"EXPENSE\",\"description\":\"Devolução de 1 item\",\"amount\":" + amount + ",\"referenceDate\":\"" + date
+                + "\",\"categoryId\":" + food.getId() + ",\"financialAccountId\":" + accountId + ",\"refund\":true}";
+    }
+
     private long idOf(ResultActions result) throws Exception {
         return Long.parseLong(result.andReturn().getResponse().getContentAsString().replaceAll("(?s)^\\{\"id\":(\\d+).*", "$1"));
     }

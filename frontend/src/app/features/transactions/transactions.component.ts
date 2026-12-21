@@ -13,7 +13,7 @@ import { TransactionService } from '../../core/services/transaction.service';
 import { BudgetAlertStore, alertMessage } from '../../core/services/budget-alert.store';
 import { FinancialAccount } from '../../core/models/account.models';
 import { Category } from '../../core/models/category.models';
-import { Transaction, TransactionType, expenseValue, installmentLabel, isRefund, refundLabel, refundableAmount, toTransactionRequest } from '../../core/models/transaction.models';
+import { Transaction, TransactionType, expenseValue, installmentLabel, isRefund, isStandaloneRefund, refundLabel, refundableAmount, toTransactionRequest } from '../../core/models/transaction.models';
 import { formatCurrency, isoDate, longDay, monthLabel, monthName } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
@@ -146,8 +146,8 @@ export class TransactionsComponent implements OnInit {
   }
 
   actionsFor(transaction: Transaction): SwipeAction[] {
-    // Estorno não se edita: exclua e registre de novo.
-    if (isRefund(transaction)) return [REMOVE];
+    // Estorno de compra não se edita (exclua e registre de novo); o avulso, sim (#116).
+    if (isRefund(transaction)) return isStandaloneRefund(transaction) ? [EDIT, REMOVE] : [REMOVE];
     if (this.isCardPurchase(transaction)) {
       return transaction.type === 'EXPENSE' && refundableAmount(transaction) > 0 ? [EDIT, REFUND, REMOVE] : [EDIT, REMOVE];
     }
@@ -262,11 +262,11 @@ export class TransactionsComponent implements OnInit {
       const others = list.filter(t => t.id !== saved.id);
       return inThisMonth ? [...others, saved] : others;
     });
-    const label = saved.type === 'EXPENSE' ? 'Despesa' : 'Receita';
+    const label = isRefund(saved) ? 'Estorno' : saved.type === 'EXPENSE' ? 'Despesa' : 'Receita';
     if (inThisMonth) {
-      this.notify(created ? `${label} lançada.` : 'Alterações salvas.');
+      this.notify(created ? `${label} ${isRefund(saved) ? 'lançado' : 'lançada'}.` : 'Alterações salvas.');
     } else {
-      this.notify(`${label} salva em ${monthLabel(saved.planningMonth).toLocaleLowerCase('pt-BR')}.`, 'Ver', () => {
+      this.notify(`${label} ${isRefund(saved) ? 'salvo' : 'salva'} em ${monthLabel(saved.planningMonth).toLocaleLowerCase('pt-BR')}.`, 'Ver', () => {
         this.month.set(saved.planningMonth);
         this.loadMonth();
       });
@@ -305,6 +305,7 @@ export class TransactionsComponent implements OnInit {
       next: () => {
         if (isRefund(transaction)) {
           // Excluir o estorno devolve o valor à compra; estorno não volta com "Desfazer" (registre de novo).
+          // Excluir o estorno devolve o valor (à compra, se ligado); não tem "Desfazer": registre de novo.
           this.transactions.update(list => list
             .filter(t => t.id !== transaction.id)
             .map(t => t.id === transaction.refundOfId

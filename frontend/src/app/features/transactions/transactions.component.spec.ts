@@ -152,6 +152,8 @@ describe('TransactionsComponent', () => {
       expect(component.badge({ ...purchase, refundedAmount: 10 })).toBe('Estornada');
       expect(component.badge({ ...purchase, refundedAmount: 4 })).toBe('Estorno parcial');
       expect(component.actionsFor(refund).map(a => a.id)).toEqual(['delete']);
+      expect(component.actionsFor(tx(22, { refund: true, financialAccountId: 9 })).map(a => a.id)).toEqual(['edit', 'delete']);
+      expect(component.totalExpense()).toBe(0);
       expect(component.actionsFor({ ...purchase, refundedAmount: 10 }).map(a => a.id)).toEqual(['edit', 'delete']);
     });
 

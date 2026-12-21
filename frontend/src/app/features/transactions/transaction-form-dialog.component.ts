@@ -30,6 +30,8 @@ export interface TransactionFormDialogData {
   type?: TransactionType;
   categories: Category[];
   accounts: FinancialAccount[];
+  /** Aberto pelo cartão (detalhe da fatura, #116): conta já escolhida e a escolha é Despesa ou Estorno. */
+  cardAccountId?: number;
 }
 
 type Step = 'type' | 'details';
@@ -51,7 +53,7 @@ const DESCRIPTION_MAX = 255;
     <div class="sheet">
       <header class="sheet-header">
         @if (step() === 'details' && !isEdit) {
-          <button type="button" class="icon-btn" (click)="step.set('type')" aria-label="Voltar para despesa ou receita">
+          <button type="button" class="icon-btn" (click)="step.set('type')" [attr.aria-label]="fromCard ? 'Voltar para despesa ou estorno' : 'Voltar para despesa ou receita'">
             <mat-icon>arrow_back</mat-icon>
           </button>
         }
@@ -70,15 +72,23 @@ const DESCRIPTION_MAX = 255;
             <span class="type-label">Despesa</span>
             <span class="type-description">Dinheiro que sai</span>
           </button>
-          <button type="button" class="type-card income" (click)="pickType('INCOME')">
-            <span class="type-icon"><mat-icon>north_east</mat-icon></span>
-            <span class="type-label">Receita</span>
-            <span class="type-description">Dinheiro que entra</span>
-          </button>
+          @if (fromCard) {
+            <button type="button" class="type-card income" (click)="pickRefund()">
+              <span class="type-icon"><mat-icon>undo</mat-icon></span>
+              <span class="type-label">Estorno</span>
+              <span class="type-description">Devolução que volta para o cartão</span>
+            </button>
+          } @else {
+            <button type="button" class="type-card income" (click)="pickType('INCOME')">
+              <span class="type-icon"><mat-icon>north_east</mat-icon></span>
+              <span class="type-label">Receita</span>
+              <span class="type-description">Dinheiro que entra</span>
+            </button>
+          }
         </div>
       } @else {
         <form class="details" (submit)="$event.preventDefault(); save()" novalidate>
-          <label class="amount" [class.income]="type() === 'INCOME'">
+          <label class="amount" [class.income]="type() === 'INCOME' || refundMode()">
             <span class="sr-only">Valor</span>
             <span class="currency">R$</span>
             <input
@@ -102,7 +112,7 @@ const DESCRIPTION_MAX = 255;
               id="txDescription"
               type="text"
               class="input"
-              [placeholder]="type() === 'EXPENSE' ? 'Ex.: Mercado, Uber, Aluguel' : 'Ex.: Salário, Freela'"
+              [placeholder]="refundMode() ? 'Ex.: Devolução do fone' : type() === 'EXPENSE' ? 'Ex.: Mercado, Uber, Aluguel' : 'Ex.: Salário, Freela'"
               [attr.maxlength]="descriptionMax"
               autocomplete="off"
               [value]="description()"
@@ -146,13 +156,30 @@ const DESCRIPTION_MAX = 255;
           }
 
           <div class="field">
-            <label id="txAccountLabel" for="txAccount">{{ type() === 'EXPENSE' ? 'Pago com' : 'Recebido em' }} <span class="optional">(opcional)</span></label>
+            <label id="txAccountLabel" for="txAccount">{{ refundMode() ? 'Cartão' : type() === 'EXPENSE' ? 'Pago com' : 'Recebido em' }} @if (!refundMode()) {<span class="optional">(opcional)</span>}</label>
             <nexo-select inputId="txAccount" ariaLabelledBy="txAccountLabel txAccount"
                          [options]="accountOptions()" [value]="accountId()"
                          (valueChange)="pickAccount($any($event))" />
           </div>
 
-          @if (isCard()) {
+          @if (refundMode()) {
+            <div class="invoice" role="status" aria-live="polite">
+              <mat-icon aria-hidden="true">undo</mat-icon>
+              @if (cycle(); as c) {
+                <p>
+                  Volta como crédito na <strong>fatura de {{ month(c.planningMonth) }}</strong>
+                  (vence {{ short(c.dueDate) }}) e libera o teto da categoria em <strong>{{ month(c.planningMonth) }}</strong>.
+                </p>
+              } @else if (cycleMissing()) {
+                <p>Complete os dados deste cartão na Carteira para saber em qual fatura o estorno entra.</p>
+              } @else {
+                <p>Calculando a fatura…</p>
+              }
+            </div>
+            @if (refundError()) {
+              <p class="field-error" role="alert">{{ refundError() }}</p>
+            }
+          } @else if (isCard()) {
             <div class="field">
               <label id="txInstallmentsLabel" for="txInstallments">Parcelas</label>
               <nexo-select inputId="txInstallments" ariaLabelledBy="txInstallmentsLabel txInstallments"
@@ -197,11 +224,11 @@ const DESCRIPTION_MAX = 255;
           }
 
           <footer class="sheet-footer">
-            <button mat-flat-button type="submit" class="submit-btn" [class.income]="type() === 'INCOME'" [disabled]="saving()">
+            <button mat-flat-button type="submit" class="submit-btn" [class.income]="type() === 'INCOME' || refundMode()" [disabled]="saving()">
               @if (saving()) {
                 <mat-spinner diameter="18"></mat-spinner>
               }
-              {{ isEdit ? 'Salvar alterações' : type() === 'EXPENSE' ? 'Lançar despesa' : 'Lançar receita' }}
+              {{ isEdit ? 'Salvar alterações' : refundMode() ? 'Lançar estorno' : type() === 'EXPENSE' ? 'Lançar despesa' : 'Lançar receita' }}
             </button>
           </footer>
         </form>
@@ -346,7 +373,11 @@ export class TransactionFormDialogComponent implements OnInit {
   readonly installments = signal<number>(this.initial?.installmentCount ?? 1);
   readonly categoryId = signal<number | null>(this.initial?.categoryId ?? null);
   readonly subcategoryId = signal<number | null>(this.initial?.subcategoryId ?? null);
-  readonly accountId = signal<number | null>(this.initial?.financialAccountId ?? null);
+  readonly accountId = signal<number | null>(this.initial?.financialAccountId ?? this.data.cardAccountId ?? null);
+  /** Aberto pelo cartão: a escolha é Despesa ou Estorno (#116). */
+  readonly fromCard = this.data.cardAccountId != null;
+  /** Estorno avulso: desconta da fatura e libera o teto da categoria. */
+  readonly refundMode = signal(!!this.initial?.refund && this.initial?.refundOfId == null);
   readonly paid = signal(this.initial ? this.initial.status === 'PAID' : true);
 
   readonly subcategories = signal<Subcategory[]>([]);
@@ -369,13 +400,21 @@ export class TransactionFormDialogComponent implements OnInit {
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
   );
 
-  /** Cartão de crédito só faz sentido para despesas. */
+  /** Cartão de crédito só faz sentido para despesas; estorno só no cartão. */
   readonly accountsForType = computed(() =>
     this.data.accounts.filter(account =>
       (account.active || account.id === this.initial?.financialAccountId) &&
-      (this.type() === 'EXPENSE' || account.type !== 'CREDIT_CARD')
+      (this.type() === 'EXPENSE' || account.type !== 'CREDIT_CARD') &&
+      (!this.refundMode() || account.type === 'CREDIT_CARD')
     )
   );
+
+  readonly refundError = computed(() => {
+    if (!this.submitted() || !this.refundMode()) return null;
+    if (!this.isCard()) return 'Escolha o cartão do estorno.';
+    if (this.date() > this.today) return 'A data do estorno não pode ser no futuro.';
+    return null;
+  });
 
   readonly categoryOptions = computed<SelectOption<number>[]>(() =>
     this.categoriesOfType().map(category => ({
@@ -391,7 +430,7 @@ export class TransactionFormDialogComponent implements OnInit {
   ]);
 
   readonly accountOptions = computed<SelectOption<number | null>[]>(() => [
-    { value: null, label: 'Sem conta', icon: 'block' },
+    ...(this.refundMode() ? [] : [{ value: null, label: 'Sem conta', icon: 'block' }]),
     ...this.accountsForType().map(account => ({
       value: account.id,
       label: account.name,
@@ -415,6 +454,7 @@ export class TransactionFormDialogComponent implements OnInit {
 
   readonly title = computed(() => {
     if (this.step() === 'type') return 'Novo lançamento';
+    if (this.refundMode()) return this.isEdit ? 'Editar estorno' : 'Novo estorno';
     if (this.isEdit) return this.type() === 'EXPENSE' ? 'Editar despesa' : 'Editar receita';
     return this.type() === 'EXPENSE' ? 'Nova despesa' : 'Nova receita';
   });
@@ -436,7 +476,15 @@ export class TransactionFormDialogComponent implements OnInit {
     if (this.step() === 'details') this.focusAmount();
   }
 
-  pickType(type: TransactionType): void {
+  /** Estorno: uma despesa ao contrário, no cartão escolhido (#116). */
+  pickRefund(): void {
+    this.refundMode.set(true);
+    this.installments.set(1);
+    this.pickType('EXPENSE', true);
+  }
+
+  pickType(type: TransactionType, refund = false): void {
+    if (!refund) this.refundMode.set(false);
     if (type !== this.type()) {
       this.categoryId.set(null);
       this.subcategoryId.set(null);
@@ -496,10 +544,11 @@ export class TransactionFormDialogComponent implements OnInit {
     const amount = this.amountValue();
     const description = this.description().trim();
     const categoryId = this.categoryId();
-    if (!amount || !description || !categoryId || this.saving()) return;
+    if (!amount || !description || !categoryId || this.refundError() || this.saving()) return;
 
     const card = this.isCard();
-    const status = card ? 'PENDING' : this.paid() ? 'PAID' : 'PENDING';
+    const refund = this.refundMode();
+    const status = refund ? 'PAID' : card ? 'PENDING' : this.paid() ? 'PAID' : 'PENDING';
     const request: TransactionRequest = {
       type: this.type(),
       description: capitalize(description),
@@ -511,7 +560,8 @@ export class TransactionFormDialogComponent implements OnInit {
       financialAccountId: this.accountId(),
       paymentMethod: card ? 'CREDIT_CARD' : this.initial?.paymentMethod ?? null,
       status,
-      installments: card ? this.installments() : null
+      installments: card && !refund ? this.installments() : null,
+      refund: refund || null
     };
 
     this.saving.set(true);

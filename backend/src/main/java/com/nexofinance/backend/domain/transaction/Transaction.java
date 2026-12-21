@@ -84,6 +84,11 @@ public class Transaction {
     @Column(name = "PAYMENT_METHOD", length = 30)
     private PaymentMethod paymentMethod;
 
+    /** Estorno (#106/#116): desconta da fatura e do teto. Pode ser avulso, sem compra ligada. */
+    @Builder.Default
+    @Column(name = "IS_REFUND", nullable = false)
+    private boolean refund = false;
+
     /** Compra original que este lançamento estorna (#106). Estornos descontam dos tetos e da fatura. */
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "REFUND_OF_ID")
@@ -114,7 +119,7 @@ public class Transaction {
     }
 
     public boolean isRefund() {
-        return refundOf != null;
+        return refund || refundOf != null;
     }
 
     @PrePersist

@@ -15,7 +15,7 @@ public interface CardInvoiceRepository extends JpaRepository<CardInvoice, Long> 
 
     /** Card purchases of a cycle minus refunds (#106); canceled ones do not count. */
     @Query(value = """
-            SELECT COALESCE(SUM(CASE WHEN t.refund_of_id IS NULL THEN t.amount ELSE -t.amount END), 0) FROM transactions t
+            SELECT COALESCE(SUM(CASE WHEN t.is_refund THEN -t.amount ELSE t.amount END), 0) FROM transactions t
             WHERE t.user_id = :userId AND t.financial_account_id = :accountId
               AND t.type = 'EXPENSE' AND t.transaction_status <> 'CANCELED'
               AND t.reference_date >= :fromDate AND t.reference_date < :closingDate
@@ -26,7 +26,7 @@ public interface CardInvoiceRepository extends JpaRepository<CardInvoice, Long> 
     @Query(value = """
             SELECT COUNT(*) FROM transactions t
             WHERE t.user_id = :userId AND t.financial_account_id = :accountId
-              AND t.type = 'EXPENSE' AND t.transaction_status <> 'CANCELED' AND t.refund_of_id IS NULL
+              AND t.type = 'EXPENSE' AND t.transaction_status <> 'CANCELED' AND NOT t.is_refund
               AND t.reference_date >= :fromDate AND t.reference_date < :closingDate
             """, nativeQuery = true)
     long countPurchases(@Param("userId") Long userId, @Param("accountId") Long accountId,

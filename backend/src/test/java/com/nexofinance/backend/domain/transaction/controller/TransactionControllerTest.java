@@ -246,7 +246,8 @@ class TransactionControllerTest {
                 null,
                 null,
                 null,
-                null
+                null,
+                false
         );
     }
 }

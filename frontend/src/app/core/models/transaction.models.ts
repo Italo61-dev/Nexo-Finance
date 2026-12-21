@@ -33,6 +33,8 @@ export interface Transaction {
   installmentCount?: number | null;
   installmentTotalAmount?: number | null;
   installmentPurchaseDate?: string | null;
+  /** Estorno, ligado a uma compra ou avulso (#116). */
+  refund?: boolean;
 }
 
 /** Estorno de compra no cartão: valor total ou parcial e a data. */
@@ -41,12 +43,17 @@ export interface RefundRequest {
   refundDate: string;
 }
 
-export function isRefund(transaction: Pick<Transaction, 'refundOfId'>): boolean {
-  return transaction.refundOfId != null;
+export function isRefund(transaction: Pick<Transaction, 'refundOfId' | 'refund'>): boolean {
+  return !!transaction.refund || transaction.refundOfId != null;
+}
+
+/** Estorno lançado direto no cartão, sem compra ligada: pode ser editado. */
+export function isStandaloneRefund(transaction: Pick<Transaction, 'refundOfId' | 'refund'>): boolean {
+  return !!transaction.refund && transaction.refundOfId == null;
 }
 
 /** Valor com sinal para somar despesas: estorno desconta. */
-export function expenseValue(transaction: Pick<Transaction, 'amount' | 'refundOfId'>): number {
+export function expenseValue(transaction: Pick<Transaction, 'amount' | 'refundOfId' | 'refund'>): number {
   return isRefund(transaction) ? -Number(transaction.amount) : Number(transaction.amount);
 }
 
@@ -79,6 +86,8 @@ export interface TransactionRequest {
   status: TransactionStatus;
   /** Número de parcelas da compra no cartão; na compra parcelada, amount é o total. */
   installments?: number | null;
+  /** Estorno avulso no cartão (#116). */
+  refund?: boolean | null;
 }
 
 /** Página do Spring Data. */
@@ -108,6 +117,7 @@ export function toTransactionRequest(transaction: Transaction, changes: Partial<
     amount: installment ? Number(transaction.installmentTotalAmount) : transaction.amount,
     referenceDate: installment ? transaction.installmentPurchaseDate! : transaction.referenceDate,
     installments: installment ? transaction.installmentCount : null,
+    refund: isStandaloneRefund(transaction) || null,
     paymentDate: transaction.paymentDate,
     categoryId: transaction.categoryId,
     subcategoryId: transaction.subcategoryId,
