@@ -94,7 +94,7 @@ describe('TransactionsComponent', () => {
     expect(component.badge(market)).toBe('Fatura de janeiro');
     expect(component.badge(light)).toBe('A pagar');
     expect(component.badge(rent)).toBeNull();
-    expect(component.actionsFor(market).map(a => a.id)).toEqual(['edit', 'delete']);
+    expect(component.actionsFor(market).map(a => a.id)).toEqual(['edit', 'refund', 'delete']);
     expect(component.actionsFor(light).map(a => a.id)).toEqual(['edit', 'paid', 'delete']);
   });
 
@@ -138,5 +138,39 @@ describe('TransactionsComponent', () => {
     expect((config!.data as TransactionFormDialogData).accounts.length).toBe(2);
     expect(snackSpy.open.calls.mostRecent().args[0]).toBe('Despesa salva em janeiro de 2027.');
     expect(component.transactions().some(t => t.id === 10)).toBeFalse();
+  });
+
+  describe('estorno (#106)', () => {
+    const purchase = tx(20, { description: 'Posto', amount: 10, financialAccountId: 9, financialAccountName: 'Roxinho', refundedAmount: 0 });
+    const refund = tx(21, { description: 'Estorno: Posto', amount: 10, financialAccountId: 9, financialAccountName: 'Roxinho', refundOfId: 20, referenceDate: '2026-12-12' });
+
+    it('o estorno desconta das saídas, aparece com + e só pode ser excluído', () => {
+      component.transactions.set([{ ...purchase, refundedAmount: 10 }, refund]);
+      expect(component.totalExpense()).toBe(0);
+      expect(component.signedAmount(refund)).toContain('+');
+      expect(component.badge(refund)).toBe('Estorno');
+      expect(component.badge({ ...purchase, refundedAmount: 10 })).toBe('Estornada');
+      expect(component.badge({ ...purchase, refundedAmount: 4 })).toBe('Estorno parcial');
+      expect(component.actionsFor(refund).map(a => a.id)).toEqual(['delete']);
+      expect(component.actionsFor({ ...purchase, refundedAmount: 10 }).map(a => a.id)).toEqual(['edit', 'delete']);
+    });
+
+    it('registrar estorno abre a janela e, ao salvar, mostra o estorno e o total estornado', () => {
+      component.transactions.set([purchase]);
+      dialogSpy.open.and.returnValue({ afterClosed: () => of({ ...refund, amount: 4 }) } as never);
+      component.onAction(purchase, 'refund');
+      expect(component.transactions().find(t => t.id === 20)!.refundedAmount).toBe(4);
+      expect(component.transactions().some(t => t.id === 21)).toBeTrue();
+      expect(component.totalExpense()).toBe(6);
+    });
+
+    it('excluir o estorno devolve o valor à compra, sem desfazer', () => {
+      component.transactions.set([{ ...purchase, refundedAmount: 10 }, refund]);
+      txSpy.cancel.and.returnValue(of(undefined));
+      component.onAction(refund, 'delete');
+      expect(component.transactions().map(t => t.id)).toEqual([20]);
+      expect(component.transactions()[0].refundedAmount).toBe(0);
+      expect(snackSpy.open.calls.mostRecent().args[0]).toBe('Estorno excluído.');
+    });
   });
 });

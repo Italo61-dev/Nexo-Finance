@@ -1,5 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -8,8 +8,11 @@ import {
   CreditCard,
   Invoice,
   InvoiceDetail,
-  InvoicePayment
+  InvoicePayment,
+  InvoicePurchase
 } from '../../core/models/credit-card.models';
+import { Transaction, refundLabel, refundableAmount } from '../../core/models/transaction.models';
+import { RefundDialogComponent, RefundDialogData } from '../transactions/refund-dialog.component';
 import { dayMonth, formatCurrency, isoDate, monthLabel, parseMoney } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { DatePickerComponent } from '../../shared/components/date-picker/date-picker.component';
@@ -157,7 +160,9 @@ export interface InvoicesDialogData {
             } @else {
               <ul class="list" role="list">
                 @for (purchase of d.purchases; track purchase.id) {
-                  <li class="item">
+                  @let refund = isRefund(purchase);
+                  @let tag = refundTag(purchase);
+                  <li class="item" [class.tappable]="canRefund(purchase)">
                     <span class="item-text">
                       <span class="item-title">{{ purchase.description }}</span>
                       <span class="item-meta">{{ data.card.name }} {{ data.card.lastFourDigits }}</span>
@@ -166,7 +171,16 @@ export interface InvoicesDialogData {
                       }
                       <span class="item-meta">{{ longDay(purchase.referenceDate) }}</span>
                     </span>
-                    <span class="item-amount">{{ hidden(money(purchase.amount)) }}</span>
+                    <span class="item-end">
+                      <span class="item-amount" [class.paid]="refund">{{ refund ? '+ ' : '' }}{{ hidden(money(purchase.amount)) }}</span>
+                      @if (tag) { <span class="item-tag">{{ tag }}</span> }
+                      @if (canRefund(purchase)) {
+                        <button type="button" class="refund-btn" (click)="openRefund(purchase)" [disabled]="saving()"
+                                [attr.aria-label]="'Estornar ' + purchase.description">
+                          <mat-icon aria-hidden="true">undo</mat-icon> Estornar
+                        </button>
+                      }
+                    </span>
                   </li>
                 }
               </ul>
@@ -275,6 +289,19 @@ export interface InvoicesDialogData {
     .item-side { display: flex; align-items: center; gap: 0.25rem; }
     .item-amount { font-weight: 700; font-size: 0.92rem; white-space: nowrap; }
     .item-amount.paid { color: var(--nexo-primary); }
+    .item-end { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+    .item-tag {
+      padding: 1px 8px; font-size: 0.7rem; font-weight: 700; border-radius: 999px;
+      color: var(--nexo-primary); background: var(--nexo-success-bg);
+    }
+    .refund-btn {
+      display: inline-flex; align-items: center; gap: 3px; padding: 3px 10px 3px 7px; margin-top: 2px;
+      font: inherit; font-size: 0.75rem; font-weight: 700; cursor: pointer;
+      color: var(--nexo-text-secondary); background: transparent; border: 1px solid var(--nexo-border); border-radius: 999px;
+    }
+    .refund-btn mat-icon { font-size: 15px; width: 15px; height: 15px; }
+    .refund-btn:hover:not(:disabled) { color: var(--nexo-text-primary); background: var(--nexo-surface-hover); }
+    .refund-btn:focus-visible { outline: 2px solid var(--nexo-primary); outline-offset: 2px; }
     .all-link {
       display: inline-flex; align-items: center; gap: 2px; margin-top: 0.75rem; padding: 0;
       font: inherit; font-size: 0.9rem; font-weight: 700; color: var(--nexo-primary);
@@ -290,6 +317,7 @@ export class InvoicesDialogComponent {
   private readonly cardService = inject(CreditCardService);
 
   private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
 
   /** Olho do topo: esconde os valores (útil em lugar público). */
   readonly hideValues = signal(false);
@@ -418,6 +446,35 @@ export class InvoicesDialogComponent {
     });
   }
 
+  isRefund(purchase: InvoicePurchase): boolean {
+    return purchase.refundOfId != null;
+  }
+
+  refundTag(purchase: InvoicePurchase): string | null {
+    return refundLabel(purchase as Transaction);
+  }
+
+  canRefund(purchase: InvoicePurchase): boolean {
+    return !this.isRefund(purchase) && refundableAmount(purchase as Transaction) > 0;
+  }
+
+  /** Estorno direto da fatura; ao salvar, recarrega a fatura (o estorno pode cair na seguinte). */
+  openRefund(purchase: InvoicePurchase): void {
+    this.dialog.open(RefundDialogComponent, {
+      data: { purchase: purchase as Transaction } satisfies RefundDialogData,
+      width: '440px',
+      maxWidth: '100vw',
+      panelClass: 'nexo-sheet',
+      autoFocus: 'dialog',
+      ariaLabelledBy: 'refundTitle'
+    }).afterClosed().subscribe(result => {
+      if (result === DIALOG_UNAUTHORIZED) return this.dialogRef.close(DIALOG_UNAUTHORIZED);
+      if (!result || typeof result !== 'object') return;
+      this.changed = true;
+      this.reloadAll();
+    });
+  }
+
   goToTransactions(): void {
     this.dialogRef.close(this.changed);
     this.router.navigate(['/transactions']);
@@ -456,6 +513,22 @@ export class InvoicesDialogComponent {
 
   value(event: Event): string {
     return (event.target as HTMLInputElement).value;
+  }
+
+  /** Recarrega a lista (os totais mudam) mantendo a fatura escolhida. */
+  private reloadAll(): void {
+    const month = this.selected()?.dueMonth;
+    this.cardService.getInvoices(this.data.card.accountId).subscribe({
+      next: list => {
+        this.invoices.set(list);
+        const at = list.findIndex(i => i.dueMonth === month);
+        this.select(at >= 0 ? at : this.index());
+      },
+      error: error => {
+        if (isUnauthorized(error)) return this.dialogRef.close(DIALOG_UNAUTHORIZED);
+        this.detailError.set(resolveHttpErrorMessage(error, 'Não foi possível atualizar a fatura.'));
+      }
+    });
   }
 
   private select(index: number): void {

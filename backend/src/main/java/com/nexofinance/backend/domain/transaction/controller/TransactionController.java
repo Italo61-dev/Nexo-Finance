@@ -4,6 +4,7 @@ import com.nexofinance.backend.domain.transaction.TransactionService;
 import com.nexofinance.backend.domain.transaction.TransactionStatus;
 import com.nexofinance.backend.domain.transaction.TransactionType;
 import com.nexofinance.backend.domain.transaction.dto.TransactionFilterRequestDTO;
+import com.nexofinance.backend.domain.transaction.dto.RefundRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.TransactionRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.TransactionResponseDTO;
 import com.nexofinance.backend.domain.user.User;
@@ -87,6 +88,22 @@ public class TransactionController {
     ) {
         User user = resolveCurrentUser(principal);
         return ResponseEntity.ok(transactionService.updateTransaction(id, request, user.getId()));
+    }
+
+    /** Estorno de compra no cartão (#106). */
+    @PostMapping("/{id}/refunds")
+    public ResponseEntity<TransactionResponseDTO> refundTransaction(
+            @PathVariable Long id,
+            @Valid @RequestBody RefundRequestDTO request,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        User user = resolveCurrentUser(principal);
+        TransactionResponseDTO refund = transactionService.refundTransaction(id, request, user);
+        URI location = ServletUriComponentsBuilder.fromCurrentContextPath()
+                .path("/transactions/{refundId}")
+                .buildAndExpand(refund.id())
+                .toUri();
+        return ResponseEntity.created(location).body(refund);
     }
 
     @DeleteMapping("/{id}")
