@@ -4,16 +4,30 @@ O Nexo Finance é uma aplicação de gestão financeira pessoal para organizar g
 
 ## Funcionalidades Implementadas
 
-- **Autenticação com JWT** para proteger os recursos da API.
-- **Categorias e subcategorias**: categorias globais são somente leitura; categorias do usuário podem ser desativadas logicamente, com isolamento por usuário.
-- **Telas de autenticação** para login, cadastro e recuperação de senha.
+### Conta e acesso
+- **Cadastro, login com e-mail e senha ou com Google**, e recuperação de senha por e-mail. A API usa JWT.
+- **Onboarding guiado**: renda, gastos fixos e primeiros tetos na primeira entrada.
+- **Painel administrativo** com perfis de acesso (RBAC) para gerir usuários.
+
+### Finanças
+- **Carteira**: conta corrente, poupança, dinheiro, investimentos e cartões de crédito, com arquivar, reativar e excluir.
+- **Categorias e subcategorias**: as do sistema aparecem como sugestões que a pessoa adota; as próprias podem ser arquivadas, restauradas ou excluídas quando nunca foram usadas.
+- **Lançamentos** de receitas e despesas, pagos ou a pagar, com filtro por mês.
+- **Tetos por categoria** com alertas em quatro faixas (normal, aviso, teto atingido e estourado), percentual de aviso configurável e tetos recorrentes, que valem todo mês até serem editados ou excluídos.
+- **Cartões de crédito** com fechamento e vencimento próprios (dias úteis e feriados considerados):
+  - cada compra entra na fatura certa e conta no teto do mês de planejamento dessa fatura, sem mudar a data real da compra;
+  - faturas com pagamento total, parcial ou antecipado; pagar a fatura não conta no teto de novo;
+  - **compra parcelada** de 1 a 24 vezes, uma parcela em cada fatura;
+  - **estorno** ligado a uma compra ou avulso, lançado direto pelo cartão; ele desconta da fatura e libera o teto.
+- **Compromissos futuros**: a tela inicial mostra quanto já está comprometido nos próximos meses (parcelas, compras depois do fechamento e contas lançadas para frente).
+
+Todas as regras isolam os dados por usuário. As regras de planejamento, cartões e faturas estão na [issue #86](https://github.com/Italo61-dev/Nexo-Finance/issues/86).
 
 ## Roadmap
 
-- **Fase 4 — Núcleo financeiro (em andamento):** contas, tetos e alertas, lançamentos, planejamento mensal, cartões e faturas. A [issue #86](https://github.com/Italo61-dev/Nexo-Finance/issues/86) é a fonte única das regras de planejamento, cartões e faturas.
-- **Fase 5 — Frontend financeiro:** começa pela [issue #89](https://github.com/Italo61-dev/Nexo-Finance/issues/89), com as telas de categorias e subcategorias.
-
-> **Regra definida; implementação pendente:** o mês de planejamento da fatura define qual teto a compra consome; pagar a fatura não consome o teto novamente.
+- **Fases 1 a 4 — Base, autenticação e núcleo financeiro:** entregues.
+- **Fase 5 — Frontend financeiro:** entregue (carteira, categorias, lançamentos, tetos, cartões, faturas e tela inicial).
+- **Próximos passos:** publicar a primeira versão na `main` ([issue #122](https://github.com/Italo61-dev/Nexo-Finance/issues/122)).
 
 ## Stack Tecnológica
 
@@ -68,7 +82,7 @@ Com o PostgreSQL em execução, a partir de `backend/`:
 ./mvnw spring-boot:run
 ```
 
-A API fica disponível em `http://localhost:8080`, sob o prefixo `/api/v1`.
+A API fica disponível em `http://localhost:8080`, sob o prefixo `/api/v1`. O perfil padrão é `dev`; para outra porta, use a variável `PORT`.
 
 ### Frontend
 
@@ -121,21 +135,23 @@ Para rotas protegidas, envie o token no cabeçalho:
 Authorization: Bearer <SEU_TOKEN_JWT>
 ```
 
-### Categorias e subcategorias
+### Rotas da API
 
-As rotas abaixo usam o prefixo `/api/v1`:
+Todas usam o prefixo `/api/v1` e, exceto cadastro e autenticação, exigem o token.
 
-| Método | Rota |
+| Área | Rotas principais |
 | --- | --- |
-| `GET` | `/categorias` |
-| `POST` | `/categorias` |
-| `GET` | `/categorias/{id}` |
-| `PUT` | `/categorias/{id}` |
-| `DELETE` | `/categorias/{id}` |
-| `GET` | `/categorias/{id}/subcategorias` |
-| `POST` | `/categorias/{id}/subcategorias` |
-| `PUT` | `/subcategorias/{id}` |
-| `DELETE` | `/subcategorias/{id}` |
+| Autenticação | `POST /auth/login`, `POST /auth/google`, `POST /auth/forgot-password`, `POST /auth/reset-password` |
+| Usuários | `POST /users` (cadastro), `GET`/`PUT`/`DELETE /users/{id}` |
+| Onboarding | `GET /onboarding/status`, `POST /onboarding`, `GET /onboarding/summary` |
+| Carteira | `GET`/`POST /accounts`, `GET`/`PUT`/`DELETE /accounts/{id}`, `PUT /accounts/{id}/reactivate`, `DELETE /accounts/{id}/permanent` |
+| Categorias | `GET`/`POST /categories`, `GET /categories/suggestions`, `POST /categories/suggestions/{id}`, `GET`/`PUT`/`DELETE /categories/{id}`, `PUT /categories/{id}/restore`, `DELETE /categories/{id}/permanent` |
+| Subcategorias | `GET`/`POST /categories/{id}/subcategories`, `PUT`/`DELETE /subcategories/{id}`, `GET /subcategories/archived`, `PUT /subcategories/{id}/restore`, `DELETE /subcategories/{id}/permanent` |
+| Lançamentos | `GET`/`POST /transactions`, `GET`/`PUT`/`DELETE /transactions/{id}`, `POST /transactions/{id}/refunds` |
+| Tetos e alertas | `GET`/`POST /budgets`, `GET`/`PUT`/`DELETE /budgets/{id}`, `POST /budgets/copy`, `GET /budgets/summary`, `GET /budgets/commitments`, `GET /budgets/alerts`, `PATCH /budgets/alerts/{id}/read` |
+| Cartões | `GET`/`POST /credit-cards`, `GET`/`PUT /credit-cards/{accountId}`, `GET /credit-cards/{accountId}/cycles`, `GET /credit-cards/{accountId}/cycle`, `GET /credit-cards/cycles/preview` |
+| Faturas | `GET /credit-cards/{accountId}/invoices`, `GET /credit-cards/{accountId}/invoices/{dueMonth}`, `POST /credit-cards/{accountId}/invoices/{dueMonth}/payments`, `DELETE /credit-cards/{accountId}/invoices/payments/{paymentId}` |
+| Administração | `GET /admin/users`, `GET /admin/users/metrics`, `PATCH /admin/users/{id}/role`, `PATCH /admin/users/{id}/status` |
 
 ## Executando os testes
 
@@ -154,6 +170,20 @@ A partir de `frontend/`:
 ```bash
 npm test
 ```
+
+Para rodar uma vez só, sem ficar observando os arquivos (como na esteira):
+
+```bash
+npx ng test --watch=false --browsers=ChromeHeadless
+```
+
+### Esteira do GitHub
+
+Todo PR para `develop` ou `main` roda:
+
+- **Build and test backend** (`ci-backend.yml`): `./mvnw clean verify` com PostgreSQL.
+- **Build and test frontend** (`ci-frontend.yml`): testes em Chrome headless e build de produção, quando `frontend/` muda.
+- **dependency-review**: revisão das dependências novas.
 
 ## Estrutura de pastas
 
