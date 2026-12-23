@@ -38,6 +38,7 @@ import java.net.URI;
 public class TransactionController {
 
     private final TransactionService transactionService;
+    private final com.nexofinance.backend.domain.transaction.RecurringTransactionService recurringService;
     private final UserRepository userRepository;
 
     @GetMapping
@@ -51,6 +52,7 @@ public class TransactionController {
             @AuthenticationPrincipal UserDetails principal
     ) {
         User user = resolveCurrentUser(principal);
+        recurringService.prepareForUser(user.getId());
         TransactionFilterRequestDTO filter = new TransactionFilterRequestDTO(
                 month, type, categoryId, financialAccountId, status
         );

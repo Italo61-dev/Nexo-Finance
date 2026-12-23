@@ -6,10 +6,16 @@
       <nexo-month-switch class="month" [month]="month()" (monthChange)="setMonth($event)" />
     </div>
     @if (!showsFirstInvite()) {
-      <button type="button" class="new-btn" (click)="openCreate()">
-        <mat-icon>add</mat-icon>
-        Novo lançamento
-      </button>
+      <div class="top-actions">
+        <button type="button" class="recurring-btn" (click)="openRecurring()">
+          <mat-icon aria-hidden="true">event_repeat</mat-icon>
+          Repetições
+        </button>
+        <button type="button" class="new-btn" (click)="openCreate()">
+          <mat-icon>add</mat-icon>
+          Novo lançamento
+        </button>
+      </div>
     }
   </header>
 

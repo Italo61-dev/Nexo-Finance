@@ -7,6 +7,8 @@ import { OPEN_CATEGORIES, TransactionFormDialogComponent, TransactionFormDialogD
 import { TransactionService } from '../../core/services/transaction.service';
 import { CategoryService } from '../../core/services/category.service';
 import { CreditCardService } from '../../core/services/credit-card.service';
+import { RecurringTransactionService } from '../../core/services/recurring-transaction.service';
+import { RecurringTransaction } from '../../core/models/recurring-transaction.models';
 import { Category } from '../../core/models/category.models';
 import { FinancialAccount } from '../../core/models/account.models';
 import { Transaction } from '../../core/models/transaction.models';
@@ -18,6 +20,7 @@ describe('TransactionFormDialogComponent', () => {
   let dialogRefSpy: jasmine.SpyObj<MatDialogRef<TransactionFormDialogComponent>>;
   let txSpy: jasmine.SpyObj<TransactionService>;
   let cardSpy: jasmine.SpyObj<CreditCardService>;
+  let recurringSpy: jasmine.SpyObj<RecurringTransactionService>;
   const now = '2026-12-17T10:00:00';
 
   const food: Category = { id: 1, userId: null, name: 'Alimentação', type: 'EXPENSE', global: true, active: true, createdAt: now, updatedAt: now };
@@ -39,6 +42,9 @@ describe('TransactionFormDialogComponent', () => {
     cardSpy.getCycleForPurchase.and.returnValue(of({
       purchasesFrom: '2026-11-28', purchasesUntil: '2026-12-27', closingDate: '2026-12-28', dueDate: '2027-01-04', planningMonth: '2026-12'
     }));
+    recurringSpy = jasmine.createSpyObj<RecurringTransactionService>('RecurringTransactionService', ['create', 'update']);
+    recurringSpy.create.and.returnValue(of({ id: 5, dayOfMonth: 20 } as RecurringTransaction));
+    recurringSpy.update.and.returnValue(of({ id: 5, dayOfMonth: 20 } as RecurringTransaction));
     TestBed.configureTestingModule({
       imports: [TransactionFormDialogComponent],
       providers: [
@@ -47,7 +53,8 @@ describe('TransactionFormDialogComponent', () => {
         { provide: MAT_DIALOG_DATA, useValue: { categories: [food, salaryCat], accounts: [checking, card], ...data } },
         { provide: TransactionService, useValue: txSpy },
         { provide: CategoryService, useValue: categorySpy },
-        { provide: CreditCardService, useValue: cardSpy }
+        { provide: CreditCardService, useValue: cardSpy },
+        { provide: RecurringTransactionService, useValue: recurringSpy }
       ]
     });
     fixture = TestBed.createComponent(TransactionFormDialogComponent);
@@ -225,6 +232,63 @@ describe('TransactionFormDialogComponent', () => {
       component.save();
       expect(txSpy.create).not.toHaveBeenCalled();
       expect(component.refundError()).toBe('A data do estorno não pode ser no futuro.');
+    });
+  });
+
+  describe('repetir todo mês (#125)', () => {
+    it('salva a repetição com o dia da data e o mês de início, sem criar lançamento avulso', () => {
+      setup({ type: 'EXPENSE' });
+      fill();
+      component.date.set('2026-12-20');
+      component.repeat.set(true);
+      component.endMonth.set('2027-06');
+      fixture.detectChanges();
+      expect(text()).toContain('Todo dia 20');
+      expect(text()).not.toContain('Já foi pago');
+      component.save();
+      expect(txSpy.create).not.toHaveBeenCalled();
+      expect(recurringSpy.create).toHaveBeenCalledWith(jasmine.objectContaining({
+        type: 'EXPENSE', description: 'Jantar', amount: 89.9, categoryId: 1, dayOfMonth: 20, startMonth: '2026-12', endMonth: '2027-06'
+      }));
+      expect(dialogRefSpy.close).toHaveBeenCalledWith({ recurring: jasmine.objectContaining({ id: 5 }) });
+    });
+
+    it('não repete com data em mês passado', () => {
+      setup({ type: 'EXPENSE' });
+      fill();
+      component.date.set('2026-11-10');
+      component.repeat.set(true);
+      component.save();
+      expect(recurringSpy.create).not.toHaveBeenCalled();
+      expect(component.repeatError()).toContain('deste mês em diante');
+    });
+
+    it('não oferece repetir com parcelas, no estorno ou ao editar um lançamento', () => {
+      setup({ type: 'EXPENSE' });
+      component.pickAccount('9');
+      component.installments.set(3);
+      expect(component.canRepeat()).toBeFalse();
+      TestBed.resetTestingModule();
+      jasmine.clock().uninstall();
+      setup({ transaction: { id: 3, type: 'EXPENSE', description: 'Luz', amount: 120, referenceDate: '2026-12-10', categoryId: 1, status: 'PENDING', recurringTransactionId: 4 } as Transaction });
+      expect(component.canRepeat()).toBeFalse();
+      expect(text()).toContain('Editar aqui muda só este mês');
+    });
+
+    it('edita a repetição: vem preenchida e salva sem mudar o mês de início', () => {
+      const recurring: RecurringTransaction = {
+        id: 5, type: 'EXPENSE', description: 'Aluguel', amount: 1500, categoryId: 1, categoryName: 'Alimentação',
+        subcategoryId: null, subcategoryName: null, financialAccountId: 8, financialAccountName: 'Conta salário',
+        paymentMethod: 'PIX', dayOfMonth: 5, startMonth: '2026-12', endMonth: null, nextDate: '2027-01-05'
+      };
+      setup({ recurring });
+      expect(text()).toContain('Editar repetição');
+      expect(text()).toContain('Todo dia 5');
+      component.amountText.set('1.600,00');
+      component.save();
+      expect(recurringSpy.update).toHaveBeenCalledWith(5, jasmine.objectContaining({
+        amount: 1600, dayOfMonth: 5, startMonth: null, financialAccountId: 8, paymentMethod: 'PIX'
+      }));
     });
   });
 });

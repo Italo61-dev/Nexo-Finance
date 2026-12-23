@@ -95,7 +95,7 @@ class TransactionControllerTest {
             }
         };
 
-        TransactionController controller = new TransactionController(transactionService, userRepository);
+        TransactionController controller = new TransactionController(transactionService, org.mockito.Mockito.mock(com.nexofinance.backend.domain.transaction.RecurringTransactionService.class), userRepository);
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setCustomArgumentResolvers(authPrincipalResolver, new PageableHandlerMethodArgumentResolver())
@@ -247,7 +247,8 @@ class TransactionControllerTest {
                 null,
                 null,
                 null,
-                false
+                false,
+                null
         );
     }
 }

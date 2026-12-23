@@ -1,0 +1,148 @@
+databaseChangeLog:
+  - changeSet:
+      id: 023-create-table-recurring-transactions
+      author: italo
+      comment: "Transactions that repeat every month (Issue #125). Each month becomes a normal transaction, created up to the next month."
+      changes:
+        - createTable:
+            tableName: RECURRING_TRANSACTIONS
+            remarks: "Template of a transaction that repeats every month (rent, salary, subscriptions)."
+            columns:
+              - column:
+                  name: ID
+                  type: BIGSERIAL
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: USER_ID
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: FK_RECURRING_TRANSACTION_USER
+                    references: USERS(ID)
+                    deleteCascade: true
+              - column:
+                  name: TYPE
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: DESCRIPTION
+                  type: VARCHAR(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: AMOUNT
+                  type: NUMERIC(15,2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CATEGORY_ID
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: FK_RECURRING_TRANSACTION_CATEGORY
+                    references: CATEGORIES(ID)
+              - column:
+                  name: SUBCATEGORY_ID
+                  type: BIGINT
+                  constraints:
+                    nullable: true
+                    foreignKeyName: FK_RECURRING_TRANSACTION_SUBCATEGORY
+                    references: SUBCATEGORIES(ID)
+              - column:
+                  name: FINANCIAL_ACCOUNT_ID
+                  type: BIGINT
+                  constraints:
+                    nullable: true
+                    foreignKeyName: FK_RECURRING_TRANSACTION_ACCOUNT
+                    references: FINANCIAL_ACCOUNTS(ID)
+              - column:
+                  name: PAYMENT_METHOD
+                  type: VARCHAR(30)
+                  constraints:
+                    nullable: true
+              - column:
+                  name: DAY_OF_MONTH
+                  type: INT
+                  remarks: "1 to 31; in shorter months the last day is used."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: START_MONTH
+                  type: VARCHAR(7)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: END_MONTH
+                  type: VARCHAR(7)
+                  remarks: "Last month with an occurrence; NULL repeats with no end."
+                  constraints:
+                    nullable: true
+              - column:
+                  name: GENERATED_UNTIL
+                  type: VARCHAR(7)
+                  remarks: "Last month already turned into a transaction. Months up to here are never created again (an occurrence deleted by the user stays deleted)."
+                  constraints:
+                    nullable: true
+              - column:
+                  name: ACTIVE
+                  type: BOOLEAN
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_AT
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: UPDATED_AT
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: >
+              ALTER TABLE RECURRING_TRANSACTIONS
+                ADD CONSTRAINT CK_RECURRING_TRANSACTION_TYPE CHECK (TYPE IN ('INCOME', 'EXPENSE')),
+                ADD CONSTRAINT CK_RECURRING_TRANSACTION_AMOUNT CHECK (AMOUNT > 0),
+                ADD CONSTRAINT CK_RECURRING_TRANSACTION_DAY CHECK (DAY_OF_MONTH BETWEEN 1 AND 31),
+                ADD CONSTRAINT CK_RECURRING_TRANSACTION_MONTHS CHECK (END_MONTH IS NULL OR END_MONTH >= START_MONTH),
+                ADD CONSTRAINT CK_RECURRING_TRANSACTION_PAYMENT_METHOD CHECK (PAYMENT_METHOD IS NULL OR PAYMENT_METHOD IN ('CASH', 'PIX', 'DEBIT_CARD', 'CREDIT_CARD', 'BOLETO', 'TRANSFER', 'OTHER'));
+        - createIndex:
+            tableName: RECURRING_TRANSACTIONS
+            indexName: IDX_RECURRING_TRANSACTIONS_USER
+            columns:
+              - column:
+                  name: USER_ID
+        - addColumn:
+            tableName: TRANSACTIONS
+            columns:
+              - column:
+                  name: RECURRING_TRANSACTION_ID
+                  type: BIGINT
+                  remarks: "Repetition that created this transaction, if any."
+                  constraints:
+                    nullable: true
+                    foreignKeyName: FK_TRANSACTION_RECURRING
+                    references: RECURRING_TRANSACTIONS(ID)
+              - column:
+                  name: RECURRENCE_MONTH
+                  type: VARCHAR(7)
+                  remarks: "Month of the repetition this transaction stands for."
+                  constraints:
+                    nullable: true
+              - column:
+                  name: MANUALLY_EDITED
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  remarks: "True when the user edited this occurrence by hand: editing the repetition keeps it as it is."
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: >
+              ALTER TABLE TRANSACTIONS
+                ADD CONSTRAINT CK_TRANSACTION_RECURRENCE_LINK CHECK ((RECURRING_TRANSACTION_ID IS NULL) = (RECURRENCE_MONTH IS NULL));
+              CREATE UNIQUE INDEX UX_TRANSACTIONS_RECURRENCE_MONTH ON TRANSACTIONS (RECURRING_TRANSACTION_ID, RECURRENCE_MONTH)
+                WHERE RECURRING_TRANSACTION_ID IS NOT NULL;

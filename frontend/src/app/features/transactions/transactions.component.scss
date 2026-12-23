@@ -176,3 +176,52 @@
 .month {
   margin-top: 10px;
 }
+
+/* Topo: Repetições (#125) aparece também no celular; o "Novo lançamento" fica no botão flutuante */
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.recurring-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--nexo-text-secondary);
+  background: var(--nexo-surface);
+  border: 1px solid var(--nexo-border);
+  border-radius: var(--nexo-radius-full);
+  cursor: pointer;
+  transition: background var(--nexo-transition-fast), color var(--nexo-transition-fast);
+
+  mat-icon {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    color: var(--nexo-primary);
+  }
+
+  &:hover {
+    background: var(--nexo-surface-hover);
+    color: var(--nexo-text-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--nexo-primary);
+    outline-offset: 2px;
+  }
+}
+
+@media (min-width: 768px) {
+  .recurring-btn {
+    min-height: 40px;
+    font-size: 14px;
+  }
+}

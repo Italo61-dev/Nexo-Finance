@@ -90,7 +90,7 @@ class BudgetControllerTest {
             }
         };
 
-        BudgetController controller = new BudgetController(budgetService, userRepository);
+        BudgetController controller = new BudgetController(budgetService, org.mockito.Mockito.mock(com.nexofinance.backend.domain.transaction.RecurringTransactionService.class), userRepository);
         mockMvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .setCustomArgumentResolvers(authPrincipalResolver)

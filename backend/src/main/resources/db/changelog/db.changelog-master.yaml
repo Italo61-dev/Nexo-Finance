@@ -43,3 +43,5 @@ databaseChangeLog:
       file: db/changelog/migrations/021-create-table-installment-purchases.yaml
   - include:
       file: db/changelog/migrations/022-add-is-refund-to-transactions.yaml
+  - include:
+      file: db/changelog/migrations/023-create-table-recurring-transactions.yaml

@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface TransactionRepository extends JpaRepository<Transaction, Long>, JpaSpecificationExecutor<Transaction> {
@@ -115,4 +116,30 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
               AND t.status <> com.nexofinance.backend.domain.transaction.TransactionStatus.CANCELED
             """)
     boolean hasActiveRefundsInInstallments(@Param("purchaseId") Long purchaseId);
+
+    // ===== Repetições (#125) =====
+
+    /** Ocorrências a pagar de uma repetição, a partir de um mês, que não foram editadas à mão. */
+    @Query("""
+            SELECT t.id FROM Transaction t
+            WHERE t.recurringTransaction.id = :recurringId
+              AND t.status = com.nexofinance.backend.domain.transaction.TransactionStatus.PENDING
+              AND t.manuallyEdited = false
+              AND t.recurrenceMonth >= :fromMonth
+            ORDER BY t.recurrenceMonth
+            """)
+    List<Long> findRecurringToSync(@Param("recurringId") Long recurringId, @Param("fromMonth") String fromMonth);
+
+    /** Ocorrências ainda a pagar de uma repetição com data a partir de {@code fromDate}. */
+    @Query("""
+            SELECT t.id FROM Transaction t
+            WHERE t.recurringTransaction.id = :recurringId
+              AND t.status = com.nexofinance.backend.domain.transaction.TransactionStatus.PENDING
+              AND t.referenceDate >= :fromDate
+            """)
+    List<Long> findRecurringPendingFrom(@Param("recurringId") Long recurringId, @Param("fromDate") java.time.LocalDate fromDate);
+
+    /** Mês de cada ocorrência (para saber quais passaram do novo fim). */
+    @Query("SELECT t.recurrenceMonth FROM Transaction t WHERE t.id = :id")
+    String findRecurrenceMonth(@Param("id") Long id);
 }

@@ -34,6 +34,7 @@ import java.util.List;
 public class CreditCardController {
 
     private final CreditCardService creditCardService;
+    private final com.nexofinance.backend.domain.transaction.RecurringTransactionService recurringService;
     private final UserRepository userRepository;
 
     @GetMapping
@@ -41,7 +42,9 @@ public class CreditCardController {
             @RequestParam(name = "includeArchived", defaultValue = "false") boolean includeArchived,
             @AuthenticationPrincipal UserDetails principal
     ) {
-        return ResponseEntity.ok(creditCardService.listCards(resolveCurrentUser(principal).getId(), includeArchived));
+        Long userId = resolveCurrentUser(principal).getId();
+        recurringService.prepareForUser(userId);
+        return ResponseEntity.ok(creditCardService.listCards(userId, includeArchived));
     }
 
     @GetMapping("/cycles/preview")
