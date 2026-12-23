@@ -1,7 +1,10 @@
 package com.nexofinance.backend.domain.user;
 
 import com.nexofinance.backend.domain.user.dto.RegisterUserRequestDTO;
-import com.nexofinance.backend.domain.user.dto.UpdateUserRequestDTO;
+import com.nexofinance.backend.domain.user.dto.ChangePasswordRequestDTO;
+import com.nexofinance.backend.domain.user.dto.ProfileResponseDTO;
+import com.nexofinance.backend.domain.user.dto.UpdateProfileRequestDTO;
+import com.nexofinance.backend.domain.auth.exception.InvalidPasswordException;
 import com.nexofinance.backend.domain.user.dto.UserResponseDTO;
 import com.nexofinance.backend.domain.user.exception.EmailAlreadyExistsException;
 import com.nexofinance.backend.domain.user.exception.UserNotFoundException;
@@ -11,14 +14,8 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -95,137 +92,77 @@ class UserServiceTest {
         verify(userRepository, never()).save(any(User.class));
     }
 
-    @Test
-    @DisplayName("Deve buscar usuário por ID com sucesso")
-    void shouldFindUserByIdSuccessfully() {
-        User user = User.builder()
-                .id(1L)
-                .name("Ítalo Sousa")
-                .email("italo@nexofinance.com")
-                .createdAt(LocalDateTime.now())
-                .updatedAt(LocalDateTime.now())
-                .build();
+    // --- PERFIL (#136) ---
 
-        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
-
-        UserResponseDTO response = userService.findUserById(1L);
-
-        assertThat(response).isNotNull();
-        assertThat(response.id()).isEqualTo(1L);
-        assertThat(response.name()).isEqualTo("Ítalo Sousa");
-        verify(userRepository).findById(1L);
+    private User withPassword(String hash) {
+        return User.builder().id(7L).name("Ana").email("ana@nexo.com").passwordHash(hash).active(true).build();
     }
 
     @Test
-    @DisplayName("Deve lançar UserNotFoundException quando usuário não for encontrado por ID")
-    void shouldThrowUserNotFoundExceptionWhenUserDoesNotExist() {
-        when(userRepository.findById(99L)).thenReturn(Optional.empty());
+    @DisplayName("Troca a senha quando a atual confere")
+    void shouldChangePasswordWithCurrent() {
+        User user = withPassword("hash-antigo");
+        when(userRepository.findById(7L)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("Atual@123", "hash-antigo")).thenReturn(true);
+        when(passwordEncoder.matches("Nova@1234", "hash-antigo")).thenReturn(false);
+        when(passwordEncoder.encode("Nova@1234")).thenReturn("hash-novo");
 
-        assertThatThrownBy(() -> userService.findUserById(99L))
-                .isInstanceOf(UserNotFoundException.class)
-                .hasMessage("Usuário não encontrado para o ID: 99");
+        userService.changePassword(7L, new ChangePasswordRequestDTO("Atual@123", "Nova@1234"));
 
-        verify(userRepository).findById(99L);
-    }
-
-    @Test
-    @DisplayName("Deve listar todos os usuários de forma paginada")
-    void shouldFindAllUsersPaginated() {
-        Pageable pageable = PageRequest.of(0, 10);
-        User user = User.builder()
-                .id(1L)
-                .name("Ítalo")
-                .email("italo@test.com")
-                .createdAt(LocalDateTime.now())
-                .updatedAt(LocalDateTime.now())
-                .build();
-
-        Page<User> userPage = new PageImpl<>(List.of(user), pageable, 1);
-        when(userRepository.findAll(pageable)).thenReturn(userPage);
-
-        Page<UserResponseDTO> result = userService.findAllUsers(pageable);
-
-        assertThat(result).isNotNull();
-        assertThat(result.getTotalElements()).isEqualTo(1);
-        assertThat(result.getContent().get(0).name()).isEqualTo("Ítalo");
-        verify(userRepository).findAll(pageable);
-    }
-
-    @Test
-    @DisplayName("Deve atualizar o perfil do usuário com sucesso")
-    void shouldUpdateUserProfileSuccessfully() {
-        UpdateUserRequestDTO updateDTO = new UpdateUserRequestDTO("Novo Nome", "novo.email@test.com");
-
-        User existingUser = User.builder()
-                .id(1L)
-                .name("Nome Antigo")
-                .email("antigo@test.com")
-                .passwordHash("hash")
-                .createdAt(LocalDateTime.now())
-                .updatedAt(LocalDateTime.now())
-                .build();
-
-        when(userRepository.findById(1L)).thenReturn(Optional.of(existingUser));
-        when(userRepository.existsByEmail("novo.email@test.com")).thenReturn(false);
-        when(userRepository.save(any(User.class))).thenReturn(existingUser);
-
-        UserResponseDTO response = userService.updateUserProfile(1L, updateDTO);
-
-        assertThat(response).isNotNull();
-        assertThat(existingUser.getName()).isEqualTo("Novo Nome");
-        assertThat(existingUser.getEmail()).isEqualTo("novo.email@test.com");
-        verify(userRepository).save(existingUser);
-    }
-
-    @Test
-    @DisplayName("Deve lançar EmailAlreadyExistsException ao tentar atualizar com e-mail já utilizado por outro usuário")
-    void shouldThrowExceptionWhenUpdatingWithAlreadyUsedEmail() {
-        UpdateUserRequestDTO updateDTO = new UpdateUserRequestDTO("Nome", "outro.usuario@test.com");
-
-        User existingUser = User.builder()
-                .id(1L)
-                .name("Meu Nome")
-                .email("meu.email@test.com")
-                .build();
-
-        when(userRepository.findById(1L)).thenReturn(Optional.of(existingUser));
-        when(userRepository.existsByEmail("outro.usuario@test.com")).thenReturn(true);
-
-        assertThatThrownBy(() -> userService.updateUserProfile(1L, updateDTO))
-                .isInstanceOf(EmailAlreadyExistsException.class)
-                .hasMessage("Já existe um usuário cadastrado com o e-mail 'outro.usuario@test.com'");
-
-        verify(userRepository, never()).save(any(User.class));
-    }
-
-    @Test
-    @DisplayName("Deve inativar (soft delete) usuário por ID com sucesso")
-    void shouldDeleteUserByIdSuccessfully() {
-        User user = User.builder()
-                .id(1L)
-                .name("Ítalo")
-                .email("italo@test.com")
-                .active(true)
-                .build();
-
-        when(userRepository.findById(1L)).thenReturn(Optional.of(user));
-
-        userService.deleteUserById(1L);
-
-        verify(userRepository).findById(1L);
+        assertThat(user.getPasswordHash()).isEqualTo("hash-novo");
         verify(userRepository).save(user);
-        assertThat(user.getActive()).isFalse();
     }
 
     @Test
-    @DisplayName("Deve lançar UserNotFoundException ao tentar deletar usuário inexistente")
-    void shouldThrowExceptionWhenDeletingNonExistentUser() {
-        when(userRepository.findById(99L)).thenReturn(Optional.empty());
+    @DisplayName("Não troca a senha sem a atual, com a atual errada ou repetindo a mesma")
+    void shouldRejectWrongCurrentPassword() {
+        User user = withPassword("hash-antigo");
+        when(userRepository.findById(7L)).thenReturn(Optional.of(user));
+        when(passwordEncoder.matches("Errada@123", "hash-antigo")).thenReturn(false);
+        when(passwordEncoder.matches("Atual@123", "hash-antigo")).thenReturn(true);
 
-        assertThatThrownBy(() -> userService.deleteUserById(99L))
-                .isInstanceOf(UserNotFoundException.class)
-                .hasMessage("Usuário não encontrado para o ID: 99");
-
+        assertThatThrownBy(() -> userService.changePassword(7L, new ChangePasswordRequestDTO(null, "Nova@1234")))
+                .isInstanceOf(InvalidPasswordException.class).hasMessage("A senha atual está incorreta.");
+        assertThatThrownBy(() -> userService.changePassword(7L, new ChangePasswordRequestDTO("Errada@123", "Nova@1234")))
+                .isInstanceOf(InvalidPasswordException.class).hasMessage("A senha atual está incorreta.");
+        assertThatThrownBy(() -> userService.changePassword(7L, new ChangePasswordRequestDTO("Atual@123", "Atual@123")))
+                .isInstanceOf(InvalidPasswordException.class).hasMessage("A nova senha não pode ser igual à atual.");
+        assertThat(user.getPasswordHash()).isEqualTo("hash-antigo");
         verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Quem só entrou com o Google cria a primeira senha sem informar a atual")
+    void shouldCreateFirstPasswordForGoogleUser() {
+        User user = withPassword(null);
+        when(userRepository.findById(7L)).thenReturn(Optional.of(user));
+        when(passwordEncoder.encode("Nova@1234")).thenReturn("hash-novo");
+
+        userService.changePassword(7L, new ChangePasswordRequestDTO(null, "Nova@1234"));
+
+        assertThat(user.getPasswordHash()).isEqualTo("hash-novo");
+    }
+
+    @Test
+    @DisplayName("Muda só o nome, sem espaços nas pontas; o e-mail continua")
+    void shouldUpdateOnlyName() {
+        User user = withPassword("h");
+        when(userRepository.findById(7L)).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+
+        ProfileResponseDTO profile = userService.updateProfile(7L, new UpdateProfileRequestDTO("  Ana Lima  "));
+
+        assertThat(profile.name()).isEqualTo("Ana Lima");
+        assertThat(profile.email()).isEqualTo("ana@nexo.com");
+        assertThat(profile.hasPassword()).isTrue();
+    }
+
+    @Test
+    @DisplayName("Conta desativada não abre o perfil")
+    void shouldRejectInactiveUser() {
+        User user = withPassword("h");
+        user.setActive(false);
+        when(userRepository.findById(7L)).thenReturn(Optional.of(user));
+        assertThatThrownBy(() -> userService.getProfile(7L)).isInstanceOf(UserNotFoundException.class);
     }
 }

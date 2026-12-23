@@ -1,0 +1,111 @@
+<div class="page">
+  <header class="top">
+    <div>
+      <h1>Perfil</h1>
+      <p class="top-caption">Seus dados e sua senha</p>
+    </div>
+  </header>
+
+  @if (loading()) {
+    <div class="card" aria-busy="true" aria-label="Carregando o perfil">
+      <nexo-skeleton-loader variant="rectangular" height="64px" [count]="3"></nexo-skeleton-loader>
+    </div>
+  } @else if (loadError()) {
+    <div class="card message" role="alert">
+      <mat-icon aria-hidden="true">cloud_off</mat-icon>
+      <p>{{ loadError() }}</p>
+      <button mat-stroked-button type="button" (click)="load()"><mat-icon>refresh</mat-icon>Tentar novamente</button>
+    </div>
+  } @else if (profile()) {
+    @let p = profile()!;
+    <!-- Quem é -->
+    <section class="card identity" aria-label="Sua conta">
+      <span class="avatar" aria-hidden="true">{{ avatar() }}</span>
+      <div class="identity-text">
+        <strong class="identity-name">{{ p.name }}</strong>
+        <span class="identity-email">{{ p.email }}</span>
+        <span class="identity-meta">
+          <mat-icon aria-hidden="true">{{ p.authProvider === 'GOOGLE' ? 'account_circle' : 'mail' }}</mat-icon>
+          <span>{{ p.authProvider === 'GOOGLE' ? 'Entrou com o Google' : 'Entra com e-mail e senha' }}@if (memberSince()) { · desde {{ memberSince() }} }</span>
+        </span>
+      </div>
+    </section>
+
+    <!-- Nome -->
+    <section class="card" aria-labelledby="nameTitle">
+      <h2 id="nameTitle">Dados pessoais</h2>
+      <form class="form" (submit)="$event.preventDefault(); saveName()" novalidate>
+        <div class="field">
+          <label for="profileName">Nome</label>
+          <input id="profileName" type="text" class="text-input" autocomplete="name" [attr.maxlength]="nameMax"
+                 [value]="name()" (input)="name.set(value($event)); nameError.set(null)"
+                 [attr.aria-invalid]="!!nameError()" [attr.aria-describedby]="nameError() ? 'nameError' : null">
+          @if (nameError()) { <p id="nameError" class="field-error" role="alert">{{ nameError() }}</p> }
+        </div>
+        <div class="field">
+          <label for="profileEmail">E-mail</label>
+          <input id="profileEmail" type="email" class="text-input" [value]="p.email" readonly aria-describedby="emailHint">
+          <p id="emailHint" class="hint">O e-mail é o seu login e não pode ser trocado por aqui.</p>
+        </div>
+        <div class="actions">
+          <button mat-flat-button type="submit" class="submit-btn" [disabled]="!nameChanged() || savingName()">
+            @if (savingName()) { <mat-spinner diameter="18"></mat-spinner> }
+            Salvar nome
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Senha -->
+    <section class="card" aria-labelledby="passwordTitle">
+      <div class="card-head">
+        <h2 id="passwordTitle">{{ needsCurrent() ? 'Trocar senha' : 'Criar senha' }}</h2>
+        <button type="button" class="ghost-btn" (click)="showPasswords.set(!showPasswords())" [attr.aria-pressed]="showPasswords()">
+          <mat-icon aria-hidden="true">{{ showPasswords() ? 'visibility_off' : 'visibility' }}</mat-icon>
+          {{ showPasswords() ? 'Esconder' : 'Mostrar' }}
+        </button>
+      </div>
+      @if (!needsCurrent()) {
+        <p class="hint intro">Você entra com o Google. Se criar uma senha, também poderá entrar com e-mail e senha.</p>
+      }
+      <form class="form" (submit)="$event.preventDefault(); savePassword()" novalidate>
+        <!-- Ajuda o gerenciador de senhas a saber de qual conta é. -->
+        <input type="email" class="sr-only" autocomplete="username" [value]="p.email" readonly tabindex="-1" aria-hidden="true">
+        @if (needsCurrent()) {
+          <div class="field">
+            <label for="currentPassword">Senha atual</label>
+            <input id="currentPassword" class="text-input" autocomplete="current-password" [type]="showPasswords() ? 'text' : 'password'"
+                   [value]="currentPassword()" (input)="currentPassword.set(value($event)); passwordError.set(null)">
+            @if (passwordTouched() && !currentPassword()) { <p class="field-error" role="alert">Informe a senha atual.</p> }
+          </div>
+        }
+        <div class="field">
+          <label for="newPassword">Nova senha</label>
+          <input id="newPassword" class="text-input" autocomplete="new-password" [type]="showPasswords() ? 'text' : 'password'"
+                 [value]="newPassword()" (input)="newPassword.set(value($event)); passwordError.set(null)" aria-describedby="passwordRules">
+          <ul id="passwordRules" class="rules" aria-label="Regras da senha">
+            @for (rule of ruleStates(); track rule.label) {
+              <li [class.ok]="rule.ok">
+                <mat-icon aria-hidden="true">{{ rule.ok ? 'check_circle' : 'radio_button_unchecked' }}</mat-icon>
+                {{ rule.label }}<span class="sr-only">{{ rule.ok ? ': ok' : ': falta' }}</span>
+              </li>
+            }
+          </ul>
+        </div>
+        <div class="field">
+          <label for="confirmPassword">Repita a nova senha</label>
+          <input id="confirmPassword" class="text-input" autocomplete="new-password" [type]="showPasswords() ? 'text' : 'password'"
+                 [value]="confirmPassword()" (input)="confirmPassword.set(value($event)); passwordError.set(null)">
+          @if (confirmMismatch()) { <p class="field-error" role="alert">As senhas não são iguais.</p> }
+        </div>
+        @if (passwordError()) { <p class="field-error" role="alert">{{ passwordError() }}</p> }
+        <div class="actions">
+          <button mat-flat-button type="submit" class="submit-btn" [disabled]="!canSavePassword() || savingPassword()">
+            @if (savingPassword()) { <mat-spinner diameter="18"></mat-spinner> }
+            {{ needsCurrent() ? 'Trocar senha' : 'Criar senha' }}
+          </button>
+        </div>
+      </form>
+    </section>
+  }
+</div>

@@ -172,6 +172,42 @@
   padding: 0.5rem;
   border-radius: var(--nexo-radius-md);
   background-color: var(--nexo-surface-secondary);
+  color: inherit;
+  text-decoration: none;
+  border: 1px solid transparent;
+  transition: background-color var(--nexo-transition-fast), border-color var(--nexo-transition-fast);
+
+  &:hover {
+    background-color: var(--nexo-surface-hover);
+  }
+
+  &.active {
+    border-color: var(--nexo-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--nexo-primary);
+    outline-offset: 2px;
+  }
+}
+
+/* Perfil no pé do menu (#136) */
+.user-initials {
+  font-size: 0.8125rem;
+  font-weight: 800;
+}
+
+.user-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.user-chevron {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+  color: var(--nexo-text-muted);
 }
 
 .user-avatar {

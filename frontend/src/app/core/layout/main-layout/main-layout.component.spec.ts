@@ -10,6 +10,7 @@ import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { BudgetService } from '../../services/budget.service';
 import { BudgetAlert } from '../../models/budget.models';
 import { DueAlertService } from '../../services/due-alert.service';
+import { ProfileService } from '../../services/profile.service';
 import { DueAlert } from '../../models/due-alert.models';
 import { CreditCardService } from '../../services/credit-card.service';
 import { CreditCard } from '../../models/credit-card.models';
@@ -24,6 +25,7 @@ describe('MainLayoutComponent', () => {
   let router: Router;
   let budgetSpy: jasmine.SpyObj<BudgetService>;
   let dueSpy: jasmine.SpyObj<DueAlertService>;
+  let profileSpy: jasmine.SpyObj<ProfileService>;
   let cardSpy: jasmine.SpyObj<CreditCardService>;
   let dialogSpy: jasmine.SpyObj<MatDialog>;
   let dueAlerts: DueAlert[] = [];
@@ -82,6 +84,9 @@ describe('MainLayoutComponent', () => {
     cardSpy.getCards.and.returnValue(of([{ accountId: 9, name: 'Roxinho' } as CreditCard]));
     dialogSpy = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
     dialogSpy.open.and.returnValue({ afterClosed: () => of(undefined) } as never);
+    profileSpy = jasmine.createSpyObj<ProfileService>('ProfileService', ['getProfile']);
+    profileSpy.getProfile.and.returnValue(of({ id: 1, name: 'Ana Lima', email: 'cliente@nexo.com', authProvider: 'LOCAL', hasPassword: true, createdAt: '2026-01-01T00:00:00' }));
+    TestBed.overrideProvider(ProfileService, { useValue: profileSpy });
     TestBed.overrideProvider(DueAlertService, { useValue: dueSpy });
     TestBed.overrideProvider(CreditCardService, { useValue: cardSpy });
     TestBed.overrideProvider(MatDialog, { useValue: dialogSpy });
@@ -222,5 +227,18 @@ describe('MainLayoutComponent', () => {
       expect(component.visibleDue()).toEqual([]);
       expect(bellCount()).toBe('1');
     });
+  });
+
+  it('o pé do menu mostra nome, e-mail e iniciais, e leva ao perfil (#136)', () => {
+    const link = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('a.user-summary')!;
+    expect(link.getAttribute('href')).toBe('/profile');
+    expect(link.textContent).toContain('Ana Lima');
+    expect(link.textContent).toContain('cliente@nexo.com');
+    expect(link.querySelector('.user-initials')?.textContent?.trim()).toBe('AL');
+  });
+
+  it('ao sair, esquece o perfil', () => {
+    component.onLogout();
+    expect(component.profileStore.profile()).toBeNull();
   });
 });

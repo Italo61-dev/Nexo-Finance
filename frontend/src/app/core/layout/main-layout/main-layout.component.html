@@ -142,19 +142,25 @@
     <!-- Rodapé da Sidebar -->
     <div class="sidebar-footer">
       @if (!isSidebarCollapsed()) {
-        <div class="user-summary">
-          <div class="user-avatar">
-            <mat-icon>person</mat-icon>
+        <a class="user-summary" routerLink="/profile" routerLinkActive="active" (click)="closeMobileMenu()"
+           [attr.aria-label]="'Abrir perfil de ' + (profileStore.profile()?.name || authService.userEmail() || 'usuário')">
+          <div class="user-avatar" aria-hidden="true">
+            @if (profileStore.profile(); as p) {
+              <span class="user-initials">{{ initials(p.name) }}</span>
+            } @else {
+              <mat-icon>person</mat-icon>
+            }
           </div>
           <div class="user-info">
-            <span class="user-email-text" [title]="authService.userEmail()">
-              {{ authService.userEmail() || 'Usuário' }}
+            <span class="user-email-text" [title]="profileStore.profile()?.name || authService.userEmail()">
+              {{ profileStore.profile()?.name || authService.userEmail() || 'Usuário' }}
             </span>
             <span class="user-role-caption">
-              {{ authService.isAdmin() ? 'Administrador' : 'Cliente' }}
+              {{ profileStore.profile() ? authService.userEmail() : (authService.isAdmin() ? 'Administrador' : 'Cliente') }}
             </span>
           </div>
-        </div>
+          <mat-icon class="user-chevron" aria-hidden="true">chevron_right</mat-icon>
+        </a>
       }
     </div>
   </aside>
