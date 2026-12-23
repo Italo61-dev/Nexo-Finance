@@ -49,3 +49,5 @@ databaseChangeLog:
       file: db/changelog/migrations/024-add-account-balance.yaml
   - include:
       file: db/changelog/migrations/025-create-table-account-transfers.yaml
+  - include:
+      file: db/changelog/migrations/026-create-table-due-alert-reads.yaml

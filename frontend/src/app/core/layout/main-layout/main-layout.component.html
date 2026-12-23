@@ -178,33 +178,59 @@
           </nexo-badge>
         }
 
-        <!-- Alertas de teto -->
+        <!-- Alertas: vencimentos (#129) e tetos -->
         <button
           type="button"
           class="bell-button"
           [matMenuTriggerFor]="alertsMenu"
-          [attr.aria-label]="alertStore.unreadCount() ? 'Alertas de teto, ' + alertStore.unreadCount() + ' não lidos' : 'Alertas de teto'"
-          matTooltip="Alertas de teto"
+          [attr.aria-label]="unreadTotal() ? 'Alertas, ' + unreadTotal() + ' não lidos' : 'Alertas'"
+          matTooltip="Alertas"
         >
-          <mat-icon>{{ alertStore.unreadCount() ? 'notifications_active' : 'notifications' }}</mat-icon>
-          @if (alertStore.unreadCount() > 0) {
-            <span class="bell-count" aria-hidden="true">{{ alertStore.unreadCount() > 9 ? '9+' : alertStore.unreadCount() }}</span>
+          <mat-icon>{{ unreadTotal() ? 'notifications_active' : 'notifications' }}</mat-icon>
+          @if (unreadTotal() > 0) {
+            <span class="bell-count" aria-hidden="true">{{ unreadTotal() > 9 ? '9+' : unreadTotal() }}</span>
           }
         </button>
         <mat-menu #alertsMenu="matMenu" xPosition="before" class="alerts-menu">
           <div class="alerts-panel">
             <header class="alerts-head">
               <span class="alerts-title">Alertas</span>
-              @if (alertStore.unreadCount() > 0) {
-                <button type="button" class="alerts-link" (click)="$event.stopPropagation(); alertStore.markAllRead()">Marcar todos como lidos</button>
+              @if (unreadTotal() > 0) {
+                <button type="button" class="alerts-link" (click)="$event.stopPropagation(); markAllRead()">Marcar todos como lidos</button>
               }
             </header>
-            @if (visibleAlerts().length === 0) {
+            @if (visibleAlerts().length === 0 && visibleDue().length === 0) {
               <p class="alerts-empty">
                 <mat-icon aria-hidden="true">notifications_none</mat-icon>
-                Nenhum alerta. Avisamos aqui quando um teto estiver perto do limite.
+                Nenhum alerta. Avisamos aqui quando uma fatura ou conta estiver para vencer e quando um teto estiver perto do limite.
               </p>
             } @else {
+              <div class="alerts-scroll">
+              @if (visibleDue().length > 0) {
+                <h3 class="alerts-section">Vencimentos</h3>
+                <ul class="alerts-list" role="list">
+                  @for (due of visibleDue(); track dueKey(due)) {
+                    <li class="alert-item" [class.unread]="!due.read" [attr.data-status]="due.stage">
+                      <button type="button" class="alert-open" (click)="openDue(due)">
+                        <span class="alert-icon" aria-hidden="true"><mat-icon>{{ due.kind === 'INVOICE' ? 'credit_card' : 'receipt_long' }}</mat-icon></span>
+                        <span class="alert-text">
+                          <span class="alert-message">{{ dueMessage(due) }}</span>
+                          <span class="alert-meta">{{ dueMeta(due) }}</span>
+                        </span>
+                      </button>
+                      @if (!due.read) {
+                        <button type="button" class="alert-read" (click)="$event.stopPropagation(); dueStore.markRead(due)" [attr.aria-label]="'Marcar como lido: ' + dueMessage(due)" matTooltip="Marcar como lido">
+                          <mat-icon>done</mat-icon>
+                        </button>
+                      }
+                    </li>
+                  }
+                </ul>
+              }
+              @if (visibleAlerts().length > 0) {
+              @if (visibleDue().length > 0) {
+                <h3 class="alerts-section">Tetos</h3>
+              }
               <ul class="alerts-list" role="list">
                 @for (alert of visibleAlerts(); track alert.id) {
                   <li class="alert-item" [class.unread]="!alert.read" [attr.data-status]="alert.alertStatus">
@@ -223,6 +249,8 @@
                   </li>
                 }
               </ul>
+              }
+              </div>
             }
           </div>
         </mat-menu>
