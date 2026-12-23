@@ -1,13 +1,14 @@
 package com.nexofinance.backend.domain.user;
 
 import com.nexofinance.backend.domain.user.dto.RegisterUserRequestDTO;
-import com.nexofinance.backend.domain.user.dto.UpdateUserRequestDTO;
+import com.nexofinance.backend.domain.user.dto.ChangePasswordRequestDTO;
+import com.nexofinance.backend.domain.user.dto.ProfileResponseDTO;
+import com.nexofinance.backend.domain.user.dto.UpdateProfileRequestDTO;
 import com.nexofinance.backend.domain.user.dto.UserResponseDTO;
+import com.nexofinance.backend.domain.auth.exception.InvalidPasswordException;
 import com.nexofinance.backend.domain.user.exception.EmailAlreadyExistsException;
 import com.nexofinance.backend.domain.user.exception.UserNotFoundException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,44 +40,39 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public UserResponseDTO findUserById(Long id) {
-        User user = userRepository.findById(id)
-                .orElseThrow(() -> new UserNotFoundException(id));
-
-        return UserResponseDTO.fromEntity(user);
-    }
-
-    @Transactional(readOnly = true)
-    public Page<UserResponseDTO> findAllUsers(Pageable pageable) {
-        return userRepository.findAll(pageable)
-                .map(UserResponseDTO::fromEntity);
+    public ProfileResponseDTO getProfile(Long userId) {
+        return ProfileResponseDTO.fromEntity(findActive(userId));
     }
 
     @Transactional
-    public UserResponseDTO updateUserProfile(Long id, UpdateUserRequestDTO requestDTO) {
-        User user = userRepository.findById(id)
-                .orElseThrow(() -> new UserNotFoundException(id));
-
-        String newEmail = requestDTO.email().trim().toLowerCase();
-
-        if (!user.getEmail().equalsIgnoreCase(newEmail) && userRepository.existsByEmail(newEmail)) {
-            throw new EmailAlreadyExistsException(newEmail);
-        }
-
+    public ProfileResponseDTO updateProfile(Long userId, UpdateProfileRequestDTO requestDTO) {
+        User user = findActive(userId);
         user.setName(requestDTO.name().trim());
-        user.setEmail(newEmail);
-
-        User updatedUser = userRepository.save(user);
-
-        return UserResponseDTO.fromEntity(updatedUser);
+        return ProfileResponseDTO.fromEntity(userRepository.save(user));
     }
 
+    /** Quem tem senha precisa informar a atual; quem só entrou com o Google cria a primeira. */
     @Transactional
-    public void deleteUserById(Long id) {
-        User user = userRepository.findById(id)
-                .orElseThrow(() -> new UserNotFoundException(id));
-
-        user.setActive(false);
+    public void changePassword(Long userId, ChangePasswordRequestDTO requestDTO) {
+        User user = findActive(userId);
+        if (user.getPasswordHash() != null) {
+            String current = requestDTO.currentPassword();
+            if (current == null || current.isEmpty() || !passwordEncoder.matches(current, user.getPasswordHash())) {
+                throw new InvalidPasswordException("A senha atual está incorreta.");
+            }
+            if (passwordEncoder.matches(requestDTO.newPassword(), user.getPasswordHash())) {
+                throw new InvalidPasswordException("A nova senha não pode ser igual à atual.");
+            }
+        }
+        user.setPasswordHash(passwordEncoder.encode(requestDTO.newPassword()));
         userRepository.save(user);
+    }
+
+    private User findActive(Long userId) {
+        User user = userRepository.findById(userId).orElseThrow(() -> new UserNotFoundException(userId));
+        if (!Boolean.TRUE.equals(user.getActive())) {
+            throw new UserNotFoundException(userId);
+        }
+        return user;
     }
 }

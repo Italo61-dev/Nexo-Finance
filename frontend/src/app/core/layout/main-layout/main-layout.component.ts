@@ -16,6 +16,8 @@ import { monthLabel } from '../../utils/date-format.util';
 import { BadgeComponent } from '../../../shared/components/badge/badge.component';
 import { MatDialog } from '@angular/material/dialog';
 import { DueAlertStore } from '../../services/due-alert.store';
+import { ProfileStore } from '../../services/profile.store';
+import { initials } from '../../models/profile.models';
 import { DueAlert, dueAlertKey, dueWhen } from '../../models/due-alert.models';
 import { CreditCardService } from '../../services/credit-card.service';
 import { formatCurrency } from '../../utils/date-format.util';
@@ -50,6 +52,8 @@ export class MainLayoutComponent {
   readonly isMobileMenuOpen = signal<boolean>(false);
   readonly alertStore = inject(BudgetAlertStore);
   readonly dueStore = inject(DueAlertStore);
+  readonly profileStore = inject(ProfileStore);
+  readonly initials = initials;
   private readonly dialog = inject(MatDialog);
   private readonly cardService = inject(CreditCardService);
 
@@ -70,6 +74,7 @@ export class MainLayoutComponent {
   );
 
   constructor() {
+    this.profileStore.load();
     this.refreshAlerts();
     this.router.events.pipe(
       filter(event => event instanceof NavigationEnd),
@@ -158,6 +163,7 @@ export class MainLayoutComponent {
     this.authService.logout();
     this.alertStore.clear();
     this.dueStore.clear();
+    this.profileStore.clear();
     this.snackBar.open('Sessão finalizada com sucesso.', 'Fechar', {
       duration: 3000,
       horizontalPosition: 'end',
