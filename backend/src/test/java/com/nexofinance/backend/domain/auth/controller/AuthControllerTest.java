@@ -17,12 +17,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -40,6 +42,18 @@ class AuthControllerTest {
 
     @MockitoBean
     private AuthService authService;
+
+    @Value("${security.oauth2.google.client-id}")
+    private String googleClientId;
+
+    @Test
+    @DisplayName("Deve expor sem login o client ID do Google usado para validar o token")
+    void shouldExposeGoogleClientIdWithoutLogin() throws Exception {
+        mockMvc.perform(get("/api/v1/auth/google/config").contextPath("/api/v1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.clientId").value(googleClientId))
+                .andExpect(jsonPath("$.*", org.hamcrest.Matchers.hasSize(1)));
+    }
 
     @Test
     @DisplayName("Deve autenticar usuário com credenciais válidas e retornar status 200 OK com token JWT")

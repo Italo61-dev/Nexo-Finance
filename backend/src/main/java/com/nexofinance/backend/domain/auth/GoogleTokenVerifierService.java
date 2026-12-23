@@ -26,6 +26,12 @@ public class GoogleTokenVerifierService {
             throw new InvalidTokenException("Token do Google é obrigatório.");
         }
 
+        // Sem client ID não há como conferir para qual app o token foi emitido: recusa (#139).
+        String configuredClientId = googleOAuthProperties.clientId();
+        if (configuredClientId == null || configuredClientId.isBlank()) {
+            throw new InvalidTokenException("Login com Google não está configurado.");
+        }
+
         try {
             GoogleIdToken googleIdToken = verifier.verify(idTokenString);
             if (googleIdToken == null) {
@@ -37,19 +43,16 @@ public class GoogleTokenVerifierService {
                 throw new InvalidTokenException("Payload do token do Google inválido.");
             }
 
-            String configuredClientId = googleOAuthProperties.clientId();
-            if (configuredClientId != null && !configuredClientId.isBlank()) {
-                Object aud = payload.getAudience();
-                boolean audMatches = false;
-                if (aud instanceof String audStr) {
-                    audMatches = configuredClientId.equals(audStr);
-                } else if (aud instanceof Collection<?> audList) {
-                    audMatches = audList.contains(configuredClientId);
-                }
+            Object aud = payload.getAudience();
+            boolean audMatches = false;
+            if (aud instanceof String audStr) {
+                audMatches = configuredClientId.equals(audStr);
+            } else if (aud instanceof Collection<?> audList) {
+                audMatches = audList.contains(configuredClientId);
+            }
 
-                if (!audMatches) {
-                    throw new InvalidTokenException("Audience do token do Google não corresponde ao Client ID configurado.");
-                }
+            if (!audMatches) {
+                throw new InvalidTokenException("Audience do token do Google não corresponde ao Client ID configurado.");
             }
 
             Long expirationTime = payload.getExpirationTimeSeconds();

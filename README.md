@@ -142,7 +142,7 @@ Todas usam o prefixo `/api/v1` e, exceto cadastro e autenticação, exigem o tok
 
 | Área | Rotas principais |
 | --- | --- |
-| Autenticação | `POST /auth/login`, `POST /auth/google`, `POST /auth/forgot-password`, `POST /auth/reset-password` |
+| Autenticação | `POST /auth/login`, `POST /auth/google`, `GET /auth/google/config`, `POST /auth/forgot-password`, `POST /auth/reset-password` |
 | Usuários | `POST /users` (cadastro), `GET`/`PUT /users/me` (perfil), `PUT /users/me/password` |
 | Onboarding | `GET /onboarding/status`, `POST /onboarding`, `GET /onboarding/summary` |
 | Carteira | `GET`/`POST /accounts`, `GET`/`PUT`/`DELETE /accounts/{id}`, `PUT /accounts/{id}/reactivate`, `DELETE /accounts/{id}/permanent` |
