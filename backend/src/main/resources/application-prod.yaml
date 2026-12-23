@@ -1,16 +1,23 @@
+server:
+  # Atrás do nginx e do Heroku: usa o https e o endereço públicos ao montar links.
+  forward-headers-strategy: framework
+
 spring:
   datasource:
     url: ${SPRING_DATASOURCE_URL}
     username: ${SPRING_DATASOURCE_USERNAME}
     password: ${SPRING_DATASOURCE_PASSWORD}
     driver-class-name: org.postgresql.Driver
+    # O plano básico do Heroku Postgres aceita poucas conexões.
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:5}
   jpa:
     show-sql: false
   mail:
-    host: ${MAIL_HOST}
+    host: ${MAIL_HOST:}
     port: ${MAIL_PORT:587}
-    username: ${MAIL_USERNAME}
-    password: ${MAIL_PASSWORD}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
     properties:
       mail:
         smtp:
