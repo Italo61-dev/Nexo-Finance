@@ -117,6 +117,25 @@
                 </nexo-swipe-row>
               </li>
             }
+            @for (transfer of group.transfers; track transfer.id) {
+              <li class="list-item">
+                <nexo-swipe-row [actions]="transferActions" [label]="transfer.description ?? 'Transferência'" (action)="onTransferAction(transfer, $event)">
+                  <div class="row static">
+                    <span class="avatar tx" data-kind="TRANSFER" aria-hidden="true">
+                      <mat-icon>swap_horiz</mat-icon>
+                    </span>
+                    <span class="row-text">
+                      <span class="row-title">{{ transfer.description ?? 'Transferência' }}</span>
+                      <span class="row-meta">{{ transferMeta(transfer) }}</span>
+                    </span>
+                    <span class="amount-col">
+                      <span class="amount transfer">{{ money(Number(transfer.amount)) }}</span>
+                      <span class="badge transfer">Transferência</span>
+                    </span>
+                  </div>
+                </nexo-swipe-row>
+              </li>
+            }
           </ul>
         </section>
       }

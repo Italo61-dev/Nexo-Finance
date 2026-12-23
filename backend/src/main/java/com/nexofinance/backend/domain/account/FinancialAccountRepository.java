@@ -49,10 +49,11 @@ public interface FinancialAccountRepository extends JpaRepository<FinancialAccou
     @Query(value = """
             SELECT EXISTS (SELECT 1 FROM transactions t WHERE t.financial_account_id = :accountId)
                 OR EXISTS (SELECT 1 FROM invoice_payments p WHERE p.source_account_id = :accountId)
+                OR EXISTS (SELECT 1 FROM account_transfers x WHERE x.from_account_id = :accountId OR x.to_account_id = :accountId)
             """, nativeQuery = true)
     boolean isReferencedByTransactions(@Param("accountId") Long accountId);
 
-    /** Movimento de cada conta (#126): receitas pagas − despesas pagas − faturas pagas com ela. */
+    /** Movimento de cada conta (#126): receitas pagas − despesas pagas − faturas pagas com ela ± transferências (#127). */
     interface MovementRow {
         Long getAccountId();
         java.math.BigDecimal getMovement();
@@ -65,7 +66,11 @@ public interface FinancialAccountRepository extends JpaRepository<FinancialAccou
                              WHERE t.financial_account_id = a.id AND t.user_id = :userId
                                AND t.transaction_status = 'PAID'), 0)
                  - COALESCE((SELECT SUM(p.amount) FROM invoice_payments p
-                             WHERE p.source_account_id = a.id AND p.user_id = :userId), 0) AS movement
+                             WHERE p.source_account_id = a.id AND p.user_id = :userId), 0)
+                 + COALESCE((SELECT SUM(x.amount) FROM account_transfers x
+                             WHERE x.to_account_id = a.id AND x.user_id = :userId), 0)
+                 - COALESCE((SELECT SUM(x.amount) FROM account_transfers x
+                             WHERE x.from_account_id = a.id AND x.user_id = :userId), 0) AS movement
             FROM financial_accounts a
             WHERE a.user_id = :userId AND a.account_type <> 'CREDIT_CARD'
             """, nativeQuery = true)

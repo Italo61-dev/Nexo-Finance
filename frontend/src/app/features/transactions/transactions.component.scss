@@ -225,3 +225,18 @@
     font-size: 14px;
   }
 }
+
+/* Transferência (#127): neutra, não é entrada nem saída */
+.avatar.tx[data-kind='TRANSFER'] {
+  color: var(--nexo-text-secondary);
+  background: var(--nexo-surface-secondary);
+}
+
+.amount.transfer {
+  color: var(--nexo-text-secondary);
+}
+
+.badge.transfer {
+  color: var(--nexo-text-secondary);
+  background: var(--nexo-surface-secondary);
+}

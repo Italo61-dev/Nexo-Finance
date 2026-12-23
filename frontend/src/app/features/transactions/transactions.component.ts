@@ -22,7 +22,10 @@ import { MonthSwitchComponent } from '../../shared/components/month-switch/month
 import { SwipeAction, SwipeRowComponent } from '../../shared/components/swipe-row/swipe-row.component';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
 import { RefundDialogComponent, RefundDialogData } from './refund-dialog.component';
-import { OPEN_CATEGORIES, TransactionFormDialogComponent, TransactionFormDialogData } from './transaction-form-dialog.component';
+import { OPEN_CATEGORIES, OPEN_TRANSFER, TransactionFormDialogComponent, TransactionFormDialogData } from './transaction-form-dialog.component';
+import { TransferDialogComponent, TransferDialogData } from './transfer-dialog.component';
+import { TransferService } from '../../core/services/transfer.service';
+import { AccountTransfer } from '../../core/models/transfer.models';
 import { RecurringDialogComponent, RecurringDialogData } from './recurring-dialog.component';
 import { isRecurringSaved } from '../../core/models/recurring-transaction.models';
 
@@ -33,7 +36,14 @@ export interface DayGroup {
   label: string;
   total: number;
   items: Transaction[];
+  /** Transferências do dia (#127): ficam fora do total. */
+  transfers: AccountTransfer[];
 }
+
+const TRANSFER_ACTIONS: SwipeAction[] = [
+  { id: 'edit', label: 'Editar', icon: 'edit', tone: 'primary' },
+  { id: 'delete', label: 'Excluir', icon: 'delete', tone: 'danger' }
+];
 
 const EDIT: SwipeAction = { id: 'edit', label: 'Editar', icon: 'edit', tone: 'primary' };
 const MARK_PAID: SwipeAction = { id: 'paid', label: 'Pago', icon: 'check_circle', tone: 'success' };
@@ -51,6 +61,7 @@ const REMOVE: SwipeAction = { id: 'delete', label: 'Excluir', icon: 'delete', to
 })
 export class TransactionsComponent implements OnInit {
   private readonly transactionService = inject(TransactionService);
+  private readonly transferService = inject(TransferService);
   private readonly categoryService = inject(CategoryService);
   private readonly accountService = inject(AccountService);
   private readonly authService = inject(AuthService);
@@ -61,6 +72,8 @@ export class TransactionsComponent implements OnInit {
 
   readonly month = signal(isoDate(0).slice(0, 7));
   readonly transactions = signal<Transaction[]>([]);
+  /** Transferências do mês (#127). */
+  readonly transfers = signal<AccountTransfer[]>([]);
   readonly categories = signal<Category[]>([]);
   readonly accounts = signal<FinancialAccount[]>([]);
   readonly loading = signal(false);
@@ -90,23 +103,41 @@ export class TransactionsComponent implements OnInit {
     );
   });
 
+  /** Transferências aparecem só em "Todos" e entram na busca pelo nome das contas. */
+  readonly visibleTransfers = computed(() => {
+    if (this.typeFilter() !== 'ALL') return [];
+    const query = this.query();
+    return this.transfers().filter(t =>
+      !query || [t.description, t.fromAccountName, t.toAccountName, 'transferencia'].some(text => text && this.normalize(text).includes(query))
+    );
+  });
+
   readonly groups = computed<DayGroup[]>(() => {
-    const byDay = new Map<string, Transaction[]>();
-    for (const t of this.visible()) {
-      byDay.set(t.referenceDate, [...(byDay.get(t.referenceDate) ?? []), t]);
-    }
+    const byDay = new Map<string, { items: Transaction[]; transfers: AccountTransfer[] }>();
+    const day = (date: string) => {
+      const entry = byDay.get(date) ?? { items: [], transfers: [] };
+      byDay.set(date, entry);
+      return entry;
+    };
+    for (const t of this.visible()) day(t.referenceDate).items.push(t);
+    for (const t of this.visibleTransfers()) day(t.transferDate).transfers.push(t);
     return [...byDay.entries()]
       .sort(([a], [b]) => b.localeCompare(a))
-      .map(([date, items]) => ({
+      .map(([date, { items, transfers }]) => ({
         date,
         label: this.dayLabel(date),
         total: items.reduce((sum, t) => sum + (t.type === 'INCOME' ? Number(t.amount) : -expenseValue(t)), 0),
-        items: [...items].sort((a, b) => b.id - a.id)
+        items: [...items].sort((a, b) => b.id - a.id),
+        transfers: [...transfers].sort((a, b) => b.id - a.id)
       }));
   });
 
+  readonly transferActions = TRANSFER_ACTIONS;
+  readonly Number = Number;
+
   /** Carteira vazia de lançamentos no mês: o botão fica dentro da caixa vazia (computador). */
-  readonly showsFirstInvite = computed(() => !this.loading() && !this.loadError() && this.valid().length === 0 && !this.hasActiveFilters());
+  readonly showsFirstInvite = computed(() => !this.loading() && !this.loadError() && this.valid().length === 0
+    && this.transfers().length === 0 && !this.hasActiveFilters());
 
   readonly cardAccountIds = computed(() => new Set(this.accounts().filter(a => a.type === 'CREDIT_CARD').map(a => a.id)));
 
@@ -120,11 +151,13 @@ export class TransactionsComponent implements OnInit {
     this.loadError.set(null);
     forkJoin({
       transactions: this.transactionService.getMonth(this.month()),
+      transfers: this.transferService.getMonth(this.month()),
       categories: this.categoryService.getCategories(),
       accounts: this.accountService.getAccounts({ includeArchived: true })
     }).subscribe({
-      next: ({ transactions, categories, accounts }) => {
+      next: ({ transactions, transfers, categories, accounts }) => {
         this.transactions.set(transactions);
+        this.transfers.set(transfers);
         this.categories.set(categories);
         this.accounts.set(accounts);
         this.loading.set(false);
@@ -239,6 +272,67 @@ export class TransactionsComponent implements OnInit {
     return transaction.financialAccountId !== null && this.cardAccountIds().has(transaction.financialAccountId);
   }
 
+  /** Transferência entre contas (#127): nova ou editar. Ao salvar, recarrega o mês. */
+  openTransfer(transfer?: AccountTransfer): void {
+    const data: TransferDialogData = { accounts: this.accounts(), transfer };
+    this.dialog.open(TransferDialogComponent, {
+      data,
+      width: '480px',
+      maxWidth: '100vw',
+      panelClass: 'nexo-sheet',
+      autoFocus: 'dialog',
+      ariaLabelledBy: 'transferTitle'
+    }).afterClosed().subscribe(result => {
+      if (result === DIALOG_UNAUTHORIZED) return this.redirectToLogin();
+      if (!result || typeof result !== 'object') return;
+      const saved = result as AccountTransfer;
+      const month = saved.transferDate.slice(0, 7);
+      if (month === this.month()) {
+        this.loadMonth();
+        this.notify(transfer ? 'Transferência atualizada.' : `Transferido ${formatCurrency(Number(saved.amount))} de ${saved.fromAccountName} para ${saved.toAccountName}.`);
+      } else {
+        this.notify(`Transferência salva em ${monthLabel(month).toLocaleLowerCase('pt-BR')}.`, 'Ver', () => {
+          this.month.set(month);
+          this.loadMonth();
+        });
+      }
+    });
+  }
+
+  onTransferAction(transfer: AccountTransfer, actionId: string): void {
+    if (actionId === 'edit') return this.openTransfer(transfer);
+    if (actionId === 'delete') this.deleteTransfer(transfer);
+  }
+
+  /** Excluir desfaz a transferência inteira; dá para desfazer pelo aviso. */
+  private deleteTransfer(transfer: AccountTransfer): void {
+    this.transferService.delete(transfer.id).subscribe({
+      next: () => {
+        this.transfers.update(list => list.filter(t => t.id !== transfer.id));
+        this.notify('Transferência excluída.', 'Desfazer', () => {
+          this.transferService.create({
+            fromAccountId: transfer.fromAccountId,
+            toAccountId: transfer.toAccountId,
+            amount: Number(transfer.amount),
+            transferDate: transfer.transferDate,
+            description: transfer.description
+          }).subscribe({ next: () => this.loadMonth(), error: error => this.handleTransferError(error) });
+        });
+      },
+      error: error => this.handleTransferError(error)
+    });
+  }
+
+  private handleTransferError(error: unknown): void {
+    if (isUnauthorized(error)) return this.redirectToLogin();
+    this.notify(resolveHttpErrorMessage(error, 'Não foi possível concluir.'), undefined, undefined, true);
+    if (error instanceof HttpErrorResponse && error.status === 404) this.loadMonth();
+  }
+
+  transferMeta(transfer: AccountTransfer): string {
+    return `${transfer.fromAccountName} → ${transfer.toAccountName}`;
+  }
+
   /** Repetições (#125): ao fechar, recarrega o mês se algo mudou. */
   openRecurring(): void {
     const data: RecurringDialogData = { categories: this.categories(), accounts: this.accounts() };
@@ -268,6 +362,10 @@ export class TransactionsComponent implements OnInit {
       if (result === DIALOG_UNAUTHORIZED) return this.redirectToLogin();
       if (result === OPEN_CATEGORIES) {
         this.router.navigate(['/categories']);
+        return;
+      }
+      if (result === OPEN_TRANSFER) {
+        this.openTransfer();
         return;
       }
       if (!result || typeof result !== 'object') return;
@@ -369,10 +467,14 @@ export class TransactionsComponent implements OnInit {
     this.loading.set(true);
     this.loadError.set(null);
     const month = this.month();
-    this.transactionService.getMonth(month).subscribe({
-      next: transactions => {
+    forkJoin({
+      transactions: this.transactionService.getMonth(month),
+      transfers: this.transferService.getMonth(month)
+    }).subscribe({
+      next: ({ transactions, transfers }) => {
         if (month !== this.month()) return;
         this.transactions.set(transactions);
+        this.transfers.set(transfers);
         this.loading.set(false);
       },
       error: error => this.onLoadError(error)

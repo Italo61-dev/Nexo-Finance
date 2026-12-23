@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { of, throwError } from 'rxjs';
-import { OPEN_CATEGORIES, TransactionFormDialogComponent, TransactionFormDialogData } from './transaction-form-dialog.component';
+import { OPEN_CATEGORIES, OPEN_TRANSFER, TransactionFormDialogComponent, TransactionFormDialogData } from './transaction-form-dialog.component';
 import { TransactionService } from '../../core/services/transaction.service';
 import { CategoryService } from '../../core/services/category.service';
 import { CreditCardService } from '../../core/services/credit-card.service';
@@ -77,7 +77,18 @@ describe('TransactionFormDialogComponent', () => {
   it('começa perguntando despesa ou receita', () => {
     setup();
     expect(text()).toContain('Novo lançamento');
-    expect((fixture.nativeElement as HTMLElement).querySelectorAll('.type-card').length).toBe(2);
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('.type-card').length).toBe(3);
+  });
+
+  it('"Transferência" fecha pedindo o formulário de transferência (#127)', () => {
+    setup();
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.type-card.transfer')!.click();
+    expect(dialogRefSpy.close).toHaveBeenCalledWith(OPEN_TRANSFER);
+  });
+
+  it('aberto pelo cartão, não oferece transferência', () => {
+    setup({ cardAccountId: 9 });
+    expect((fixture.nativeElement as HTMLElement).querySelector('.type-card.transfer')).toBeNull();
   });
 
   it('só mostra categorias do tipo escolhido; receita não oferece cartão', () => {

@@ -42,6 +42,8 @@ type Step = 'type' | 'details';
 
 /** Resultado quando a pessoa pede para criar uma categoria antes de lançar. */
 export const OPEN_CATEGORIES = 'OPEN_CATEGORIES';
+/** Escolheu "Transferência" na primeira etapa (#127): quem abriu mostra o formulário de transferência. */
+export const OPEN_TRANSFER = 'OPEN_TRANSFER';
 
 const DESCRIPTION_MAX = 255;
 
@@ -87,6 +89,13 @@ const DESCRIPTION_MAX = 255;
               <span class="type-icon"><mat-icon>north_east</mat-icon></span>
               <span class="type-label">Receita</span>
               <span class="type-description">Dinheiro que entra</span>
+            </button>
+            <button type="button" class="type-card transfer wide" (click)="pickTransfer()">
+              <span class="type-icon"><mat-icon>swap_horiz</mat-icon></span>
+              <span class="type-text">
+                <span class="type-label">Transferência</span>
+                <span class="type-description">Entre suas contas. Não é gasto nem receita</span>
+              </span>
             </button>
           }
         </div>
@@ -305,6 +314,11 @@ const DESCRIPTION_MAX = 255;
     .type-card:focus-visible { outline: 2px solid var(--nexo-primary); outline-offset: 2px; }
     .type-card.expense:hover { border-color: var(--nexo-danger); }
     .type-card.income:hover { border-color: var(--nexo-primary); }
+    .type-card.wide { grid-column: 1 / -1; flex-direction: row; align-items: center; gap: 0.85rem; min-height: 0; }
+    .type-card.wide .type-icon { margin-bottom: 0; flex-shrink: 0; }
+    .type-card.wide .type-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .type-card.transfer .type-icon { color: var(--nexo-info); background: var(--nexo-info-bg); }
+    .type-card.transfer:hover { border-color: var(--nexo-info); }
     .type-icon {
       display: inline-flex; align-items: center; justify-content: center;
       width: 44px; height: 44px; margin-bottom: auto; border-radius: var(--nexo-radius-md);
@@ -694,6 +708,10 @@ export class TransactionFormDialogComponent implements OnInit {
         this.saveError.set(resolveHttpErrorMessage(error));
       }
     });
+  }
+
+  pickTransfer(): void {
+    this.dialogRef.close(OPEN_TRANSFER);
   }
 
   goToCategories(): void {

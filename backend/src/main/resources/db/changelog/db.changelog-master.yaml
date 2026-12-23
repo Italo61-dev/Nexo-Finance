@@ -47,3 +47,5 @@ databaseChangeLog:
       file: db/changelog/migrations/023-create-table-recurring-transactions.yaml
   - include:
       file: db/changelog/migrations/024-add-account-balance.yaml
+  - include:
+      file: db/changelog/migrations/025-create-table-account-transfers.yaml
