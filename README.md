@@ -34,6 +34,7 @@ Todas as regras isolam os dados por usuário. As regras de planejamento, cartõe
 - **Backend:** Java 17, Spring Boot, Spring Data JPA, Spring Security, PostgreSQL, Liquibase e Maven.
 - **Frontend:** Angular 19, SCSS e Angular Material 3.
 - **Ambiente local:** Docker e Docker Compose.
+- **Produção:** um container com nginx e Spring Boot, publicado no Heroku.
 
 ## Pré-requisitos
 
@@ -142,12 +143,17 @@ Todas usam o prefixo `/api/v1` e, exceto cadastro e autenticação, exigem o tok
 | Área | Rotas principais |
 | --- | --- |
 | Autenticação | `POST /auth/login`, `POST /auth/google`, `POST /auth/forgot-password`, `POST /auth/reset-password` |
-| Usuários | `POST /users` (cadastro), `GET`/`PUT`/`DELETE /users/{id}` |
+| Usuários | `POST /users` (cadastro), `GET`/`PUT /users/me` (perfil), `PUT /users/me/password` |
 | Onboarding | `GET /onboarding/status`, `POST /onboarding`, `GET /onboarding/summary` |
 | Carteira | `GET`/`POST /accounts`, `GET`/`PUT`/`DELETE /accounts/{id}`, `PUT /accounts/{id}/reactivate`, `DELETE /accounts/{id}/permanent` |
 | Categorias | `GET`/`POST /categories`, `GET /categories/suggestions`, `POST /categories/suggestions/{id}`, `GET`/`PUT`/`DELETE /categories/{id}`, `PUT /categories/{id}/restore`, `DELETE /categories/{id}/permanent` |
 | Subcategorias | `GET`/`POST /categories/{id}/subcategories`, `PUT`/`DELETE /subcategories/{id}`, `GET /subcategories/archived`, `PUT /subcategories/{id}/restore`, `DELETE /subcategories/{id}/permanent` |
 | Lançamentos | `GET`/`POST /transactions`, `GET`/`PUT`/`DELETE /transactions/{id}`, `POST /transactions/{id}/refunds` |
+| Repetições | `GET`/`POST /recurring-transactions`, `PUT`/`DELETE /recurring-transactions/{id}` |
+| Transferências | `GET`/`POST /transfers`, `PUT`/`DELETE /transfers/{id}` |
+| Saldo | `PUT /accounts/{id}/balance` |
+| Gráficos | `GET /reports/overview` |
+| Vencimentos | `GET /due-alerts`, `POST /due-alerts/read` |
 | Tetos e alertas | `GET`/`POST /budgets`, `GET`/`PUT`/`DELETE /budgets/{id}`, `POST /budgets/copy`, `GET /budgets/summary`, `GET /budgets/commitments`, `GET /budgets/alerts`, `PATCH /budgets/alerts/{id}/read` |
 | Cartões | `GET`/`POST /credit-cards`, `GET`/`PUT /credit-cards/{accountId}`, `GET /credit-cards/{accountId}/cycles`, `GET /credit-cards/{accountId}/cycle`, `GET /credit-cards/cycles/preview` |
 | Faturas | `GET /credit-cards/{accountId}/invoices`, `GET /credit-cards/{accountId}/invoices/{dueMonth}`, `POST /credit-cards/{accountId}/invoices/{dueMonth}/payments`, `DELETE /credit-cards/{accountId}/invoices/payments/{paymentId}` |
@@ -185,6 +191,44 @@ Todo PR para `develop` ou `main` roda:
 - **Build and test frontend** (`ci-frontend.yml`): testes em Chrome headless e build de produção, quando `frontend/` muda.
 - **dependency-review**: revisão das dependências novas.
 
+## Publicar no Heroku
+
+O app inteiro roda em **um container só**: o nginx entrega as telas e repassa `/api` para o Spring, no mesmo endereço. Os arquivos são o `Dockerfile` e o `heroku.yml` da raiz e a pasta `deploy/`. A lista de configurações está em [`.env.example`](.env.example).
+
+Com o [Heroku CLI](https://devcenter.heroku.com/articles/heroku-cli) instalado e logado (`heroku login`), troque `nexo-finance` pelo nome do seu app:
+
+```bash
+# 1. Criar o app usando o Dockerfile
+heroku create nexo-finance --stack container
+
+# 2. Banco PostgreSQL (cria DATABASE_URL sozinho)
+heroku addons:create heroku-postgresql:essential-0 -a nexo-finance
+
+# 3. Configurações (o JWT_SECRET é gerado na hora e não fica salvo em lugar nenhum)
+heroku config:set -a nexo-finance \
+  JWT_SECRET="$(openssl rand -base64 48)" \
+  FRONTEND_URL="https://nexo-finance.herokuapp.com" \
+  GOOGLE_CLIENT_ID="seu-client-id.apps.googleusercontent.com"
+
+# 4. Plano que não desliga sozinho
+heroku ps:type web=basic -a nexo-finance
+```
+
+**Publicar:** no painel do Heroku, em *Deploy*, conecte o repositório do GitHub e ligue o *Automatic deploys* na branch `main`. Cada merge na `main` monta e publica o app. Para publicar na mão: `git push https://git.heroku.com/nexo-finance.git main`.
+
+**Domínio próprio (opcional):** `heroku domains:add seu-dominio.app -a nexo-finance`, crie no seu provedor de domínio o registro DNS que o comando mostrar e ligue o certificado com `heroku certs:auto:enable -a nexo-finance`. Depois, atualize `FRONTEND_URL` e libere o novo endereço no Google.
+
+**Testar a imagem no seu computador:**
+
+```bash
+docker build -t nexo-finance .
+docker run --rm -p 8080:8080 \
+  -e SPRING_DATASOURCE_URL="jdbc:postgresql://host.docker.internal:5433/nexo_finance?sslmode=disable" \
+  -e SPRING_DATASOURCE_USERNAME=postgres -e SPRING_DATASOURCE_PASSWORD=postgres \
+  -e JWT_SECRET="$(openssl rand -base64 48)" -e FRONTEND_URL=http://localhost:8080 \
+  --add-host=host.docker.internal:host-gateway nexo-finance
+```
+
 ## Estrutura de pastas
 
 ```text
@@ -195,6 +239,7 @@ Todo PR para `develop` ou `main` roda:
 │   └── src/
 │       ├── main/            # Aplicação, configurações e migrations Liquibase
 │       └── test/            # Testes unitários e de integração
+├── deploy/                  # nginx e script de início do container de produção
 ├── frontend/
 │   ├── public/              # Arquivos públicos
 │   └── src/
@@ -202,6 +247,8 @@ Todo PR para `develop` ou `main` roda:
 │           ├── core/        # Layout, guards, interceptors e serviços
 │           ├── features/    # Telas e funcionalidades
 │           └── shared/      # Componentes compartilhados
+├── Dockerfile               # Imagem de produção (telas + API)
+├── heroku.yml               # Publicação no Heroku
 ├── CHANGELOG.md
 └── README.md
 ```
