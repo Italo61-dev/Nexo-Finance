@@ -45,3 +45,5 @@ databaseChangeLog:
       file: db/changelog/migrations/022-add-is-refund-to-transactions.yaml
   - include:
       file: db/changelog/migrations/023-create-table-recurring-transactions.yaml
+  - include:
+      file: db/changelog/migrations/024-add-account-balance.yaml

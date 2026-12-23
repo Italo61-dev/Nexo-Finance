@@ -46,6 +46,49 @@ public interface FinancialAccountRepository extends JpaRepository<FinancialAccou
     /**
      * True when at least one transaction points to the account.
      */
-    @Query(value = "SELECT EXISTS (SELECT 1 FROM transactions t WHERE t.financial_account_id = :accountId)", nativeQuery = true)
+    @Query(value = """
+            SELECT EXISTS (SELECT 1 FROM transactions t WHERE t.financial_account_id = :accountId)
+                OR EXISTS (SELECT 1 FROM invoice_payments p WHERE p.source_account_id = :accountId)
+            """, nativeQuery = true)
     boolean isReferencedByTransactions(@Param("accountId") Long accountId);
+
+    /** Movimento de cada conta (#126): receitas pagas − despesas pagas − faturas pagas com ela. */
+    interface MovementRow {
+        Long getAccountId();
+        java.math.BigDecimal getMovement();
+    }
+
+    @Query(value = """
+            SELECT a.id AS accountId,
+                   COALESCE((SELECT SUM(CASE WHEN t.type = 'INCOME' THEN t.amount ELSE -t.amount END)
+                             FROM transactions t
+                             WHERE t.financial_account_id = a.id AND t.user_id = :userId
+                               AND t.transaction_status = 'PAID'), 0)
+                 - COALESCE((SELECT SUM(p.amount) FROM invoice_payments p
+                             WHERE p.source_account_id = a.id AND p.user_id = :userId), 0) AS movement
+            FROM financial_accounts a
+            WHERE a.user_id = :userId AND a.account_type <> 'CREDIT_CARD'
+            """, nativeQuery = true)
+    List<MovementRow> findMovements(@Param("userId") Long userId);
+
+    /** Limite usado de cada cartão (#126): compras não canceladas (estornos descontam) − pagamentos de fatura. */
+    interface UsedLimitRow {
+        Long getAccountId();
+        java.math.BigDecimal getUsed();
+    }
+
+    @Query(value = """
+            SELECT a.id AS accountId,
+                   COALESCE((SELECT SUM(CASE WHEN t.is_refund THEN -t.amount ELSE t.amount END)
+                             FROM transactions t
+                             WHERE t.financial_account_id = a.id AND t.user_id = :userId
+                               AND t.type = 'EXPENSE' AND t.transaction_status <> 'CANCELED'), 0)
+                 - COALESCE((SELECT SUM(p.amount) FROM invoice_payments p
+                             JOIN card_invoices i ON i.id = p.invoice_id
+                             JOIN credit_cards c ON c.id = i.credit_card_id
+                             WHERE c.financial_account_id = a.id AND p.user_id = :userId), 0) AS used
+            FROM financial_accounts a
+            WHERE a.user_id = :userId AND a.account_type = 'CREDIT_CARD'
+            """, nativeQuery = true)
+    List<UsedLimitRow> findUsedLimits(@Param("userId") Long userId);
 }

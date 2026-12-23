@@ -14,6 +14,13 @@ public record FinancialAccountRequestDTO(
         String institution,
 
         @NotNull(message = "O tipo da conta é obrigatório")
-        AccountType type
+        AccountType type,
+
+        /** Saldo de hoje, opcional ao criar (#126). Não vale para cartão de crédito. */
+        @jakarta.validation.constraints.Digits(integer = 13, fraction = 2, message = "O saldo deve ter no máximo 2 casas decimais")
+        java.math.BigDecimal currentBalance
 ) {
+    public FinancialAccountRequestDTO(String name, String institution, AccountType type) {
+        this(name, institution, type, null);
+    }
 }

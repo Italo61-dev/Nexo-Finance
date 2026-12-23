@@ -43,6 +43,9 @@ export interface InvoicePayment {
   id: number;
   amount: number;
   paymentDate: string;
+  /** Conta que pagou (#126); nula nos pagamentos antigos. */
+  sourceAccountId?: number | null;
+  sourceAccountName?: string | null;
 }
 
 export interface InvoicePurchase {
@@ -71,6 +74,8 @@ export interface InvoiceDetail {
 export interface InvoicePaymentRequest {
   amount: number;
   paymentDate: string;
+  /** Conta de onde saiu o dinheiro (#126). */
+  sourceAccountId?: number | null;
 }
 
 export function invoiceStatusLabel(invoice: Invoice): string {
@@ -97,6 +102,9 @@ export interface CreditCard {
   nextInvoice?: Invoice | null;
   createdAt: string;
   updatedAt: string;
+  /** Limite usado e disponível (#126). Disponível fica negativo se passou do limite. */
+  usedLimit?: number;
+  availableLimit?: number;
 }
 
 /** Espelha CreditCardRequestDTO da API. */

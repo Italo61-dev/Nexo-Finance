@@ -14,6 +14,12 @@ public record InvoicePaymentRequestDTO(
         BigDecimal amount,
 
         @NotNull(message = "Informe a data do pagamento")
-        LocalDate paymentDate
+        LocalDate paymentDate,
+
+        /** Conta de onde saiu o dinheiro (#126), opcional. O valor sai do saldo dela. */
+        Long sourceAccountId
 ) {
+    public InvoicePaymentRequestDTO(BigDecimal amount, LocalDate paymentDate) {
+        this(amount, paymentDate, null);
+    }
 }

@@ -75,10 +75,27 @@ describe('AccountFormDialogComponent', () => {
   it('envia sem espaços nas pontas, com o tipo escolhido e instituição vazia como null', () => {
     setup();
     tapType('Dinheiro em espécie');
-    component.form.setValue({ name: ' Carteira ', institution: '   ' });
+    component.form.setValue({ name: ' Carteira ', institution: '   ', currentBalance: '' });
     component.onSubmit();
-    expect(saveSpy).toHaveBeenCalledWith({ name: 'Carteira', institution: null, type: 'WALLET' });
+    expect(saveSpy).toHaveBeenCalledWith({ name: 'Carteira', institution: null, type: 'WALLET', currentBalance: null });
     expect(dialogRefSpy.close).toHaveBeenCalledWith({ id: 1, name: 'Nubank' });
+  });
+
+  it('ao criar, envia o saldo de hoje digitado, inclusive negativo (#126)', () => {
+    setup();
+    tapType('Conta corrente');
+    component.form.setValue({ name: 'Itaú', institution: '', currentBalance: '-1.250,40' });
+    component.onSubmit();
+    expect(saveSpy).toHaveBeenCalledWith(jasmine.objectContaining({ type: 'CHECKING', currentBalance: -1250.4 }));
+  });
+
+  it('não envia saldo que não é número (#126)', () => {
+    setup();
+    tapType('Conta corrente');
+    component.form.setValue({ name: 'Itaú', institution: '', currentBalance: 'abc' });
+    component.onSubmit();
+    expect(saveSpy).not.toHaveBeenCalled();
+    expect(component.balanceError()).toContain('Digite um valor');
   });
 
   it('escolher "Cartão de crédito" segue direto para o cadastro do cartão', () => {
@@ -90,7 +107,7 @@ describe('AccountFormDialogComponent', () => {
 
   it('ao editar, abre direto nos dados; trocar o tipo não oferece cartão de crédito', () => {
     setup({ mode: 'edit', initial: { name: 'Reserva', institution: 'Nu', type: 'SAVINGS' } });
-    expect(component.form.getRawValue()).toEqual({ name: 'Reserva', institution: 'Nu' });
+    expect(component.form.getRawValue()).toEqual({ name: 'Reserva', institution: 'Nu', currentBalance: '' });
     expect(el().textContent).toContain('Editar poupança');
     expect(el().querySelector('[aria-label="Voltar para a escolha do tipo"]')).toBeNull();
 

@@ -26,6 +26,7 @@ import { SkeletonLoaderComponent } from '../../shared/components/skeleton-loader
 import { SwipeAction, SwipeRowComponent } from '../../shared/components/swipe-row/swipe-row.component';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
 import { AccountFormDialogComponent, AccountFormDialogData, isOpenCardWizardResult } from './account-form-dialog.component';
+import { BalanceDialogComponent, BalanceDialogData } from './balance-dialog.component';
 import { InvoicesDialogComponent, InvoicesDialogData } from './invoices-dialog.component';
 import { CARD_WIZARD_BACK, CardWizardDialogComponent, CardWizardDialogData } from './card-wizard-dialog.component';
 
@@ -33,6 +34,14 @@ export type AccountsView = 'ACTIVE' | 'ARCHIVED';
 export type AccountTypeFilter = 'ALL' | AccountType;
 
 const ACTIVE_ACTIONS: SwipeAction[] = [
+  { id: 'edit', label: 'Editar', icon: 'edit', tone: 'primary' },
+  { id: 'archive', label: 'Arquivar', icon: 'archive', tone: 'warning' },
+  { id: 'delete', label: 'Excluir', icon: 'delete_forever', tone: 'danger' }
+];
+
+/** Conta com saldo (#126): também dá para ajustar o saldo. */
+const BALANCE_ACTIONS: SwipeAction[] = [
+  { id: 'balance', label: 'Saldo', icon: 'account_balance_wallet', tone: 'success' },
   { id: 'edit', label: 'Editar', icon: 'edit', tone: 'primary' },
   { id: 'archive', label: 'Arquivar', icon: 'archive', tone: 'warning' },
   { id: 'delete', label: 'Excluir', icon: 'delete_forever', tone: 'danger' }
@@ -70,6 +79,7 @@ export class AccountsComponent implements OnInit {
 
   readonly activeActions = ACTIVE_ACTIONS;
   readonly archivedActions = ARCHIVED_ACTIONS;
+  readonly balanceActions = BALANCE_ACTIONS;
 
   /** Todas as contas do usuário (ativas e arquivadas), vindas da API. */
   readonly accounts = signal<FinancialAccount[]>([]);
@@ -115,6 +125,12 @@ export class AccountsComponent implements OnInit {
     const base = `${active} ${active === 1 ? 'ativa' : 'ativas'}`;
     return archived ? `${base} · ${archived} ${archived === 1 ? 'arquivada' : 'arquivadas'}` : base;
   });
+
+  /** Quanto tem hoje (#126): soma dos saldos das contas ativas; cartão não entra. */
+  readonly totalBalance = computed(() =>
+    this.activeAccounts().filter(a => a.type !== 'CREDIT_CARD').reduce((sum, a) => sum + Number(a.balance ?? 0), 0)
+  );
+  readonly hasBalanceAccounts = computed(() => this.activeAccounts().some(a => a.type !== 'CREDIT_CARD'));
 
   readonly hasActiveFilters = computed(() => !!this.query() || this.typeFilter() !== 'ALL');
   /** Carteira vazia: o botão de adicionar aparece dentro da caixa vazia, e não no topo. */
@@ -218,8 +234,49 @@ export class AccountsComponent implements OnInit {
     });
   }
 
+  /** Valor à direita da linha: saldo da conta, ou limite disponível do cartão. */
+  rowValue(account: FinancialAccount): { text: string; caption: string; negative: boolean } | null {
+    if (!account.active) return null;
+    const card = this.cardOf(account);
+    if (card) {
+      if (card.availableLimit == null) return null;
+      const available = Number(card.availableLimit);
+      return { text: formatCurrency(available), caption: 'disponível', negative: available < 0 };
+    }
+    if (account.type === 'CREDIT_CARD' || account.balance == null) return null;
+    const balance = Number(account.balance);
+    return { text: formatCurrency(balance), caption: 'saldo', negative: balance < 0 };
+  }
+
+  actionsFor(account: FinancialAccount): SwipeAction[] {
+    if (!account.active) return ARCHIVED_ACTIONS;
+    return account.type === 'CREDIT_CARD' ? ACTIVE_ACTIONS : BALANCE_ACTIONS;
+  }
+
+  money(value: number): string {
+    return formatCurrency(value);
+  }
+
+  openBalance(account: FinancialAccount): void {
+    this.dialog.open(BalanceDialogComponent, {
+      data: { account } satisfies BalanceDialogData,
+      width: '440px',
+      maxWidth: '100vw',
+      panelClass: 'nexo-sheet',
+      autoFocus: 'dialog',
+      ariaLabelledBy: 'balanceTitle'
+    }).afterClosed().subscribe(result => {
+      if (result === DIALOG_UNAUTHORIZED) return this.redirectToLogin();
+      if (!result || typeof result !== 'object') return;
+      const updated = result as FinancialAccount;
+      this.upsert(updated);
+      this.notify(`Saldo de "${updated.name}" ajustado para ${formatCurrency(Number(updated.balance ?? 0))}.`);
+    });
+  }
+
   onAction(account: FinancialAccount, actionId: string): void {
     switch (actionId) {
+      case 'balance': return this.openBalance(account);
       case 'edit': return this.openEdit(account);
       case 'archive': return this.archive(account);
       case 'restore': return this.restore(account);

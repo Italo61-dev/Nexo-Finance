@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
@@ -38,8 +39,9 @@ public class CreditCardService {
     @Transactional
     public List<CreditCardResponseDTO> listCards(Long userId, boolean includeArchived) {
         LocalDate today = today();
+        java.util.Map<Long, BigDecimal> used = usedLimits(userId);
         return creditCardRepository.findByUserId(userId, includeArchived).stream()
-                .map(card -> toResponse(card, today))
+                .map(card -> toResponse(card, today, used.get(card.getAccount().getId())))
                 .toList();
     }
 
@@ -170,8 +172,20 @@ public class CreditCardService {
     }
 
     private CreditCardResponseDTO toResponse(CreditCard card, LocalDate today) {
+        return toResponse(card, today, usedLimits(card.getAccount().getUser().getId()).get(card.getAccount().getId()));
+    }
+
+    private CreditCardResponseDTO toResponse(CreditCard card, LocalDate today, BigDecimal used) {
         BillingCycle open = invoiceService.cycleFor(card, today);
-        return CreditCardResponseDTO.from(card, BillingCycleDTO.from(open), invoiceService.nextInvoice(card));
+        return CreditCardResponseDTO.from(card, BillingCycleDTO.from(open), invoiceService.nextInvoice(card), used);
+    }
+
+    private java.util.Map<Long, BigDecimal> usedLimits(Long userId) {
+        java.util.Map<Long, BigDecimal> map = new java.util.HashMap<>();
+        for (FinancialAccountRepository.UsedLimitRow row : financialAccountRepository.findUsedLimits(userId)) {
+            map.put(row.getAccountId(), row.getUsed());
+        }
+        return map;
     }
 
     private LocalDate today() {

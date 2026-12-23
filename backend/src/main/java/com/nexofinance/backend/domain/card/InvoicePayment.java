@@ -45,6 +45,11 @@ public class InvoicePayment {
     @JoinColumn(name = "USER_ID", nullable = false)
     private User user;
 
+    /** Conta que pagou (#126); nula nos pagamentos antigos. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "SOURCE_ACCOUNT_ID")
+    private com.nexofinance.backend.domain.account.FinancialAccount sourceAccount;
+
     @Column(name = "AMOUNT", nullable = false, precision = 15, scale = 2)
     private BigDecimal amount;
 

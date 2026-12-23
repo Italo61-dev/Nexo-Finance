@@ -288,6 +288,9 @@
 
 /* Carteira */
 .wallet-total {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
   margin: 0 0 8px;
   font-size: 13px;
   color: var(--nexo-text-muted);
@@ -295,8 +298,50 @@
   strong {
     font-size: 28px;
     font-weight: 800;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
     color: var(--nexo-text-primary);
-    margin-right: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &.expense {
+      color: var(--nexo-danger);
+    }
+  }
+}
+
+.wallet-value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+  font-weight: 700;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  small {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--nexo-text-muted);
+  }
+
+  &.expense {
+    color: var(--nexo-danger);
+  }
+}
+
+.wallet-more {
+  display: inline-block;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--nexo-primary);
+  text-decoration: none;
+
+  &:hover {
+    text-decoration: underline;
   }
 }
 
@@ -309,7 +354,11 @@
 
 .wallet-label {
   flex: 1;
+  min-width: 0;
   font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .wallet-count {

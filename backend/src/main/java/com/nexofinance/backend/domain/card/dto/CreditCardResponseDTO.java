@@ -22,9 +22,18 @@ public record CreditCardResponseDTO(
         BillingCycleDTO openCycle,
         InvoiceResponseDTO nextInvoice,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        /** Limite usado (#126): compras não canceladas, inclusive parcelas futuras, menos estornos e pagamentos. */
+        BigDecimal usedLimit,
+        /** Limite − usado; negativo quando passou do limite. */
+        BigDecimal availableLimit
 ) {
     public static CreditCardResponseDTO from(CreditCard card, BillingCycleDTO openCycle, InvoiceResponseDTO nextInvoice) {
+        return from(card, openCycle, nextInvoice, BigDecimal.ZERO);
+    }
+
+    public static CreditCardResponseDTO from(CreditCard card, BillingCycleDTO openCycle, InvoiceResponseDTO nextInvoice, BigDecimal used) {
+        BigDecimal usedLimit = used == null || used.signum() < 0 ? BigDecimal.ZERO : used;
         return new CreditCardResponseDTO(
                 card.getAccount().getId(),
                 card.getAccount().getName(),
@@ -39,7 +48,9 @@ public record CreditCardResponseDTO(
                 openCycle,
                 nextInvoice,
                 card.getCreatedAt(),
-                card.getUpdatedAt()
+                card.getUpdatedAt(),
+                usedLimit,
+                card.getCreditLimit().subtract(usedLimit)
         );
     }
 }
