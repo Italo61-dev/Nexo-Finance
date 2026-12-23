@@ -1,0 +1,159 @@
+<div class="page">
+  <!-- Topo -->
+  <header class="top">
+    <div class="top-text">
+      <h1>Lançamentos</h1>
+      <nexo-month-switch class="month" [month]="month()" (monthChange)="setMonth($event)" />
+    </div>
+    @if (!showsFirstInvite()) {
+      <div class="top-actions">
+        <button type="button" class="recurring-btn" (click)="openRecurring()">
+          <mat-icon aria-hidden="true">event_repeat</mat-icon>
+          Repetições
+        </button>
+        <button type="button" class="new-btn" (click)="openCreate()">
+          <mat-icon>add</mat-icon>
+          Novo lançamento
+        </button>
+      </div>
+    }
+  </header>
+
+  <!-- Totais do mês -->
+  <section class="totals" aria-label="Totais do mês">
+    <div class="total">
+      <span class="total-label"><mat-icon aria-hidden="true">north_east</mat-icon>Entradas</span>
+      <strong class="income">{{ money(totalIncome()) }}</strong>
+    </div>
+    <div class="total">
+      <span class="total-label"><mat-icon aria-hidden="true">south_east</mat-icon>Saídas</span>
+      <strong class="expense">{{ money(totalExpense()) }}</strong>
+    </div>
+    <div class="total balance">
+      <span class="total-label"><mat-icon aria-hidden="true">account_balance_wallet</mat-icon>Saldo</span>
+      <strong [class.negative]="balance() < 0">{{ money(balance()) }}</strong>
+    </div>
+  </section>
+
+  <!-- Busca e filtro -->
+  <div class="tools">
+    <label class="search">
+      <mat-icon aria-hidden="true">search</mat-icon>
+      <input
+        type="search"
+        placeholder="Buscar lançamento"
+        aria-label="Buscar lançamento"
+        [value]="search()"
+        (input)="onSearch($event)"
+      >
+    </label>
+    <div class="chips" role="group" aria-label="Filtrar por tipo">
+      @if (categoryFilterName(); as name) {
+        <button type="button" class="chip active category-chip" (click)="clearCategory()" [attr.aria-label]="'Tirar filtro da categoria ' + name">
+          {{ name }}
+          <mat-icon aria-hidden="true">close</mat-icon>
+        </button>
+      }
+      <button type="button" class="chip" [class.active]="typeFilter() === 'ALL'" [attr.aria-pressed]="typeFilter() === 'ALL'" (click)="typeFilter.set('ALL')">Todos</button>
+      <button type="button" class="chip" [class.active]="typeFilter() === 'EXPENSE'" [attr.aria-pressed]="typeFilter() === 'EXPENSE'" (click)="typeFilter.set('EXPENSE')">Despesas</button>
+      <button type="button" class="chip" [class.active]="typeFilter() === 'INCOME'" [attr.aria-pressed]="typeFilter() === 'INCOME'" (click)="typeFilter.set('INCOME')">Receitas</button>
+    </div>
+  </div>
+
+  <main class="content" id="panel-transactions">
+    @if (loading()) {
+      <div class="list-card skeleton-card" aria-busy="true" aria-label="Carregando lançamentos">
+        <nexo-skeleton-loader variant="rectangular" height="52px" [count]="5"></nexo-skeleton-loader>
+      </div>
+    } @else if (loadError()) {
+      <div class="list-card" role="alert">
+        <nexo-empty-state icon="cloud_off" title="Não foi possível carregar" [description]="loadError()!">
+          <button mat-stroked-button type="button" (click)="loadAll()">
+            <mat-icon>refresh</mat-icon>
+            Tentar novamente
+          </button>
+        </nexo-empty-state>
+      </div>
+    } @else if (groups().length === 0) {
+      <div class="list-card empty-card">
+        @if (hasActiveFilters()) {
+          <nexo-empty-state icon="search_off" title="Nada encontrado" description="Nenhum lançamento deste mês corresponde à busca.">
+            <button mat-stroked-button type="button" (click)="clearFilters()">Limpar filtros</button>
+          </nexo-empty-state>
+        } @else {
+          <nexo-empty-state
+            icon="receipt_long"
+            title="Nenhum lançamento neste mês"
+            description="Registre o que entrou e o que saiu para acompanhar o saldo e os tetos das categorias."
+          >
+            <!-- No computador o botão fica aqui; no celular, o botão flutuante faz esse papel -->
+            <button mat-flat-button type="button" class="primary-btn invite-btn" (click)="openCreate()">
+              <mat-icon>add</mat-icon>
+              Novo lançamento
+            </button>
+          </nexo-empty-state>
+        }
+      </div>
+    } @else {
+      @for (group of groups(); track group.date) {
+        <section class="day" [attr.aria-label]="group.label">
+          <h2 class="day-title">
+            <span>{{ group.label }}</span>
+            <span class="day-total" [class.negative]="group.total < 0">{{ group.total < 0 ? '−' : '+' }} {{ money(group.total < 0 ? -group.total : group.total) }}</span>
+          </h2>
+          <ul class="list-card" role="list">
+            @for (transaction of group.items; track transaction.id) {
+              <li class="list-item">
+                <nexo-swipe-row [actions]="actionsFor(transaction)" [label]="transaction.description" (action)="onAction(transaction, $event)">
+                  <div class="row static">
+                    <span class="avatar tx" [attr.data-kind]="isRefund(transaction) ? 'REFUND' : isCardPurchase(transaction) ? 'CARD' : transaction.type" aria-hidden="true">
+                      <mat-icon>{{ isRefund(transaction) ? 'undo' : isCardPurchase(transaction) ? 'credit_card' : transaction.type === 'EXPENSE' ? 'south_east' : 'north_east' }}</mat-icon>
+                    </span>
+                    <span class="row-text">
+                      <span class="row-title">{{ transaction.description }}</span>
+                      <span class="row-meta">{{ meta(transaction) }}</span>
+                    </span>
+                    <span class="amount-col">
+                      <span class="amount" [class.income]="transaction.type === 'INCOME' || isRefund(transaction)">{{ signedAmount(transaction) }}</span>
+                      @if (badge(transaction); as label) {
+                        <span class="badge" [class.card]="isCardPurchase(transaction) && !label.startsWith('Estorn')" [class.refund]="label.startsWith('Estorn')">{{ label }}</span>
+                      }
+                    </span>
+                  </div>
+                </nexo-swipe-row>
+              </li>
+            }
+            @for (transfer of group.transfers; track transfer.id) {
+              <li class="list-item">
+                <nexo-swipe-row [actions]="transferActions" [label]="transfer.description ?? 'Transferência'" (action)="onTransferAction(transfer, $event)">
+                  <div class="row static">
+                    <span class="avatar tx" data-kind="TRANSFER" aria-hidden="true">
+                      <mat-icon>swap_horiz</mat-icon>
+                    </span>
+                    <span class="row-text">
+                      <span class="row-title">{{ transfer.description ?? 'Transferência' }}</span>
+                      <span class="row-meta">{{ transferMeta(transfer) }}</span>
+                    </span>
+                    <span class="amount-col">
+                      <span class="amount transfer">{{ money(Number(transfer.amount)) }}</span>
+                      <span class="badge transfer">Transferência</span>
+                    </span>
+                  </div>
+                </nexo-swipe-row>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+      <p class="hint">
+        <mat-icon aria-hidden="true">swipe_left</mat-icon>
+        Deslize um lançamento para a esquerda para editar, marcar como pago, estornar ou excluir.
+      </p>
+    }
+  </main>
+
+  <!-- Botão flutuante (celular) -->
+  <button type="button" class="fab" (click)="openCreate()" aria-label="Novo lançamento">
+    <mat-icon>add</mat-icon>
+  </button>
+</div>

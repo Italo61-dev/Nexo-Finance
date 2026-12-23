@@ -1,0 +1,26 @@
+databaseChangeLog:
+  - changeSet:
+      id: 013-update-check-alert-status
+      author: italo
+      comment: "Updates CK_ALERT_STATUS on CATEGORY_ALERTS to include LIMIT_REACHED (consumption equal to 100% of the limit)."
+      changes:
+        - sql:
+            comment: "Expands CHECK constraint to allow LIMIT_REACHED status."
+            sql: >
+              ALTER TABLE CATEGORY_ALERTS
+                DROP CONSTRAINT CK_ALERT_STATUS;
+              ALTER TABLE CATEGORY_ALERTS
+                ADD CONSTRAINT CK_ALERT_STATUS
+                CHECK (ALERT_STATUS IN ('NORMAL', 'WARNING', 'LIMIT_REACHED', 'EXCEEDED'));
+      rollback:
+        - sql:
+            comment: "Warning: Converting LIMIT_REACHED to WARNING preserves existing rows before restoring the 3-state CHECK constraint, losing the semantic distinction between those states."
+            sql: >
+              UPDATE CATEGORY_ALERTS
+                SET ALERT_STATUS = 'WARNING'
+                WHERE ALERT_STATUS = 'LIMIT_REACHED';
+              ALTER TABLE CATEGORY_ALERTS
+                DROP CONSTRAINT CK_ALERT_STATUS;
+              ALTER TABLE CATEGORY_ALERTS
+                ADD CONSTRAINT CK_ALERT_STATUS
+                CHECK (ALERT_STATUS IN ('NORMAL', 'WARNING', 'EXCEEDED'));

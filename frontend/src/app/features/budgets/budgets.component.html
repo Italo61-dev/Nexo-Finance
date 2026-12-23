@@ -1,0 +1,158 @@
+<div class="page">
+  <!-- Topo -->
+  <header class="top">
+    <div class="top-text">
+      <h1>Tetos</h1>
+      <nexo-month-switch class="month" [month]="month()" (monthChange)="setMonth($event)" />
+    </div>
+    @if (!isEmpty() && !loadError()) {
+      <button type="button" class="new-btn" (click)="openCreate()" [disabled]="loading()">
+        <mat-icon>add</mat-icon>
+        Definir teto
+      </button>
+    }
+  </header>
+
+  @if (isFuture()) {
+    <p class="future-note">
+      <mat-icon aria-hidden="true">event_upcoming</mat-icon>
+      Mês futuro: o valor mostra o que já está comprometido, como compras no cartão que caem nesta fatura.
+    </p>
+  }
+
+  <main class="content">
+    @if (loading() && !summary()) {
+      <div class="list-card skeleton-card" aria-busy="true" aria-label="Carregando tetos">
+        <nexo-skeleton-loader variant="rectangular" height="64px" [count]="4"></nexo-skeleton-loader>
+      </div>
+    } @else if (loadError()) {
+      <div class="list-card" role="alert">
+        <nexo-empty-state icon="cloud_off" title="Não foi possível carregar" [description]="loadError()!">
+          <button mat-stroked-button type="button" (click)="load()">
+            <mat-icon>refresh</mat-icon>
+            Tentar novamente
+          </button>
+        </nexo-empty-state>
+      </div>
+    } @else {
+      @if (isEmpty()) {
+        <div class="list-card empty-card">
+          <nexo-empty-state
+            icon="savings"
+            [title]="'Nenhum teto em ' + monthTitle().toLocaleLowerCase('pt-BR')"
+            description="Defina quanto quer gastar em cada categoria. O teto continua valendo nos meses seguintes, e avisamos quando estiver perto do limite."
+          >
+            <div class="empty-actions">
+              @if (previousCount() > 0) {
+                <button mat-stroked-button type="button" (click)="copyPrevious()" [disabled]="copying()">
+                  <mat-icon>content_copy</mat-icon>
+                  Copiar de {{ previousMonthName() }} ({{ previousCount() }})
+                </button>
+              }
+              <button mat-flat-button type="button" class="primary-btn" (click)="openCreate()">
+                <mat-icon>add</mat-icon>
+                Definir teto
+              </button>
+            </div>
+          </nexo-empty-state>
+        </div>
+      } @else {
+        <!-- Resumo -->
+        <section class="overview" [attr.data-status]="totalStatus()" aria-label="Resumo dos tetos do mês">
+          <div class="overview-main">
+            <span class="overview-label">{{ totalRemaining() < 0 ? 'Passou do planejado' : 'Ainda pode gastar' }}</span>
+            <strong class="overview-value">{{ money(totalRemaining() < 0 ? -totalRemaining() : totalRemaining()) }}</strong>
+          </div>
+          <div class="bar big" role="progressbar" aria-label="Uso dos tetos" [attr.aria-valuenow]="totalPercent()" aria-valuemin="0" aria-valuemax="100">
+            <span [style.width.%]="totalPercent() > 100 ? 100 : totalPercent()"></span>
+          </div>
+          <div class="overview-figures">
+            <div>
+              <span>Planejado</span>
+              <strong>{{ money(totalLimit()) }}</strong>
+            </div>
+            <div>
+              <span>{{ spentLabel() }}</span>
+              <strong>{{ money(totalSpent()) }}</strong>
+            </div>
+            <div>
+              <span>Usado</span>
+              <strong>{{ totalPercent() }}%</strong>
+            </div>
+          </div>
+        </section>
+
+        <!-- Com teto -->
+        <section aria-labelledby="withBudgetTitle">
+          <h2 class="group-title" id="withBudgetTitle">
+            <span>Com teto</span>
+            <span>{{ budgets().length }}</span>
+          </h2>
+          <ul class="list-card" role="list">
+            @for (detail of budgets(); track detail.budget.id) {
+              <li class="list-item">
+                <nexo-swipe-row [actions]="actions" [label]="'teto de ' + detail.budget.categoryName" (action)="onAction(detail, $event)">
+                  <div class="row static budget-row" [attr.data-status]="detail.alertStatus">
+                    <div class="budget-head">
+                      <span class="row-title">{{ detail.budget.categoryName }}</span>
+                      @if (detail.alertStatus !== 'NORMAL') {
+                        <span class="status-badge">{{ status(detail) }}</span>
+                      }
+                    </div>
+                    <div class="bar" role="progressbar" [attr.aria-label]="'Uso do teto de ' + detail.budget.categoryName"
+                         [attr.aria-valuenow]="detail.reachedPercentage" aria-valuemin="0" aria-valuemax="100">
+                      <span [style.width.%]="width(detail)"></span>
+                      <i class="marker" [style.left.%]="marker(detail)" aria-hidden="true"></i>
+                    </div>
+                    <div class="budget-foot">
+                      <span class="spent">{{ money(detail.spentAmount) }} <span class="of">de {{ money(detail.budget.limitAmount) }}</span></span>
+                      <span class="left">{{ remaining(detail) }}</span>
+                    </div>
+                  </div>
+                </nexo-swipe-row>
+              </li>
+            }
+          </ul>
+          <p class="hint">
+            <mat-icon aria-hidden="true">swipe_left</mat-icon>
+            Deslize um teto para a esquerda para editar ou remover.
+          </p>
+        </section>
+      }
+
+      <!-- Sem teto -->
+      @if (unbudgeted().length > 0) {
+        <section aria-labelledby="noBudgetTitle">
+          <h2 class="group-title" id="noBudgetTitle">
+            <span>Sem teto</span>
+            <span>{{ unbudgeted().length }}</span>
+          </h2>
+          <ul class="list-card" role="list">
+            @for (item of unbudgeted(); track item.category.id) {
+              <li class="list-item">
+                <div class="row static">
+                  <span class="avatar muted" aria-hidden="true"><mat-icon>category</mat-icon></span>
+                  <span class="row-text">
+                    <span class="row-title">{{ item.category.name }}</span>
+                    <span class="row-meta">{{ item.spent ? spentLabel() + ' ' + money(item.spent) : 'Nada gasto neste mês' }}</span>
+                  </span>
+                  <button type="button" class="set-btn" (click)="openCreate(item.category.id)" [attr.aria-label]="'Definir teto de ' + item.category.name">
+                    <mat-icon aria-hidden="true">add</mat-icon>
+                    <span>Definir teto</span>
+                  </button>
+                </div>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    }
+  </main>
+
+  <!-- Botão flutuante (celular) -->
+  @if (!loadError()) {
+    <button type="button" class="fab" (click)="openCreate()" aria-label="Definir teto">
+      <mat-icon>add</mat-icon>
+    </button>
+  }
+</div>

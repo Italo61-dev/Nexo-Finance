@@ -1,0 +1,101 @@
+databaseChangeLog:
+  - changeSet:
+      id: 011-create-table-category-alerts
+      author: italo
+      changes:
+        - createTable:
+            tableName: CATEGORY_ALERTS
+            remarks: "Tracks budget threshold alert states per category and reference month, storing consumption totals, notification timestamps, and read flags."
+            columns:
+              - column:
+                  name: ID
+                  type: BIGSERIAL
+                  remarks: "Unique identifier of the alert state (auto-increment primary key)."
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: USER_ID
+                  type: BIGINT
+                  remarks: "Identifier of the owning user."
+                  constraints:
+                    nullable: false
+                    foreignKeyName: FK_ALERT_USER
+                    references: USERS(ID)
+                    deleteCascade: true
+              - column:
+                  name: CATEGORY_ID
+                  type: BIGINT
+                  remarks: "Identifier of the monitored category."
+                  constraints:
+                    nullable: false
+                    foreignKeyName: FK_ALERT_CATEGORY
+                    references: CATEGORIES(ID)
+              - column:
+                  name: REFERENCE_MONTH
+                  type: VARCHAR(7)
+                  remarks: "Reference year and month in YYYY-MM format (e.g., 2026-11)."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ALERT_STATUS
+                  type: VARCHAR(20)
+                  defaultValue: NORMAL
+                  remarks: "Current budget status: NORMAL (within target), WARNING (approaching limit), or EXCEEDED (limit surpassed)."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: SPENT_AMOUNT
+                  type: NUMERIC(15,2)
+                  defaultValueNumeric: 0
+                  remarks: "Accumulated amount spent in the category during the reference month."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: REACHED_PERCENTAGE
+                  type: NUMERIC(7,2)
+                  defaultValueNumeric: 0
+                  remarks: "Percentage consumed relative to the budget limit (may exceed 100%)."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: NOTIFIED_AT
+                  type: TIMESTAMP
+                  remarks: "Timestamp when the latest internal alert notification was recorded."
+              - column:
+                  name: READ
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  remarks: "Indicates whether the user has acknowledged or read the alert."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  remarks: "Timestamp when the record was created."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: UPDATED_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  remarks: "Timestamp when the record was last updated."
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: >
+              ALTER TABLE CATEGORY_ALERTS
+                ADD CONSTRAINT CK_ALERT_MONTH CHECK (REFERENCE_MONTH ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
+                ADD CONSTRAINT CK_ALERT_STATUS CHECK (ALERT_STATUS IN ('NORMAL', 'WARNING', 'EXCEEDED')),
+                ADD CONSTRAINT CK_ALERT_VALUES CHECK (SPENT_AMOUNT >= 0 AND REACHED_PERCENTAGE >= 0);
+        - addUniqueConstraint:
+            constraintName: UK_ALERT_USER_CATEGORY_MONTH
+            tableName: CATEGORY_ALERTS
+            columnNames: USER_ID, CATEGORY_ID, REFERENCE_MONTH
+        - createIndex:
+            indexName: IDX_CATEGORY_ALERTS_CATEGORY
+            tableName: CATEGORY_ALERTS
+            columns:
+              - column:
+                  name: CATEGORY_ID

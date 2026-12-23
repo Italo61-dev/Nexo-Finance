@@ -1,0 +1,77 @@
+databaseChangeLog:
+  - changeSet:
+      id: 007-create-table-categories
+      author: italo
+      comment: NULL USER_ID indicates a shared system default category.
+      changes:
+        - createTable:
+            tableName: CATEGORIES
+            remarks: "Categories for classifying income and expenses. NULL USER_ID identifies shared system default categories; non-null identifies user-owned custom categories."
+            columns:
+              - column:
+                  name: ID
+                  type: BIGSERIAL
+                  remarks: "Unique identifier of the category (auto-increment primary key)."
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: USER_ID
+                  type: BIGINT
+                  remarks: "Identifier of the owning user. NULL indicates a read-only shared system default category."
+                  constraints:
+                    nullable: true
+                    foreignKeyName: FK_CATEGORY_USER
+                    references: USERS(ID)
+                    deleteCascade: true
+              - column:
+                  name: NAME
+                  type: VARCHAR(100)
+                  remarks: "Display name of the category. Case-insensitively unique per user and type."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: TYPE
+                  type: VARCHAR(20)
+                  remarks: "Transaction classification allowed for this category: INCOME or EXPENSE."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ACTIVE
+                  type: BOOLEAN
+                  defaultValueBoolean: true
+                  remarks: "Logical activation flag (soft delete). True when active, false when deactivated."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  remarks: "Timestamp when the record was created."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: UPDATED_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  remarks: "Timestamp when the record was last updated."
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: >
+              ALTER TABLE CATEGORIES
+                ADD CONSTRAINT CK_CATEGORY_TYPE CHECK (TYPE IN ('INCOME', 'EXPENSE')),
+                ADD CONSTRAINT CK_CATEGORY_NAME CHECK (LENGTH(TRIM(NAME)) > 0);
+        - sql:
+            comment: Case-insensitive unique name per user and type, and across system default categories.
+            sql: >
+              CREATE UNIQUE INDEX UK_CATEGORY_USER_NAME_TYPE
+                ON CATEGORIES (USER_ID, LOWER(NAME), TYPE) WHERE USER_ID IS NOT NULL;
+              CREATE UNIQUE INDEX UK_CATEGORY_SYSTEM_NAME_TYPE
+                ON CATEGORIES (LOWER(NAME), TYPE) WHERE USER_ID IS NULL;
+        - createIndex:
+            indexName: IDX_CATEGORIES_USER
+            tableName: CATEGORIES
+            columns:
+              - column:
+                  name: USER_ID

@@ -1,0 +1,4 @@
+# Heroku monta a imagem pelo Dockerfile da raiz (#137). Ver "Publicar no Heroku" no README.
+build:
+  docker:
+    web: Dockerfile

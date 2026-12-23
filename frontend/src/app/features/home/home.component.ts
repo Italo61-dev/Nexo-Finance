@@ -1,0 +1,288 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import { MatIconModule } from '@angular/material/icon';
+import { MatDialog } from '@angular/material/dialog';
+import { catchError, forkJoin, of } from 'rxjs';
+import { AccountService } from '../../core/services/account.service';
+import { CreditCardService } from '../../core/services/credit-card.service';
+import { TransactionService } from '../../core/services/transaction.service';
+import { BudgetService } from '../../core/services/budget.service';
+import { ALERT_LABEL, BudgetDetail, CommitmentMonth, MonthlyPlanningSummary } from '../../core/models/budget.models';
+import { Transaction, expenseValue } from '../../core/models/transaction.models';
+import { AuthService } from '../../core/services/auth.service';
+import { FinancialAccount, accountTypeOption } from '../../core/models/account.models';
+import { CreditCard, cardBankOption, cardTheme, invoiceStatusLabel } from '../../core/models/credit-card.models';
+import { capitalize, dayMonth, formatCurrency, formatMoney, isoDate, monthLabel, monthName, parseIsoDate } from '../../core/utils/date-format.util';
+import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
+import { CategoryBarsComponent } from '../../shared/components/charts/category-bars.component';
+import { MonthColumnsComponent } from '../../shared/components/charts/month-columns.component';
+import { ReportService } from '../../core/services/report.service';
+import { ReportOverview } from '../../core/models/report.models';
+import { InvoiceTileComponent } from '../../shared/components/invoice-tile/invoice-tile.component';
+import { InvoicesDialogComponent, InvoicesDialogData } from '../accounts/invoices-dialog.component';
+import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
+
+export interface UpcomingInvoice {
+  card: CreditCard;
+  logo: string | null;
+  color: string;
+  closing: string;
+  due: string;
+  daysUntilDue: number;
+  dueLabel: string;
+  /** Valor a pagar (aberta: total até agora; fechada: o que falta). */
+  amount: string;
+  status: string;
+  overdue: boolean;
+  /** Cor do texto sobre o cartão desenhado. */
+  ink: string;
+  /** Melhor dia de compra: o fechamento da fatura aberta (a partir dele, a compra cai na próxima). */
+  bestDay: string;
+  tone: 'open' | 'closed' | 'overdue' | 'paid';
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Tela inicial: o que vence logo e um resumo da carteira, sempre com dados da API. */
+@Component({
+  selector: 'app-home',
+  standalone: true,
+  imports: [MatIconModule, RouterLink, InvoiceTileComponent, CategoryBarsComponent, MonthColumnsComponent],
+  templateUrl: './home.component.html',
+  styleUrl: './home.component.scss'
+})
+export class HomeComponent {
+  private readonly accountService = inject(AccountService);
+  private readonly creditCardService = inject(CreditCardService);
+  private readonly transactionService = inject(TransactionService);
+  private readonly budgetService = inject(BudgetService);
+  private readonly reportService = inject(ReportService);
+  private readonly authService = inject(AuthService);
+  private readonly router = inject(Router);
+  private readonly dialog = inject(MatDialog);
+
+  readonly loading = signal(true);
+  readonly loadError = signal<string | null>(null);
+  readonly accounts = signal<FinancialAccount[]>([]);
+  readonly cards = signal<CreditCard[]>([]);
+  readonly transactions = signal<Transaction[]>([]);
+  readonly budgetSummary = signal<MonthlyPlanningSummary | null>(null);
+  /** Próximos meses já comprometidos (#86); null se não carregou. */
+  readonly commitments = signal<CommitmentMonth[] | null>(null);
+  /** Busca tudo o que está à frente (parcelas vão até 24x) e mostra os primeiros meses. */
+  readonly commitmentMonths = 24;
+  readonly commitmentVisible = 4;
+  readonly showAllCommitments = signal(false);
+  readonly visibleCommitments = computed(() => {
+    const months = this.commitments() ?? [];
+    return this.showAllCommitments() ? months : months.slice(0, this.commitmentVisible);
+  });
+  readonly commitmentTotal = computed(() =>
+    (this.commitments() ?? []).reduce((sum, month) => sum + Number(month.totalAmount), 0)
+  );
+
+  /** Os 4 tetos mais perto do limite. */
+  readonly topBudgets = computed<BudgetDetail[]>(() =>
+    [...(this.budgetSummary()?.categories ?? [])]
+      .sort((a, b) => Number(b.reachedPercentage) - Number(a.reachedPercentage))
+      .slice(0, 4)
+  );
+  readonly budgetCount = computed(() => this.budgetSummary()?.categories.length ?? 0);
+  readonly budgetRemaining = computed(() => Number(this.budgetSummary()?.totalBudgetRemaining ?? 0));
+  readonly monthTitle = capitalize(monthName(isoDate(0)));
+
+  readonly today = signal(this.startOfToday());
+  readonly todayLabel = computed(() =>
+    capitalize(this.today().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }))
+  );
+
+  /** Faturas abertas, da que vence primeiro para a última. */
+  readonly invoices = computed<UpcomingInvoice[]>(() =>
+    this.cards()
+      .filter(card => card.active && (!!card.nextInvoice || !!card.openCycle))
+      .map(card => {
+        const invoice = card.nextInvoice ?? null;
+        const cycle = invoice ?? card.openCycle!;
+        const days = Math.floor((parseIsoDate(cycle.dueDate).getTime() - this.today().getTime()) / DAY_MS);
+        return {
+          card,
+          logo: cardBankOption(card.bank)?.logo ?? null,
+          color: cardTheme(card.bank, card.color).background,
+          closing: dayMonth(cycle.closingDate),
+          due: dayMonth(cycle.dueDate),
+          daysUntilDue: days,
+          dueLabel: invoice?.overdue ? 'Vencida' : days <= 0 ? 'Vence hoje' : days === 1 ? 'Vence amanhã' : `Vence em ${days} dias`,
+          amount: formatCurrency(invoice ? Number(invoice.status === 'OPEN' ? invoice.totalAmount : invoice.remainingAmount) : 0),
+          status: invoice ? invoiceStatusLabel(invoice) : 'Aberta',
+          overdue: !!invoice?.overdue,
+          ink: cardTheme(card.bank, card.color).ink,
+          bestDay: dayMonth((card.openCycle ?? cycle).closingDate),
+          tone: (invoice?.overdue ? 'overdue' : invoice?.status === 'CLOSED' ? 'closed' : invoice?.status === 'PAID' ? 'paid' : 'open') as UpcomingInvoice['tone']
+        };
+      })
+      .sort((a, b) => a.daysUntilDue - b.daysUntilDue)
+  );
+
+  readonly totalLimit = computed(() =>
+    this.cards().filter(card => card.active).reduce((sum, card) => sum + Number(card.creditLimit), 0)
+  );
+  readonly totalLimitLabel = computed(() => formatMoney(this.totalLimit()));
+
+  readonly activeAccounts = computed(() => this.accounts().filter(account => account.active));
+
+  /** Quantos itens de cada tipo existem na carteira (só tipos presentes). */
+  /** Quanto tem hoje (#126): soma dos saldos das contas ativas; cartão não entra. */
+  readonly totalBalance = computed(() =>
+    this.activeAccounts().filter(a => a.type !== 'CREDIT_CARD').reduce((sum, a) => sum + Number(a.balance ?? 0), 0)
+  );
+  readonly hasBalanceAccounts = computed(() => this.activeAccounts().some(a => a.type !== 'CREDIT_CARD'));
+
+  /** Cada item da carteira com o saldo, ou o limite disponível no cartão. Contas primeiro, maior saldo antes. */
+  readonly walletItems = computed(() => {
+    const cards = new Map(this.cards().map(card => [card.accountId, card]));
+    return this.activeAccounts()
+      .map(account => {
+        const option = accountTypeOption(account.type);
+        const card = cards.get(account.id);
+        const isCard = account.type === 'CREDIT_CARD';
+        const value = isCard ? (card?.availableLimit != null ? Number(card.availableLimit) : null) : Number(account.balance ?? 0);
+        return { id: account.id, name: account.name, icon: option.icon, type: account.type, isCard, value, caption: isCard ? 'disponível' : null };
+      })
+      .sort((a, b) => Number(a.isCard) - Number(b.isCard) || (b.value ?? 0) - (a.value ?? 0));
+  });
+
+  private readonly validTransactions = computed(() => this.transactions().filter(t => t.status !== 'CANCELED'));
+  readonly monthIncome = computed(() => this.sumOf('INCOME'));
+  readonly monthExpense = computed(() => this.sumOf('EXPENSE'));
+  readonly monthBalance = computed(() => this.monthIncome() - this.monthExpense());
+  readonly pendingCount = computed(() => this.validTransactions().filter(t => t.status === 'PENDING' && t.type === 'EXPENSE' && !this.isCardAccount(t.financialAccountId)).length);
+
+  readonly isEmpty = computed(() => !this.loading() && !this.loadError() && this.activeAccounts().length === 0);
+
+  /** Gráficos (#128); se falhar, os painéis só não aparecem. */
+  readonly report = signal<ReportOverview | null>(null);
+  readonly hasHistory = computed(() => (this.report()?.months ?? []).some(m => Number(m.income) > 0 || Number(m.expense) > 0));
+
+  constructor() {
+    this.load();
+  }
+
+  load(): void {
+    this.loading.set(true);
+    this.loadError.set(null);
+    forkJoin({
+      accounts: this.accountService.getAccounts(),
+      cards: this.creditCardService.getCards(),
+      transactions: this.transactionService.getMonth(isoDate(0).slice(0, 7)),
+      budgets: this.budgetService.getSummary(isoDate(0).slice(0, 7)).pipe(catchError(() => of(null))),
+      commitments: this.budgetService.getCommitments(this.commitmentMonths).pipe(catchError(() => of(null))),
+      report: this.reportService.getOverview(isoDate(0).slice(0, 7)).pipe(catchError(() => of(null)))
+    }).subscribe({
+      next: ({ accounts, cards, transactions, budgets, commitments, report }) => {
+        this.report.set(report);
+        this.budgetSummary.set(budgets);
+        this.commitments.set(commitments);
+        this.accounts.set(accounts);
+        this.cards.set(cards);
+        this.transactions.set(transactions);
+        this.loading.set(false);
+      },
+      error: error => {
+        this.loading.set(false);
+        if (isUnauthorized(error)) {
+          this.authService.logout();
+          this.router.navigate(['/login']);
+          return;
+        }
+        this.loadError.set(resolveHttpErrorMessage(error, 'Não foi possível carregar o resumo.'));
+      }
+    });
+  }
+
+  /** Gráfico de categorias: abre os lançamentos do mês só daquela categoria. */
+  openCategory(categoryId: number): void {
+    this.router.navigate(['/transactions'], { queryParams: { month: this.report()?.month ?? isoDate(0).slice(0, 7), category: categoryId } });
+  }
+
+  /** "Janeiro de 2027" */
+  commitmentMonthLabel(month: string): string {
+    return monthLabel(month);
+  }
+
+  /** Carrossel de faturas: qual cartão está à vista. */
+  readonly invoiceIndex = signal(0);
+
+  onInvoiceScroll(track: HTMLElement): void {
+    const item = track.querySelector<HTMLElement>('.invoice');
+    if (!item) return;
+    const step = item.offsetWidth + this.trackGap(track);
+    this.invoiceIndex.set(Math.min(this.invoices().length - 1, Math.max(0, Math.round(track.scrollLeft / step))));
+  }
+
+  scrollInvoices(track: HTMLElement, direction: 1 | -1): void {
+    const item = track.querySelector<HTMLElement>('.invoice');
+    if (!item) return;
+    const next = Math.min(this.invoices().length - 1, Math.max(0, this.invoiceIndex() + direction));
+    track.scrollTo({ left: next * (item.offsetWidth + this.trackGap(track)), behavior: 'smooth' });
+    this.invoiceIndex.set(next);
+  }
+
+  private trackGap(track: HTMLElement): number {
+    return parseFloat(getComputedStyle(track).columnGap) || 0;
+  }
+
+  /** Abre o detalhe da fatura; ao fechar, recarrega o resumo (pode ter havido pagamento). */
+  openInvoice(card: CreditCard): void {
+    this.dialog.open(InvoicesDialogComponent, {
+      data: { card } satisfies InvoicesDialogData,
+      width: '520px',
+      maxWidth: '100vw',
+      panelClass: 'nexo-sheet',
+      autoFocus: 'dialog',
+      ariaLabelledBy: 'invoicesTitle'
+    }).afterClosed().subscribe(result => {
+      if (result === DIALOG_UNAUTHORIZED) {
+        this.authService.logout();
+        this.router.navigate(['/login']);
+        return;
+      }
+      if (result) this.load();
+    });
+  }
+
+  urgency(invoice: UpcomingInvoice): 'soon' | 'week' | 'later' {
+    if (invoice.daysUntilDue <= 3) return 'soon';
+    if (invoice.daysUntilDue <= 7) return 'week';
+    return 'later';
+  }
+
+  money(value: number): string {
+    return formatCurrency(Number(value));
+  }
+
+  budgetWidth(detail: BudgetDetail): number {
+    return Math.min(100, Number(detail.reachedPercentage));
+  }
+
+  budgetStatus(detail: BudgetDetail): string {
+    return ALERT_LABEL[detail.alertStatus];
+  }
+
+  budgetLeft(detail: BudgetDetail): string {
+    const value = Number(detail.remainingAmount);
+    return value < 0 ? `Passou ${formatCurrency(-value)}` : `Faltam ${formatCurrency(value)}`;
+  }
+
+  private sumOf(type: Transaction['type']): number {
+    return this.validTransactions().filter(t => t.type === type).reduce((sum, t) => sum + (type === 'EXPENSE' ? expenseValue(t) : Number(t.amount)), 0);
+  }
+
+  private isCardAccount(id: number | null): boolean {
+    return id !== null && this.cards().some(card => card.accountId === id);
+  }
+
+  private startOfToday(): Date {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  }
+}

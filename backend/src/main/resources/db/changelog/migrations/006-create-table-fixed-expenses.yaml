@@ -1,0 +1,69 @@
+databaseChangeLog:
+  - changeSet:
+      id: 006-create-table-fixed-expenses
+      author: italo
+      changes:
+        - createTable:
+            tableName: FIXED_EXPENSES
+            remarks: "Recurring fixed user expenses (such as rent, HOA fees, internet, subscriptions) used for financial planning and capacity calculation."
+            columns:
+              - column:
+                  name: ID
+                  type: BIGSERIAL
+                  remarks: "Unique identifier of the fixed expense (auto-increment primary key)."
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: USER_ID
+                  type: BIGINT
+                  remarks: "Identifier of the owning user."
+                  constraints:
+                    nullable: false
+                    foreignKeyName: FK_FIXED_EXPENSE_USER
+                    references: USERS(ID)
+                    deleteCascade: true
+              - column:
+                  name: DESCRIPTION
+                  type: VARCHAR(150)
+                  remarks: "Description or name of the recurring fixed expense (e.g., Rent, Internet, Gym)."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: AMOUNT
+                  type: NUMERIC(15,2)
+                  remarks: "Expected monthly monetary amount for the fixed expense (must be greater than zero)."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: ACTIVE
+                  type: BOOLEAN
+                  defaultValueBoolean: true
+                  remarks: "Logical activation flag (soft delete). True when active, false when deactivated."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  remarks: "Timestamp when the record was created."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: UPDATED_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  remarks: "Timestamp when the record was last updated."
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: >
+              ALTER TABLE FIXED_EXPENSES
+                ADD CONSTRAINT CK_FIXED_EXPENSE_AMOUNT CHECK (AMOUNT > 0),
+                ADD CONSTRAINT CK_FIXED_EXPENSE_DESCRIPTION CHECK (LENGTH(TRIM(DESCRIPTION)) > 0);
+        - createIndex:
+            indexName: IDX_FIXED_EXPENSES_USER
+            tableName: FIXED_EXPENSES
+            columns:
+              - column:
+                  name: USER_ID

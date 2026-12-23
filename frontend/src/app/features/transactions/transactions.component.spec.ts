@@ -1,0 +1,296 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, convertToParamMap, provideRouter } from '@angular/router';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideNoopAnimations } from '@angular/platform-browser/animations';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { of, NEVER } from 'rxjs';
+import { TransactionsComponent } from './transactions.component';
+import { TransactionFormDialogComponent, TransactionFormDialogData } from './transaction-form-dialog.component';
+import { TransferService } from '../../core/services/transfer.service';
+import { AccountTransfer } from '../../core/models/transfer.models';
+import { TransferDialogComponent } from './transfer-dialog.component';
+import { OPEN_TRANSFER } from './transaction-form-dialog.component';
+import { TransactionService } from '../../core/services/transaction.service';
+import { CategoryService } from '../../core/services/category.service';
+import { AccountService } from '../../core/services/account.service';
+import { Transaction } from '../../core/models/transaction.models';
+import { FinancialAccount } from '../../core/models/account.models';
+
+describe('TransactionsComponent', () => {
+  let fixture: ComponentFixture<TransactionsComponent>;
+  let component: TransactionsComponent;
+  let txSpy: jasmine.SpyObj<TransactionService>;
+  let dialogSpy: jasmine.SpyObj<MatDialog>;
+  let snackSpy: jasmine.SpyObj<MatSnackBar>;
+  const now = '2026-12-17T10:00:00';
+
+  const card: FinancialAccount = { id: 9, userId: 1, name: 'Roxinho', institution: 'Nubank', type: 'CREDIT_CARD', active: true, createdAt: now, updatedAt: now };
+  const checking: FinancialAccount = { id: 8, userId: 1, name: 'Conta salário', institution: null, type: 'CHECKING', active: true, createdAt: now, updatedAt: now };
+
+  const tx = (id: number, changes: Partial<Transaction>): Transaction => ({
+    id, userId: 1, type: 'EXPENSE', description: 'Item ' + id, amount: 10, referenceDate: '2026-12-10', planningMonth: '2026-12',
+    paymentDate: null, categoryId: 1, categoryName: 'Alimentação', subcategoryId: null, subcategoryName: null,
+    financialAccountId: 8, financialAccountName: 'Conta salário', paymentMethod: null, status: 'PAID', createdAt: now, updatedAt: now,
+    ...changes
+  });
+
+  const salary = tx(1, { type: 'INCOME', description: 'Salário', amount: 5000, categoryName: 'Salário', referenceDate: '2026-12-05' });
+  const rent = tx(2, { description: 'Aluguel', amount: 1800, referenceDate: '2026-12-10' });
+  const market = tx(3, { description: 'Mercado', amount: 312.45, referenceDate: '2026-12-10', financialAccountId: 9, financialAccountName: 'Roxinho', status: 'PENDING', planningMonth: '2027-01' });
+  const light = tx(4, { description: 'Conta de luz', amount: 189.9, referenceDate: '2026-12-15', status: 'PENDING' });
+  const canceled = tx(5, { description: 'Cancelado', amount: 999, status: 'CANCELED' });
+  const saving: AccountTransfer = {
+    id: 70, fromAccountId: 8, fromAccountName: 'Conta salário', toAccountId: 6, toAccountName: 'Poupança',
+    amount: 500, transferDate: '2026-12-15', description: 'Guardar'
+  };
+  let transferSpy: jasmine.SpyObj<TransferService>;
+
+  beforeEach(() => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date(2026, 11, 17, 9, 0));
+    txSpy = jasmine.createSpyObj<TransactionService>('TransactionService', ['getMonth', 'create', 'update', 'cancel']);
+    txSpy.getMonth.and.returnValue(of([salary, rent, market, light, canceled]));
+    const categorySpy = jasmine.createSpyObj<CategoryService>('CategoryService', ['getCategories']);
+    categorySpy.getCategories.and.returnValue(of([]));
+    transferSpy = jasmine.createSpyObj<TransferService>('TransferService', ['getMonth', 'create', 'delete']);
+    transferSpy.getMonth.and.returnValue(of([saving]));
+    transferSpy.delete.and.returnValue(of(void 0));
+    transferSpy.create.and.returnValue(of(saving));
+    const accountSpy = jasmine.createSpyObj<AccountService>('AccountService', ['getAccounts']);
+    accountSpy.getAccounts.and.returnValue(of([checking, card]));
+    dialogSpy = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
+    snackSpy = jasmine.createSpyObj<MatSnackBar>('MatSnackBar', ['open']);
+    snackSpy.open.and.returnValue({ onAction: () => of(undefined) } as never);
+
+    TestBed.configureTestingModule({
+      imports: [TransactionsComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideNoopAnimations(),
+        { provide: TransactionService, useValue: txSpy },
+        { provide: CategoryService, useValue: categorySpy },
+        { provide: AccountService, useValue: accountSpy },
+        { provide: TransferService, useValue: transferSpy }
+      ]
+    });
+    TestBed.overrideProvider(MatDialog, { useValue: dialogSpy });
+    TestBed.overrideProvider(MatSnackBar, { useValue: snackSpy });
+    fixture = TestBed.createComponent(TransactionsComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+  });
+
+  afterEach(() => jasmine.clock().uninstall());
+
+  function text(): string {
+    return ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s/g, ' ');
+  }
+
+  it('carrega o mês atual e soma entradas e saídas sem os cancelados', () => {
+    expect(txSpy.getMonth).toHaveBeenCalledWith('2026-12');
+    expect(component.totalIncome()).toBe(5000);
+    expect(component.totalExpense()).toBeCloseTo(2302.35, 2);
+    expect(component.balance()).toBeCloseTo(2697.65, 2);
+    expect(text()).toContain('Dezembro');
+    expect(text()).not.toContain('Cancelado');
+  });
+
+  it('agrupa por dia, do mais recente para o mais antigo', () => {
+    expect(component.groups().map(g => g.date)).toEqual(['2026-12-15', '2026-12-10', '2026-12-05']);
+    expect(component.groups()[1].total).toBeCloseTo(-2112.45, 2);
+  });
+
+  it('mostra a fatura nas compras no cartão e "A pagar" nas pendentes', () => {
+    expect(component.badge(market)).toBe('Fatura de janeiro');
+    expect(component.badge(light)).toBe('A pagar');
+    expect(component.badge(rent)).toBeNull();
+    expect(component.actionsFor(market).map(a => a.id)).toEqual(['edit', 'refund', 'delete']);
+    expect(component.actionsFor(light).map(a => a.id)).toEqual(['edit', 'paid', 'delete']);
+  });
+
+  it('filtra por tipo e busca sem acento', () => {
+    component.typeFilter.set('INCOME');
+    expect(component.visible().map(t => t.description)).toEqual(['Salário']);
+    component.typeFilter.set('ALL');
+    component.search.set('salario');
+    expect(component.visible().map(t => t.description).sort()).toEqual(['Aluguel', 'Conta de luz', 'Salário']);
+  });
+
+  it('troca de mês e volta para o atual', () => {
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[aria-label="Mês anterior"]')!.click();
+    expect(txSpy.getMonth).toHaveBeenCalledWith('2026-11');
+    fixture.detectChanges();
+    expect(text()).toContain('Novembro');
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[aria-label="Voltar para o mês atual"]')!.click();
+    expect(component.month()).toBe('2026-12');
+  });
+
+  it('excluir cancela e oferece desfazer', () => {
+    txSpy.cancel.and.returnValue(of(undefined));
+    txSpy.update.and.returnValue(of(light));
+    component.onAction(light, 'delete');
+    expect(txSpy.cancel).toHaveBeenCalledWith(4);
+    expect(snackSpy.open.calls.mostRecent().args[1]).toBe('Desfazer');
+    expect(txSpy.update).toHaveBeenCalledWith(4, jasmine.objectContaining({ status: 'PENDING' }));
+  });
+
+  it('marcar como pago envia o status e a data de pagamento', () => {
+    txSpy.update.and.returnValue(of({ ...light, status: 'PAID' }));
+    component.onAction(light, 'paid');
+    expect(txSpy.update).toHaveBeenCalledWith(4, jasmine.objectContaining({ status: 'PAID', paymentDate: '2026-12-15' }));
+  });
+
+  it('novo lançamento abre o formulário com categorias e contas; se cair em outro mês, avisa', () => {
+    dialogSpy.open.and.returnValue({ afterClosed: () => of(tx(10, { planningMonth: '2027-01', description: 'Tênis' })) } as never);
+    component.openCreate();
+    const [type, config] = dialogSpy.open.calls.mostRecent().args;
+    expect(type).toBe(TransactionFormDialogComponent);
+    expect((config!.data as TransactionFormDialogData).accounts.length).toBe(2);
+    expect(snackSpy.open.calls.mostRecent().args[0]).toBe('Despesa salva em janeiro de 2027.');
+    expect(component.transactions().some(t => t.id === 10)).toBeFalse();
+  });
+
+  describe('estorno (#106)', () => {
+    const purchase = tx(20, { description: 'Posto', amount: 10, financialAccountId: 9, financialAccountName: 'Roxinho', refundedAmount: 0 });
+    const refund = tx(21, { description: 'Estorno: Posto', amount: 10, financialAccountId: 9, financialAccountName: 'Roxinho', refundOfId: 20, referenceDate: '2026-12-12' });
+
+    it('o estorno desconta das saídas, aparece com + e só pode ser excluído', () => {
+      component.transactions.set([{ ...purchase, refundedAmount: 10 }, refund]);
+      expect(component.totalExpense()).toBe(0);
+      expect(component.signedAmount(refund)).toContain('+');
+      expect(component.badge(refund)).toBe('Estorno');
+      expect(component.badge({ ...purchase, refundedAmount: 10 })).toBe('Estornada');
+      expect(component.badge({ ...purchase, refundedAmount: 4 })).toBe('Estorno parcial');
+      expect(component.actionsFor(refund).map(a => a.id)).toEqual(['delete']);
+      expect(component.actionsFor(tx(22, { refund: true, financialAccountId: 9 })).map(a => a.id)).toEqual(['edit', 'delete']);
+      expect(component.totalExpense()).toBe(0);
+      expect(component.actionsFor({ ...purchase, refundedAmount: 10 }).map(a => a.id)).toEqual(['edit', 'delete']);
+    });
+
+    it('registrar estorno abre a janela e, ao salvar, mostra o estorno e o total estornado', () => {
+      component.transactions.set([purchase]);
+      dialogSpy.open.and.returnValue({ afterClosed: () => of({ ...refund, amount: 4 }) } as never);
+      component.onAction(purchase, 'refund');
+      expect(component.transactions().find(t => t.id === 20)!.refundedAmount).toBe(4);
+      expect(component.transactions().some(t => t.id === 21)).toBeTrue();
+      expect(component.totalExpense()).toBe(6);
+    });
+
+    it('excluir o estorno devolve o valor à compra, sem desfazer', () => {
+      component.transactions.set([{ ...purchase, refundedAmount: 10 }, refund]);
+      txSpy.cancel.and.returnValue(of(undefined));
+      component.onAction(refund, 'delete');
+      expect(component.transactions().map(t => t.id)).toEqual([20]);
+      expect(component.transactions()[0].refundedAmount).toBe(0);
+      expect(snackSpy.open.calls.mostRecent().args[0]).toBe('Estorno excluído.');
+    });
+  });
+
+  describe('compra parcelada (#112)', () => {
+    const parcel = tx(30, {
+      description: 'TV', amount: 400, financialAccountId: 9, financialAccountName: 'Roxinho', status: 'PENDING', planningMonth: '2026-12',
+      installmentPurchaseId: 5, installmentNumber: 2, installmentCount: 3, installmentTotalAmount: 1200, installmentPurchaseDate: '2026-11-10'
+    });
+
+    it('mostra o número da parcela e a fatura; parcela futura ainda não pode ser estornada', () => {
+      expect(component.badge(parcel)).toBe('2/3 · fatura de dezembro');
+      expect(component.actionsFor(parcel).map(a => a.id)).toEqual(['edit', 'refund', 'delete']);
+      expect(component.actionsFor({ ...parcel, referenceDate: '2027-01-10' }).map(a => a.id)).toEqual(['edit', 'delete']);
+    });
+
+    it('excluir uma parcela tira a compra inteira e o desfazer manda a compra inteira de volta', () => {
+      component.transactions.set([parcel, tx(31, { ...parcel, id: 31, installmentNumber: 3 }), rent]);
+      txSpy.cancel.and.returnValue(of(undefined));
+      txSpy.update.and.returnValue(of(parcel));
+      snackSpy.open.and.returnValue({ onAction: () => of(undefined) } as never);
+      component.onAction(parcel, 'delete');
+      expect(snackSpy.open.calls.first().args[0]).toBe('"TV" foi excluída (3 parcelas).');
+      expect(txSpy.update).toHaveBeenCalledWith(30, jasmine.objectContaining({ amount: 1200, referenceDate: '2026-11-10', installments: 3 }));
+    });
+  });
+
+  describe('transferências (#127)', () => {
+    it('aparecem no dia, com origem e destino, e não mudam os totais', () => {
+      expect(transferSpy.getMonth).toHaveBeenCalledWith('2026-12');
+      const day = component.groups().find(g => g.date === '2026-12-15')!;
+      expect(day.transfers.map(t => t.id)).toEqual([70]);
+      expect(day.total).toBeCloseTo(-189.9, 2);
+      expect(text()).toContain('Conta salário → Poupança');
+      expect(text()).toContain('Transferência');
+      const before = [component.totalIncome(), component.totalExpense()];
+      expect([component.totalIncome(), component.totalExpense()]).toEqual(before);
+    });
+
+    it('somem no filtro de despesas ou receitas e entram na busca pelo nome da conta', () => {
+      component.typeFilter.set('EXPENSE');
+      expect(component.visibleTransfers().length).toBe(0);
+      component.typeFilter.set('ALL');
+      component.search.set('poupanca');
+      expect(component.visibleTransfers().length).toBe(1);
+      expect(component.visible().length).toBe(0);
+    });
+
+    it('excluir tira da lista', () => {
+      snackSpy.open.and.returnValue({ onAction: () => NEVER } as never);
+      component.onTransferAction(saving, 'delete');
+      expect(transferSpy.delete).toHaveBeenCalledWith(70);
+      expect(component.transfers().length).toBe(0);
+      expect(transferSpy.create).not.toHaveBeenCalled();
+    });
+
+    it('o desfazer da exclusão cria a transferência de novo', () => {
+      component.onTransferAction(saving, 'delete');
+      expect(transferSpy.create).toHaveBeenCalledWith(jasmine.objectContaining({ fromAccountId: 8, toAccountId: 6, amount: 500, transferDate: '2026-12-15' }));
+    });
+
+    it('"Transferência" no novo lançamento abre a janela de transferência', () => {
+      dialogSpy.open.and.returnValues(
+        { afterClosed: () => of(OPEN_TRANSFER) } as never,
+        { afterClosed: () => of(undefined) } as never
+      );
+      component.openCreate();
+      expect(dialogSpy.open.calls.mostRecent().args[0]).toBe(TransferDialogComponent);
+    });
+  });
+
+  describe('filtro de categoria vindo do gráfico (#128)', () => {
+    const food = tx(6, { description: 'Feira', amount: 80, categoryId: 4, categoryName: 'Feira e mercado' });
+
+    beforeEach(() => {
+      component.applyQueryParams(convertToParamMap({ month: '2026-11', category: '4' }));
+      component.transactions.set([salary, rent, food]);
+      fixture.detectChanges();
+    });
+
+    it('abre no mês e na categoria pedidos, só com despesas e sem transferências', () => {
+      expect(component.month()).toBe('2026-11');
+      expect(component.typeFilter()).toBe('EXPENSE');
+      expect(component.visible().map(t => t.id)).toEqual([6]);
+      expect(component.visibleTransfers()).toEqual([]);
+      expect(text()).toContain('Feira e mercado');
+      expect(text()).not.toContain('Aluguel');
+    });
+
+    it('o chip da categoria tira o filtro', () => {
+      const router = TestBed.inject(Router);
+      spyOn(router, 'navigate').and.resolveTo(true);
+      (fixture.nativeElement.querySelector('.category-chip') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(component.categoryFilter()).toBeNull();
+      expect(router.navigate).toHaveBeenCalledWith([], jasmine.objectContaining({ queryParams: { category: null } }));
+      component.typeFilter.set('ALL');
+      expect(component.visible().map(t => t.id).sort()).toEqual([1, 2, 6]);
+    });
+
+    it('ignora mês ou categoria inválidos', () => {
+      component.categoryFilter.set(null);
+      component.applyQueryParams(convertToParamMap({ month: '2026-13', category: 'abc' }));
+      expect(component.month()).toBe('2026-11');
+      expect(component.categoryFilter()).toBeNull();
+    });
+  });
+});

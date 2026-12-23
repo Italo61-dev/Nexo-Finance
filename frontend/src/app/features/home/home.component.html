@@ -1,0 +1,259 @@
+<div class="home">
+  <header class="hero">
+    <p class="hero-date">{{ todayLabel() }}</p>
+    <h1>Início</h1>
+  </header>
+
+  @if (loading()) {
+    <div class="grid" aria-busy="true" aria-label="Carregando o resumo">
+      <section class="panel skeleton"></section>
+      <section class="panel skeleton"></section>
+    </div>
+  } @else if (loadError()) {
+    <section class="panel message" role="alert">
+      <mat-icon>cloud_off</mat-icon>
+      <div>
+        <p class="message-title">Não foi possível carregar</p>
+        <p class="message-text">{{ loadError() }}</p>
+      </div>
+      <button type="button" class="ghost-btn" (click)="load()">Tentar de novo</button>
+    </section>
+  } @else if (isEmpty()) {
+    <section class="panel welcome">
+      <span class="welcome-icon"><mat-icon>account_balance_wallet</mat-icon></span>
+      <h2>Comece pela sua carteira</h2>
+      <p>Adicione suas contas, cartões e dinheiro em espécie. Depois é só registrar os lançamentos.</p>
+      <a routerLink="/accounts" class="primary-btn">
+        <mat-icon>add</mat-icon>
+        Adicionar à carteira
+      </a>
+    </section>
+  } @else {
+    <div class="grid">
+      <!-- Mês -->
+      <section class="panel month" aria-labelledby="monthTitle">
+        <div class="panel-head">
+          <h2 id="monthTitle">{{ monthTitle }}</h2>
+          <a routerLink="/transactions" class="link">Ver lançamentos</a>
+        </div>
+        <div class="month-grid">
+          <div class="figure">
+            <span class="figure-label">Entradas</span>
+            <strong class="income">{{ money(monthIncome()) }}</strong>
+          </div>
+          <div class="figure">
+            <span class="figure-label">Saídas</span>
+            <strong class="expense">{{ money(monthExpense()) }}</strong>
+          </div>
+          <div class="figure">
+            <span class="figure-label">Saldo</span>
+            <strong [class.expense]="monthBalance() < 0">{{ money(monthBalance()) }}</strong>
+          </div>
+        </div>
+        @if (pendingCount() > 0) {
+          <p class="pending"><mat-icon aria-hidden="true">schedule</mat-icon>{{ pendingCount() }} {{ pendingCount() === 1 ? 'conta a pagar' : 'contas a pagar' }} neste mês</p>
+        }
+      </section>
+
+      @if (report(); as rep) {
+        <!-- Gastos por categoria (#128) -->
+        <section class="panel spending" aria-labelledby="spendingTitle">
+          <div class="panel-head">
+            <h2 id="spendingTitle">Gastos por categoria</h2>
+            @if (rep.categories.length > 0) {
+              <span class="panel-total">{{ money(rep.totalExpense) }}</span>
+            }
+          </div>
+          @if (rep.categories.length === 0) {
+            <div class="inline-empty">
+              <mat-icon>bar_chart</mat-icon>
+              <p>Nenhum gasto em {{ monthTitle.toLowerCase() }} ainda. Quando lançar despesas, você vê aqui onde o dinheiro está indo.</p>
+            </div>
+          } @else {
+            <nexo-category-bars [categories]="rep.categories" (pick)="openCategory($event)" [ariaLabel]="'Gastos de ' + monthTitle.toLowerCase() + ' por categoria'" />
+            <p class="chart-hint">Toque numa categoria para ver os lançamentos.</p>
+          }
+        </section>
+
+        <!-- Últimos 6 meses (#128) -->
+        <section class="panel trend" aria-labelledby="trendTitle">
+          <div class="panel-head">
+            <h2 id="trendTitle">Últimos 6 meses</h2>
+          </div>
+          @if (hasHistory()) {
+            <nexo-month-columns [months]="rep.months" />
+          } @else {
+            <div class="inline-empty">
+              <mat-icon>show_chart</mat-icon>
+              <p>Ainda não há entradas nem saídas para comparar os meses.</p>
+            </div>
+          }
+        </section>
+      }
+
+      <!-- Tetos -->
+      <section class="panel budgets" aria-labelledby="budgetsTitle">
+        <div class="panel-head">
+          <h2 id="budgetsTitle">Tetos do mês</h2>
+          @if (budgetCount() > 0) {
+            <a routerLink="/budgets" class="link">Ver todos</a>
+          }
+        </div>
+
+        @if (budgetCount() === 0) {
+          <div class="inline-empty">
+            <mat-icon>savings</mat-icon>
+            <p>Defina quanto quer gastar por categoria e receba um aviso antes de passar do limite.</p>
+            <a routerLink="/budgets" class="link">Definir tetos</a>
+          </div>
+        } @else {
+          <p class="budget-total" [class.over]="budgetRemaining() < 0">
+            {{ budgetRemaining() < 0 ? 'Passou ' + money(-budgetRemaining()) + ' do planejado' : 'Ainda pode gastar ' + money(budgetRemaining()) }}
+          </p>
+          <ul class="budget-list" role="list">
+            @for (detail of topBudgets(); track detail.budget.id) {
+              <li class="budget" [attr.data-status]="detail.alertStatus">
+                <div class="budget-line">
+                  <span class="budget-name">{{ detail.budget.categoryName }}</span>
+                  @if (detail.alertStatus !== 'NORMAL') {
+                    <span class="budget-badge">{{ budgetStatus(detail) }}</span>
+                  }
+                  <span class="budget-left">{{ budgetLeft(detail) }}</span>
+                </div>
+                <div class="budget-bar" role="progressbar" [attr.aria-label]="'Uso do teto de ' + detail.budget.categoryName"
+                     [attr.aria-valuenow]="detail.reachedPercentage" aria-valuemin="0" aria-valuemax="100">
+                  <span [style.width.%]="budgetWidth(detail)"></span>
+                </div>
+                <span class="budget-meta">{{ money(detail.spentAmount) }} de {{ money(detail.budget.limitAmount) }}</span>
+              </li>
+            }
+          </ul>
+        }
+      </section>
+
+      <!-- Compromissos futuros (#86) -->
+      @if (commitments(); as months) {
+        <section class="panel future" aria-labelledby="futureTitle">
+          <div class="panel-head">
+            <h2 id="futureTitle">Próximos meses</h2>
+            <a routerLink="/budgets" class="link">Ver tetos</a>
+          </div>
+          @if (months.length === 0) {
+            <div class="inline-empty">
+              <mat-icon>event_available</mat-icon>
+              <p>Nada comprometido nos próximos meses. Parcelas e contas lançadas para frente aparecem aqui.</p>
+            </div>
+          } @else {
+            <p class="future-total">
+              <strong>{{ money(commitmentTotal()) }}</strong> já comprometidos daqui para frente
+            </p>
+            <ul class="future-list" role="list">
+              @for (month of visibleCommitments(); track month.planningMonth) {
+                <li>
+                  <a class="future-month" [routerLink]="['/budgets']" [queryParams]="{ month: month.planningMonth }"
+                     [attr.aria-label]="'Ver tetos de ' + commitmentMonthLabel(month.planningMonth) + ': ' + money(month.totalAmount) + ' comprometidos'">
+                    <span class="future-name">{{ commitmentMonthLabel(month.planningMonth) }}</span>
+                    <strong class="future-amount">{{ money(month.totalAmount) }}</strong>
+                    <mat-icon class="future-chevron" aria-hidden="true">chevron_right</mat-icon>
+                  </a>
+                </li>
+              }
+            </ul>
+            @if (months.length > commitmentVisible) {
+              <button type="button" class="future-more" (click)="showAllCommitments.set(!showAllCommitments())"
+                      [attr.aria-expanded]="showAllCommitments()">
+                @if (showAllCommitments()) {
+                  Mostrar menos <mat-icon aria-hidden="true">expand_less</mat-icon>
+                } @else {
+                  Ver mais {{ months.length - commitmentVisible }} {{ months.length - commitmentVisible === 1 ? 'mês' : 'meses' }} <mat-icon aria-hidden="true">expand_more</mat-icon>
+                }
+              </button>
+            }
+          }
+        </section>
+      }
+
+      <!-- Faturas -->
+      <section class="panel invoices" aria-labelledby="invoicesTitle">
+        <div class="panel-head">
+          <h2 id="invoicesTitle">Próximas faturas</h2>
+          @if (invoices().length > 0) {
+            <span class="panel-hint">Limite total {{ totalLimitLabel() }}</span>
+          }
+        </div>
+
+        @if (invoices().length === 0) {
+          <div class="inline-empty">
+            <mat-icon>credit_card</mat-icon>
+            <p>Nenhum cartão de crédito. Cadastre um para acompanhar fechamento e vencimento.</p>
+            <a routerLink="/accounts" class="link">Adicionar cartão</a>
+          </div>
+        } @else {
+          <ul class="invoice-list" role="list" #invoiceTrack [class.carousel]="invoices().length > 1"
+              (scroll)="onInvoiceScroll(invoiceTrack)" aria-label="Faturas dos cartões">
+            @for (invoice of invoices(); track invoice.card.accountId; let i = $index) {
+              <li class="invoice" [attr.aria-label]="'Fatura ' + (i + 1) + ' de ' + invoices().length">
+                <button type="button" class="invoice-open" (click)="openInvoice(invoice.card)"
+                        [attr.aria-label]="'Abrir fatura do cartão ' + invoice.card.name">
+                  <span class="invoice-tile-wrap">
+                    <nexo-invoice-tile [card]="invoice.card" [invoice]="invoice.card.nextInvoice ?? null" />
+                  </span>
+                  <span class="invoice-foot" aria-hidden="true">Ver fatura <mat-icon>chevron_right</mat-icon></span>
+                </button>
+              </li>
+            }
+          </ul>
+          @if (invoices().length > 1) {
+            <div class="carousel-nav">
+              <button type="button" class="carousel-arrow" (click)="scrollInvoices(invoiceTrack, -1)"
+                      [disabled]="invoiceIndex() === 0" aria-label="Fatura anterior">
+                <mat-icon>chevron_left</mat-icon>
+              </button>
+              <span class="carousel-dots" aria-hidden="true">
+                @for (invoice of invoices(); track invoice.card.accountId; let i = $index) {
+                  <span class="dot" [class.active]="i === invoiceIndex()"></span>
+                }
+              </span>
+              <button type="button" class="carousel-arrow" (click)="scrollInvoices(invoiceTrack, 1)"
+                      [disabled]="invoiceIndex() === invoices().length - 1" aria-label="Próxima fatura">
+                <mat-icon>chevron_right</mat-icon>
+              </button>
+            </div>
+          }
+        }
+      </section>
+
+      <!-- Carteira -->
+      <section class="panel wallet" aria-labelledby="walletTitle">
+        <div class="panel-head">
+          <h2 id="walletTitle">Sua carteira</h2>
+          <a routerLink="/accounts" class="link">Ver tudo</a>
+        </div>
+        @if (hasBalanceAccounts()) {
+          <p class="wallet-total">
+            <span>Você tem hoje</span>
+            <strong [class.expense]="totalBalance() < 0">{{ money(totalBalance()) }}</strong>
+          </p>
+        }
+        <ul class="wallet-list" role="list">
+          @for (item of walletItems().slice(0, 5); track item.id) {
+            <li>
+              <span class="type-icon" [attr.data-type]="item.type"><mat-icon>{{ item.icon }}</mat-icon></span>
+              <span class="wallet-label">{{ item.name }}</span>
+              @if (item.value !== null) {
+                <span class="wallet-value" [class.expense]="item.value < 0">
+                  {{ money(item.value) }}
+                  @if (item.caption) { <small>{{ item.caption }}</small> }
+                </span>
+              }
+            </li>
+          }
+        </ul>
+        @if (walletItems().length > 5) {
+          <a routerLink="/accounts" class="wallet-more">Mais {{ walletItems().length - 5 }} na carteira</a>
+        }
+      </section>
+
+    </div>
+  }
+</div>

@@ -1,0 +1,872 @@
+@use '@angular/material' as mat;
+
+/* ==========================================================================
+   Nexo Finance — Design Tokens & Theme Variables
+   Inspirado no Banco Next / Fintech Verde Esmeralda
+   ========================================================================== */
+
+:root {
+  /* Paleta Institucional Principal (Next / Verde Esmeralda) */
+  --nexo-primary: #00A859;
+  --nexo-primary-hover: #00BF65;
+  --nexo-primary-dark: #006B3C;
+  --nexo-primary-light: #E6F7EF;
+  --nexo-primary-glow: rgba(0, 168, 89, 0.25);
+  --nexo-neon: #1BF089;
+
+  /* Semântica e Feedback */
+  --nexo-success: #00A859;
+  --nexo-success-bg: rgba(0, 168, 89, 0.12);
+  --nexo-danger: #E53935;
+  --nexo-danger-bg: rgba(229, 57, 53, 0.12);
+  --nexo-warning: #F59E0B;
+  --nexo-warning-bg: rgba(245, 158, 11, 0.12);
+  --nexo-info: #3B82F6;
+  --nexo-info-bg: rgba(59, 130, 246, 0.12);
+
+  /* Tipografia */
+  --nexo-font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+
+  /* Bordas e Raios */
+  --nexo-radius-xs: 4px;
+  --nexo-radius-sm: 8px;
+  --nexo-radius-md: 12px;
+  --nexo-radius-lg: 16px;
+  --nexo-radius-xl: 20px;
+  --nexo-radius-full: 9999px;
+
+  /* Transições Suaves */
+  --nexo-transition-fast: 0.15s ease-in-out;
+  --nexo-transition-normal: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  --nexo-transition-slow: 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Modo Escuro Padrão Oficial Fintech (Dark Theme) */
+:root, [data-theme="dark"], body.dark-theme {
+  --nexo-background: #0B1210;
+  --nexo-surface: #131A17;
+  --nexo-surface-secondary: #1A2420;
+  --nexo-surface-hover: #22302A;
+  --nexo-border: #23302A;
+  --nexo-border-subtle: #1C2723;
+  --nexo-text-primary: #F2F7F4;
+  --nexo-text-secondary: #A0B2AA;
+  --nexo-text-muted: #6B7D75;
+  --nexo-card-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --nexo-card-shadow-hover: 0 12px 32px rgba(0, 0, 0, 0.6);
+  --nexo-sidebar-bg: #101614;
+  --nexo-sidebar-border: #1C2723;
+  --nexo-topbar-bg: rgba(19, 26, 23, 0.9);
+  /* Gráficos (#128): azul × laranja, testados para daltonismo; o verde/vermelho do app não separa bem. */
+  --chart-income: #338CED;
+  --chart-expense: #E76624;
+  --chart-muted: #4A5852;
+  --chart-grid: #222C28;
+  --chart-axis: #3A4842;
+  --chart-hover: rgba(255, 255, 255, 0.04);
+}
+
+/* Modo Claro Opcional (Light Theme) */
+[data-theme="light"], body.light-theme {
+  --nexo-background: #F7F9F8;
+  --nexo-surface: #FFFFFF;
+  --nexo-surface-secondary: #F0F4F2;
+  --nexo-surface-hover: #E9EFEF;
+  --nexo-border: #E2E8E5;
+  --nexo-border-subtle: #EDF2EF;
+  --nexo-text-primary: #0F1F17;
+  --nexo-text-secondary: #5A6B63;
+  --nexo-text-muted: #8E9F97;
+  --nexo-card-shadow: 0 8px 24px rgba(15, 31, 23, 0.05);
+  --nexo-card-shadow-hover: 0 12px 32px rgba(15, 31, 23, 0.09);
+  --nexo-sidebar-bg: #FFFFFF;
+  --nexo-sidebar-border: #E2E8E5;
+  --nexo-topbar-bg: rgba(255, 255, 255, 0.9);
+  --chart-income: #257DE0;
+  --chart-expense: #F47230;
+  --chart-muted: #B4C0BA;
+  --chart-grid: #EDF1EF;
+  --chart-axis: #C9D2CD;
+  --chart-hover: rgba(15, 31, 23, 0.04);
+}
+
+/* ==========================================================================
+   Configuração do Angular Material
+   ========================================================================== */
+
+html {
+  @include mat.theme((
+    color: (
+      theme-type: light,
+      primary: mat.$azure-palette,
+      tertiary: mat.$blue-palette,
+    ),
+    typography: 'Plus Jakarta Sans',
+    density: 0,
+  ));
+}
+
+html, body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  font-family: var(--nexo-font-family);
+  background-color: var(--nexo-background);
+  color: var(--nexo-text-primary);
+  overflow-x: hidden;
+  transition: background-color var(--nexo-transition-normal), color var(--nexo-transition-normal);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+*, *::before, *::after {
+  box-sizing: inherit;
+}
+
+/* Padronização de Ícones Angular Material */
+.mat-icon,
+mat-icon {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  vertical-align: middle !important;
+  line-height: 1 !important;
+  flex-shrink: 0;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+}
+
+/* Scrollbar Personalizada e Moderna */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--nexo-border);
+  border-radius: var(--nexo-radius-full);
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--nexo-text-muted);
+}
+
+/* ==========================================================================
+   Classes Utilitárias do Design System
+   ========================================================================== */
+
+/* Tipografia */
+.font-display {
+  font-family: var(--nexo-font-family);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.text-gradient-primary {
+  background: linear-gradient(135deg, var(--nexo-primary) 0%, var(--nexo-neon) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Botões do Angular Material com alinhamento flex e ícones */
+.mat-mdc-button-base {
+  .mdc-button__label {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 0.5rem;
+    vertical-align: middle;
+    font-family: var(--nexo-font-family) !important;
+  }
+
+  mat-icon {
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+    line-height: 20px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+}
+
+/* Cards do Material adaptados aos tokens do tema */
+body.dark-theme .mat-mdc-card,
+[data-theme="dark"] .mat-mdc-card {
+  background-color: var(--nexo-surface) !important;
+  color: var(--nexo-text-primary) !important;
+  border: 1px solid var(--nexo-border) !important;
+  box-shadow: var(--nexo-card-shadow) !important;
+}
+
+body.dark-theme .mat-mdc-paginator,
+[data-theme="dark"] .mat-mdc-paginator {
+  background-color: var(--nexo-surface) !important;
+  color: var(--nexo-text-primary) !important;
+}
+
+body.dark-theme .mat-mdc-table,
+[data-theme="dark"] .mat-mdc-table {
+  background-color: var(--nexo-surface) !important;
+  color: var(--nexo-text-primary) !important;
+}
+
+/* Angular Material Form Fields e Inputs no Modo Escuro */
+body.dark-theme .mat-mdc-form-field,
+[data-theme="dark"] .mat-mdc-form-field {
+  .mdc-text-field--outlined {
+    background-color: var(--nexo-surface) !important;
+
+    .mdc-notched-outline__leading,
+    .mdc-notched-outline__notch,
+    .mdc-notched-outline__trailing {
+      border-color: var(--nexo-border) !important;
+    }
+
+    // Previne qualquer listra vertical ou corte horizontal indesejado nas peças do outline
+    .mdc-notched-outline__notch {
+      border-left: none !important;
+      border-right: none !important;
+    }
+
+    .mdc-notched-outline__leading {
+      border-right: none !important;
+    }
+
+    .mdc-notched-outline__trailing {
+      border-left: none !important;
+    }
+
+    .mdc-notched-outline--notched .mdc-notched-outline__notch {
+      border-top: none !important;
+    }
+
+    &:hover:not(.mdc-text-field--disabled) {
+      .mdc-notched-outline__leading,
+      .mdc-notched-outline__notch,
+      .mdc-notched-outline__trailing {
+        border-color: var(--nexo-text-muted) !important;
+      }
+    }
+
+    &.mdc-text-field--focused {
+      .mdc-notched-outline__leading,
+      .mdc-notched-outline__notch,
+      .mdc-notched-outline__trailing {
+        border-color: var(--nexo-primary) !important;
+      }
+    }
+  }
+
+  input.mat-mdc-input-element {
+    color: var(--nexo-text-primary) !important;
+    caret-color: var(--nexo-primary) !important;
+  }
+
+  .mat-mdc-floating-label {
+    color: var(--nexo-text-secondary) !important;
+  }
+
+  mat-icon {
+    color: var(--nexo-text-muted) !important;
+  }
+}
+
+
+/*
+ * Diálogos responsivos pelo CSS (acompanham a largura da tela em tempo real):
+ * - .nexo-sheet: janela centralizada no computador; "gaveta" presa embaixo no celular.
+ * - .nexo-sheet-full: janela centralizada no computador; tela cheia no celular.
+ */
+.nexo-sheet,
+.nexo-sheet-full {
+  max-width: calc(100vw - 2rem) !important;
+}
+
+.nexo-sheet .mat-mdc-dialog-surface,
+.nexo-sheet-full .mat-mdc-dialog-surface {
+  border-radius: var(--nexo-radius-xl) !important;
+  overflow: hidden;
+}
+
+@media (max-width: 600px) {
+  .cdk-global-overlay-wrapper:has(> .nexo-sheet) {
+    align-items: flex-end !important;
+  }
+
+  .nexo-sheet,
+  .nexo-sheet-full {
+    width: 100vw !important;
+    max-width: 100vw !important;
+  }
+
+  .nexo-sheet .mat-mdc-dialog-surface {
+    border-radius: 24px 24px 0 0 !important;
+  }
+
+  .nexo-sheet-full {
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+  }
+
+  .nexo-sheet-full .mat-mdc-dialog-surface {
+    border-radius: 0 !important;
+  }
+}
+
+/* Painel da lista de escolha (nexo-select): fica fora do componente, no overlay */
+.nexo-select-panel {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  max-height: min(320px, 50vh);
+  overflow-y: auto;
+  border-radius: 14px;
+  border: 1px solid var(--nexo-border);
+  background: var(--nexo-surface-elevated, var(--nexo-surface));
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+  animation: nexo-select-in 0.14s ease-out;
+  outline: none;
+
+  .nexo-select-option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    color: var(--nexo-text-primary);
+    font-size: 0.95rem;
+    cursor: pointer;
+    user-select: none;
+
+    &.active {
+      background: var(--nexo-surface-hover);
+    }
+
+    &.selected {
+      color: var(--nexo-primary);
+      font-weight: 600;
+    }
+
+    &.disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+  }
+
+  .opt-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    flex-shrink: 0;
+    border-radius: 9px;
+    background: var(--nexo-surface-hover);
+    color: var(--nexo-text-secondary);
+
+    mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
+  }
+
+  .selected .opt-icon {
+    background: var(--nexo-primary-glow);
+    color: var(--nexo-primary);
+  }
+
+  .opt-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .opt-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .opt-hint {
+    font-size: 0.8rem;
+    font-weight: 400;
+    color: var(--nexo-text-muted);
+  }
+
+  .check {
+    font-size: 20px;
+    width: 20px;
+    height: 20px;
+    color: var(--nexo-primary);
+  }
+}
+
+@keyframes nexo-select-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nexo-select-panel {
+    animation: none;
+  }
+}
+
+/* Calendário (nexo-date-picker): mesmo visual da lista de escolha */
+.nexo-date-panel {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--nexo-border);
+  background: var(--nexo-surface-elevated, var(--nexo-surface));
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+  animation: nexo-select-in 0.14s ease-out;
+
+  .shortcuts {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .shortcut {
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--nexo-border);
+    background: transparent;
+    color: var(--nexo-text-secondary);
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--nexo-surface-hover);
+    }
+
+    &.active {
+      border-color: transparent;
+      background: var(--nexo-primary-glow);
+      color: var(--nexo-primary);
+    }
+  }
+
+  .cal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+
+  .cal-title {
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: var(--nexo-text-primary);
+  }
+
+  .cal-nav {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--nexo-text-secondary);
+    cursor: pointer;
+
+    &:hover {
+      background: var(--nexo-surface-hover);
+      color: var(--nexo-text-primary);
+    }
+  }
+
+  .cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 2px;
+  }
+
+  .weekday {
+    padding: 6px 0;
+    text-align: center;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--nexo-text-muted);
+  }
+
+  .day {
+    height: 38px;
+    width: 100%;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--nexo-text-primary);
+    font: inherit;
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--nexo-surface-hover);
+    }
+
+    &.outside {
+      color: var(--nexo-text-muted);
+      opacity: 0.55;
+    }
+
+    &.today {
+      box-shadow: inset 0 0 0 1px var(--nexo-primary);
+      color: var(--nexo-primary);
+      font-weight: 700;
+    }
+
+    &.selected {
+      background: var(--nexo-primary);
+      color: #fff;
+      font-weight: 700;
+      box-shadow: none;
+      opacity: 1;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--nexo-primary);
+      outline-offset: 1px;
+    }
+  }
+}
+
+/*
+ * Mensagens rápidas (snackbar) de todo o app: cartão do tema, ícone pelo tipo e ação em pílula.
+ * Tipos pelo panelClass: snackbar-success, snackbar-danger, snackbar-warning (teto perto),
+ * snackbar-danger-alert (teto estourado). Sem classe: informação.
+ */
+.mat-mdc-snack-bar-container {
+  --mdc-snackbar-container-color: var(--nexo-surface);
+  --mat-snack-bar-container-color: var(--nexo-surface);
+  --mdc-snackbar-supporting-text-color: var(--nexo-text-primary);
+  --mat-snack-bar-supporting-text-color: var(--nexo-text-primary);
+  --mdc-snackbar-supporting-text-font: var(--nexo-font-family);
+  --mdc-snackbar-supporting-text-size: 14px;
+  --mdc-snackbar-supporting-text-weight: 600;
+  --mdc-snackbar-container-shape: 16px;
+  --mat-snack-bar-button-color: var(--nexo-primary);
+  --snack-accent: var(--nexo-primary);
+  --snack-accent-bg: var(--nexo-success-bg);
+  --snack-icon: 'info';
+
+  margin: 12px !important;
+
+  .mdc-snackbar__surface {
+    position: relative;
+    min-width: 0 !important;
+    width: min(420px, calc(100vw - 24px));
+    max-width: none !important;
+    padding: 6px 6px 6px 12px !important;
+    border: 1px solid var(--nexo-border);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22), 0 2px 6px rgba(0, 0, 0, 0.12) !important;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+  }
+
+  /* Ícone do tipo, numa bolinha colorida */
+  .mdc-snackbar__surface::before {
+    content: var(--snack-icon);
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    background: var(--snack-accent-bg);
+    color: var(--snack-accent);
+    font-family: 'Material Icons';
+    font-size: 19px;
+    line-height: 1;
+    font-feature-settings: 'liga';
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .mat-mdc-snack-bar-label {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 0 !important;
+    line-height: 1.35;
+  }
+
+  .mat-mdc-simple-snack-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .mat-mdc-snack-bar-actions {
+    flex-shrink: 0;
+    margin: 0 !important;
+  }
+
+  .mat-mdc-snack-bar-action,
+  .mat-mdc-snack-bar-actions .mat-mdc-button-base {
+    min-width: 0;
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 999px !important;
+    font-family: var(--nexo-font-family);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0;
+    color: var(--snack-accent) !important;
+    background: var(--snack-accent-bg);
+  }
+}
+
+.mat-mdc-snack-bar-container.snackbar-success {
+  --snack-icon: 'check_circle';
+}
+
+.mat-mdc-snack-bar-container.snackbar-danger {
+  --snack-accent: var(--nexo-danger);
+  --snack-accent-bg: var(--nexo-danger-bg);
+  --snack-icon: 'error';
+}
+
+/* Aviso de teto (ex.: "Alimentação chegou a 85% do teto") */
+.mat-mdc-snack-bar-container.snackbar-warning {
+  --snack-accent: var(--nexo-warning);
+  --snack-accent-bg: var(--nexo-warning-bg);
+  --snack-icon: 'warning_amber';
+}
+
+/* Teto estourado */
+.mat-mdc-snack-bar-container.snackbar-danger-alert {
+  --snack-accent: var(--nexo-danger);
+  --snack-accent-bg: var(--nexo-danger-bg);
+  --snack-icon: 'report';
+
+  .mdc-snackbar__surface {
+    border-color: color-mix(in srgb, var(--nexo-danger) 45%, var(--nexo-border));
+  }
+}
+
+/* Celular e tablet: a mensagem fica acima da barra de navegação de baixo */
+@media (max-width: 1024px) {
+  body:has(.bottom-nav) .cdk-global-overlay-wrapper:has(.mat-mdc-snack-bar-container) {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
+    box-sizing: border-box;
+  }
+}
+
+/* Painel do sino de alertas (fica fora do componente, no overlay) */
+.mat-mdc-menu-panel.alerts-menu {
+  width: min(360px, calc(100vw - 24px));
+  max-width: none;
+  border-radius: var(--nexo-radius-lg);
+  background: var(--nexo-surface);
+  border: 1px solid var(--nexo-border);
+
+  .mat-mdc-menu-content {
+    padding: 0;
+  }
+
+  .alerts-panel {
+    font-family: var(--nexo-font-family);
+    color: var(--nexo-text-primary);
+  }
+
+  .alerts-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 14px 16px 10px;
+  }
+
+  .alerts-title {
+    font-size: 15px;
+    font-weight: 700;
+  }
+
+  .alerts-link {
+    padding: 4px 0;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--nexo-primary);
+    background: none;
+    border: none;
+    cursor: pointer;
+  }
+
+  .alerts-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    padding: 16px 24px 24px;
+    font-size: 13px;
+    text-align: center;
+    color: var(--nexo-text-muted);
+
+    mat-icon {
+      font-size: 28px;
+      width: 28px;
+      height: 28px;
+    }
+  }
+
+  .alerts-scroll {
+    max-height: min(460px, 65vh);
+    padding-bottom: 6px;
+    overflow-y: auto;
+  }
+
+  .alerts-section {
+    margin: 0;
+    padding: 10px 16px 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--nexo-text-muted);
+    border-top: 1px solid var(--nexo-border-subtle);
+  }
+
+  .alerts-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .alerts-section + .alerts-list .alert-item:first-child {
+    border-top: none;
+  }
+
+  .alert-item {
+    --tone: var(--nexo-warning);
+    --tone-bg: var(--nexo-warning-bg);
+    display: flex;
+    align-items: center;
+    border-top: 1px solid var(--nexo-border-subtle);
+
+    &[data-status='LIMIT_REACHED'],
+    &[data-status='EXCEEDED'],
+    &[data-status='OVERDUE'] {
+      --tone: var(--nexo-danger);
+      --tone-bg: var(--nexo-danger-bg);
+    }
+  }
+
+  .alert-open {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+    padding: 10px 8px 10px 16px;
+    font: inherit;
+    text-align: left;
+    color: inherit;
+    background: none;
+    border: none;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--nexo-surface-hover);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--nexo-primary);
+      outline-offset: -2px;
+    }
+  }
+
+  .alert-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 34px;
+    height: 34px;
+    color: var(--tone);
+    background: var(--tone-bg);
+    border-radius: var(--nexo-radius-md);
+
+    mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+    }
+  }
+
+  .alert-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .alert-message {
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--nexo-text-secondary);
+  }
+
+  .unread .alert-message {
+    font-weight: 700;
+    color: var(--nexo-text-primary);
+  }
+
+  .alert-meta {
+    font-size: 12px;
+    color: var(--nexo-text-muted);
+  }
+
+  .alert-read {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 34px;
+    height: 34px;
+    margin-right: 10px;
+    color: var(--nexo-text-muted);
+    background: none;
+    border: none;
+    border-radius: 999px;
+    cursor: pointer;
+
+    &:hover {
+      color: var(--nexo-primary);
+      background: var(--nexo-surface-hover);
+    }
+
+    mat-icon {
+      font-size: 20px;
+      width: 20px;
+      height: 20px;
+    }
+  }
+}

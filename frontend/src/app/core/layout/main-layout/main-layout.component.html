@@ -1,0 +1,324 @@
+<div class="layout-wrapper" [class.sidebar-collapsed]="isSidebarCollapsed()">
+  <!-- Backdrop Mobile -->
+  @if (isMobileMenuOpen()) {
+    <div class="mobile-backdrop" (click)="closeMobileMenu()"></div>
+  }
+
+  <!-- Sidebar Lateral -->
+  <aside class="layout-sidebar" [class.mobile-open]="isMobileMenuOpen()">
+    <div class="sidebar-header">
+      <div class="brand-logo" routerLink="/home">
+        <!-- Ícone Vetorial SVG da Marca Nexo Finance -->
+        <svg class="brand-icon" viewBox="0 0 40 40" width="36" height="36" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="nexoGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#006B3C" />
+              <stop offset="40%" stop-color="#00A859" />
+              <stop offset="100%" stop-color="#1BF089" />
+            </linearGradient>
+            <linearGradient id="nexoGradDiag" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#1BF089" />
+              <stop offset="100%" stop-color="#006B3C" />
+            </linearGradient>
+          </defs>
+          <rect width="40" height="40" rx="10" fill="#0E1613" />
+          <g transform="translate(6, 6) scale(0.28)">
+            <rect x="15" y="15" width="20" height="70" rx="10" fill="url(#nexoGrad)" />
+            <path d="M 22 20 C 27 14 36 14 42 21 L 76 68 C 81 75 75 84 66 82 L 61 80 L 21 28 C 18 24 19 21 22 20 Z" fill="url(#nexoGradDiag)" />
+            <rect x="65" y="15" width="20" height="70" rx="10" fill="url(#nexoGrad)" />
+            <circle cx="75" cy="25" r="6" fill="#FFFFFF" />
+          </g>
+        </svg>
+
+        @if (!isSidebarCollapsed()) {
+          <div class="brand-name">
+            <span class="nexo-title">Nexo</span>
+            <span class="nexo-subtitle">Finance</span>
+          </div>
+        }
+      </div>
+
+      <button
+        type="button"
+        class="collapse-toggle-button desktop-only"
+        (click)="toggleSidebarCollapse()"
+        [matTooltip]="isSidebarCollapsed() ? 'Expandir barra lateral' : 'Recolher barra lateral'"
+      >
+        <mat-icon>{{ isSidebarCollapsed() ? 'chevron_right' : 'chevron_left' }}</mat-icon>
+      </button>
+    </div>
+
+    <!-- Navegação -->
+    <nav class="sidebar-nav">
+      <div class="nav-section-title" [class.visually-hidden]="isSidebarCollapsed()">
+        <span>Menu Principal</span>
+      </div>
+
+      <a
+        routerLink="/home"
+        routerLinkActive="active"
+        [routerLinkActiveOptions]="{ exact: true }"
+        class="nav-item"
+        (click)="closeMobileMenu()"
+      >
+        <mat-icon class="nav-icon">dashboard</mat-icon>
+        @if (!isSidebarCollapsed()) {
+          <span class="nav-label">Início / Resumo</span>
+        }
+      </a>
+
+      <a
+        routerLink="/transactions"
+        routerLinkActive="active"
+        class="nav-item"
+        (click)="closeMobileMenu()"
+      >
+        <mat-icon class="nav-icon">receipt_long</mat-icon>
+        @if (!isSidebarCollapsed()) {
+          <span class="nav-label">Lançamentos</span>
+        }
+      </a>
+
+      <a
+        routerLink="/budgets"
+        routerLinkActive="active"
+        class="nav-item"
+        (click)="closeMobileMenu()"
+      >
+        <mat-icon class="nav-icon">savings</mat-icon>
+        @if (!isSidebarCollapsed()) {
+          <span class="nav-label">Tetos</span>
+        }
+        @if (alertStore.unreadCount() > 0) {
+          <span class="nav-dot" [attr.aria-label]="alertStore.unreadCount() + ' alertas não lidos'"></span>
+        }
+      </a>
+
+      <a
+        routerLink="/categories"
+        routerLinkActive="active"
+        class="nav-item"
+        (click)="closeMobileMenu()"
+      >
+        <mat-icon class="nav-icon">category</mat-icon>
+        @if (!isSidebarCollapsed()) {
+          <span class="nav-label">Categorias</span>
+        }
+      </a>
+
+      <a
+        routerLink="/accounts"
+        routerLinkActive="active"
+        class="nav-item"
+        (click)="closeMobileMenu()"
+      >
+        <mat-icon class="nav-icon">account_balance_wallet</mat-icon>
+        @if (!isSidebarCollapsed()) {
+          <span class="nav-label">Carteira</span>
+        }
+      </a>
+
+      <!-- Seção Administrativa Restrita a ROLE_ADMIN -->
+      @if (authService.isAdmin()) {
+        <div class="nav-section-title admin-section" [class.visually-hidden]="isSidebarCollapsed()">
+          <span>Administração</span>
+        </div>
+
+        <a
+          routerLink="/admin"
+          routerLinkActive="active"
+          class="nav-item nav-admin-item"
+          (click)="closeMobileMenu()"
+        >
+          <mat-icon class="nav-icon">admin_panel_settings</mat-icon>
+          @if (!isSidebarCollapsed()) {
+            <span class="nav-label">Painel Admin</span>
+            <nexo-badge variant="primary" size="sm" [isPill]="true">Admin</nexo-badge>
+          }
+        </a>
+      }
+    </nav>
+
+    <!-- Rodapé da Sidebar -->
+    <div class="sidebar-footer">
+      @if (!isSidebarCollapsed()) {
+        <a class="user-summary" routerLink="/profile" routerLinkActive="active" (click)="closeMobileMenu()"
+           [attr.aria-label]="'Abrir perfil de ' + (profileStore.profile()?.name || authService.userEmail() || 'usuário')">
+          <div class="user-avatar" aria-hidden="true">
+            @if (profileStore.profile(); as p) {
+              <span class="user-initials">{{ initials(p.name) }}</span>
+            } @else {
+              <mat-icon>person</mat-icon>
+            }
+          </div>
+          <div class="user-info">
+            <span class="user-email-text" [title]="profileStore.profile()?.name || authService.userEmail()">
+              {{ profileStore.profile()?.name || authService.userEmail() || 'Usuário' }}
+            </span>
+            <span class="user-role-caption">
+              {{ profileStore.profile() ? authService.userEmail() : (authService.isAdmin() ? 'Administrador' : 'Cliente') }}
+            </span>
+          </div>
+          <mat-icon class="user-chevron" aria-hidden="true">chevron_right</mat-icon>
+        </a>
+      }
+    </div>
+  </aside>
+
+  <!-- Área Principal com Topbar e Conteúdo -->
+  <div class="layout-main-wrapper">
+    <!-- Topbar Superior -->
+    <header class="layout-topbar">
+      <div class="topbar-left">
+      </div>
+
+      <div class="topbar-right">
+        <!-- Badge de Perfil -->
+        @if (authService.isAdmin()) {
+          <nexo-badge variant="primary" size="md" icon="verified_user" [isPill]="true">
+            Administrador
+          </nexo-badge>
+        } @else {
+          <nexo-badge variant="neutral" size="md" icon="account_circle" [isPill]="true">
+            Conta Pessoal
+          </nexo-badge>
+        }
+
+        <!-- Alertas: vencimentos (#129) e tetos -->
+        <button
+          type="button"
+          class="bell-button"
+          [matMenuTriggerFor]="alertsMenu"
+          [attr.aria-label]="unreadTotal() ? 'Alertas, ' + unreadTotal() + ' não lidos' : 'Alertas'"
+          matTooltip="Alertas"
+        >
+          <mat-icon>{{ unreadTotal() ? 'notifications_active' : 'notifications' }}</mat-icon>
+          @if (unreadTotal() > 0) {
+            <span class="bell-count" aria-hidden="true">{{ unreadTotal() > 9 ? '9+' : unreadTotal() }}</span>
+          }
+        </button>
+        <mat-menu #alertsMenu="matMenu" xPosition="before" class="alerts-menu">
+          <div class="alerts-panel">
+            <header class="alerts-head">
+              <span class="alerts-title">Alertas</span>
+              @if (unreadTotal() > 0) {
+                <button type="button" class="alerts-link" (click)="$event.stopPropagation(); markAllRead()">Marcar todos como lidos</button>
+              }
+            </header>
+            @if (visibleAlerts().length === 0 && visibleDue().length === 0) {
+              <p class="alerts-empty">
+                <mat-icon aria-hidden="true">notifications_none</mat-icon>
+                Nenhum alerta. Avisamos aqui quando uma fatura ou conta estiver para vencer e quando um teto estiver perto do limite.
+              </p>
+            } @else {
+              <div class="alerts-scroll">
+              @if (visibleDue().length > 0) {
+                <h3 class="alerts-section">Vencimentos</h3>
+                <ul class="alerts-list" role="list">
+                  @for (due of visibleDue(); track dueKey(due)) {
+                    <li class="alert-item" [class.unread]="!due.read" [attr.data-status]="due.stage">
+                      <button type="button" class="alert-open" (click)="openDue(due)">
+                        <span class="alert-icon" aria-hidden="true"><mat-icon>{{ due.kind === 'INVOICE' ? 'credit_card' : 'receipt_long' }}</mat-icon></span>
+                        <span class="alert-text">
+                          <span class="alert-message">{{ dueMessage(due) }}</span>
+                          <span class="alert-meta">{{ dueMeta(due) }}</span>
+                        </span>
+                      </button>
+                      @if (!due.read) {
+                        <button type="button" class="alert-read" (click)="$event.stopPropagation(); dueStore.markRead(due)" [attr.aria-label]="'Marcar como lido: ' + dueMessage(due)" matTooltip="Marcar como lido">
+                          <mat-icon>done</mat-icon>
+                        </button>
+                      }
+                    </li>
+                  }
+                </ul>
+              }
+              @if (visibleAlerts().length > 0) {
+              @if (visibleDue().length > 0) {
+                <h3 class="alerts-section">Tetos</h3>
+              }
+              <ul class="alerts-list" role="list">
+                @for (alert of visibleAlerts(); track alert.id) {
+                  <li class="alert-item" [class.unread]="!alert.read" [attr.data-status]="alert.alertStatus">
+                    <button type="button" class="alert-open" (click)="openAlert(alert)">
+                      <span class="alert-icon" aria-hidden="true"><mat-icon>{{ alert.alertStatus === 'EXCEEDED' ? 'error' : 'warning' }}</mat-icon></span>
+                      <span class="alert-text">
+                        <span class="alert-message">{{ message(alert) }}</span>
+                        <span class="alert-meta">{{ alertMonth(alert) }}</span>
+                      </span>
+                    </button>
+                    @if (!alert.read) {
+                      <button type="button" class="alert-read" (click)="$event.stopPropagation(); alertStore.markRead(alert)" [attr.aria-label]="'Marcar como lido: ' + message(alert)" matTooltip="Marcar como lido">
+                        <mat-icon>done</mat-icon>
+                      </button>
+                    }
+                  </li>
+                }
+              </ul>
+              }
+              </div>
+            }
+          </div>
+        </mat-menu>
+
+        <!-- Alternador de Tema (Dark / Light) -->
+        <button
+          type="button"
+          class="theme-toggle-button"
+          (click)="onToggleTheme()"
+          [matTooltip]="themeService.isDarkMode() ? 'Alternar para Modo Claro' : 'Alternar para Modo Escuro'"
+        >
+          <mat-icon class="theme-icon">
+            {{ themeService.isDarkMode() ? 'light_mode' : 'dark_mode' }}
+          </mat-icon>
+        </button>
+
+        <!-- Botão de Logout -->
+        <button
+          type="button"
+          class="logout-button"
+          (click)="onLogout()"
+          matTooltip="Encerrar sessão"
+        >
+          <mat-icon>logout</mat-icon>
+          <span class="desktop-only">Sair</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Conteúdo Dinâmico das Rotas -->
+    <main class="layout-content">
+      <router-outlet></router-outlet>
+    </main>
+  </div>
+
+  <!-- Barra de navegação de baixo (celular) -->
+  <nav class="bottom-nav" aria-label="Navegação principal">
+    <a routerLink="/home" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }" class="bottom-item" aria-label="Início">
+      <span class="bottom-icon"><mat-icon>home</mat-icon></span>
+      <span class="bottom-label">Início</span>
+    </a>
+    <a routerLink="/transactions" routerLinkActive="active" class="bottom-item" aria-label="Lançamentos">
+      <span class="bottom-icon"><mat-icon>receipt_long</mat-icon></span>
+      <span class="bottom-label">Lançamentos</span>
+    </a>
+    <a routerLink="/budgets" routerLinkActive="active" class="bottom-item" aria-label="Tetos">
+      <span class="bottom-icon">
+        <mat-icon>savings</mat-icon>
+        @if (alertStore.unreadCount() > 0) {
+          <span class="bottom-dot" aria-hidden="true"></span>
+        }
+      </span>
+      <span class="bottom-label">Tetos</span>
+    </a>
+    <a routerLink="/accounts" routerLinkActive="active" class="bottom-item" aria-label="Carteira">
+      <span class="bottom-icon"><mat-icon>account_balance_wallet</mat-icon></span>
+      <span class="bottom-label">Carteira</span>
+    </a>
+    <button type="button" class="bottom-item" [class.active]="isMobileMenuOpen()" (click)="toggleMobileMenu()"
+            aria-label="Menu" [attr.aria-expanded]="isMobileMenuOpen()">
+      <span class="bottom-icon"><mat-icon>more_horiz</mat-icon></span>
+      <span class="bottom-label">Menu</span>
+    </button>
+  </nav>
+</div>

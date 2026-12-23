@@ -1,0 +1,136 @@
+export type TransactionType = 'INCOME' | 'EXPENSE';
+export type TransactionStatus = 'PENDING' | 'PAID' | 'CANCELED';
+export type PaymentMethod = 'CASH' | 'PIX' | 'DEBIT_CARD' | 'CREDIT_CARD' | 'BOLETO' | 'TRANSFER' | 'OTHER';
+
+/** Espelha TransactionResponseDTO da API. */
+export interface Transaction {
+  id: number;
+  userId: number;
+  type: TransactionType;
+  description: string;
+  amount: number;
+  referenceDate: string;
+  /** Mês em que o lançamento conta (AAAA-MM). Em compras no cartão, é o mês da fatura. */
+  planningMonth: string;
+  paymentDate: string | null;
+  categoryId: number;
+  categoryName: string;
+  subcategoryId: number | null;
+  subcategoryName: string | null;
+  financialAccountId: number | null;
+  financialAccountName: string | null;
+  paymentMethod: PaymentMethod | null;
+  status: TransactionStatus;
+  createdAt: string;
+  updatedAt: string;
+  /** Compra que este lançamento estorna (#106); nulo quando não é estorno. */
+  refundOfId?: number | null;
+  /** Quanto desta compra já foi estornado. */
+  refundedAmount?: number;
+  /** Compra parcelada (#112): nulos quando é à vista. */
+  installmentPurchaseId?: number | null;
+  installmentNumber?: number | null;
+  installmentCount?: number | null;
+  installmentTotalAmount?: number | null;
+  installmentPurchaseDate?: string | null;
+  /** Estorno, ligado a uma compra ou avulso (#116). */
+  refund?: boolean;
+  /** Repetição que criou este lançamento (#125). */
+  recurringTransactionId?: number | null;
+}
+
+/** Estorno de compra no cartão: valor total ou parcial e a data. */
+export interface RefundRequest {
+  amount: number;
+  refundDate: string;
+}
+
+export function isRefund(transaction: Pick<Transaction, 'refundOfId' | 'refund'>): boolean {
+  return !!transaction.refund || transaction.refundOfId != null;
+}
+
+/** Estorno lançado direto no cartão, sem compra ligada: pode ser editado. */
+export function isStandaloneRefund(transaction: Pick<Transaction, 'refundOfId' | 'refund'>): boolean {
+  return !!transaction.refund && transaction.refundOfId == null;
+}
+
+/** Valor com sinal para somar despesas: estorno desconta. */
+export function expenseValue(transaction: Pick<Transaction, 'amount' | 'refundOfId' | 'refund'>): number {
+  return isRefund(transaction) ? -Number(transaction.amount) : Number(transaction.amount);
+}
+
+/** Quanto ainda dá para estornar da compra. Parcela futura (data depois de hoje) ainda não pode ser estornada. */
+export function refundableAmount(transaction: Transaction): number {
+  if (isRefund(transaction)) return 0;
+  if (transaction.referenceDate > todayIso()) return 0;
+  return Math.max(0, Math.round((Number(transaction.amount) - Number(transaction.refundedAmount ?? 0)) * 100) / 100);
+}
+
+/** "Estornada" (tudo) ou "Estorno parcial"; nulo se não teve estorno. */
+export function refundLabel(transaction: Transaction): string | null {
+  if (isRefund(transaction)) return 'Estorno';
+  const refunded = Number(transaction.refundedAmount ?? 0);
+  if (refunded <= 0) return null;
+  return refundableAmount(transaction) <= 0 ? 'Estornada' : 'Estorno parcial';
+}
+
+/** Espelha TransactionRequestDTO da API. */
+export interface TransactionRequest {
+  type: TransactionType;
+  description: string;
+  amount: number;
+  referenceDate: string;
+  paymentDate: string | null;
+  categoryId: number;
+  subcategoryId: number | null;
+  financialAccountId: number | null;
+  paymentMethod: PaymentMethod | null;
+  status: TransactionStatus;
+  /** Número de parcelas da compra no cartão; na compra parcelada, amount é o total. */
+  installments?: number | null;
+  /** Estorno avulso no cartão (#116). */
+  refund?: boolean | null;
+}
+
+/** Página do Spring Data. */
+export interface Page<T> {
+  content: T[];
+  last: boolean;
+  number: number;
+  totalElements: number;
+}
+
+/** É parcela de uma compra em 2x ou mais. */
+export function isInstallment(transaction: Pick<Transaction, 'installmentCount'>): boolean {
+  return (transaction.installmentCount ?? 1) > 1;
+}
+
+/** "Parcela 2 de 3"; nulo quando é à vista. */
+export function installmentLabel(transaction: Pick<Transaction, 'installmentNumber' | 'installmentCount'>): string | null {
+  return isInstallment(transaction) ? `Parcela ${transaction.installmentNumber} de ${transaction.installmentCount}` : null;
+}
+
+/** Na compra parcelada, o pedido vale para a compra inteira: total, data da compra e número de parcelas. */
+export function toTransactionRequest(transaction: Transaction, changes: Partial<TransactionRequest> = {}): TransactionRequest {
+  const installment = transaction.installmentPurchaseId != null;
+  return {
+    type: transaction.type,
+    description: transaction.description,
+    amount: installment ? Number(transaction.installmentTotalAmount) : transaction.amount,
+    referenceDate: installment ? transaction.installmentPurchaseDate! : transaction.referenceDate,
+    installments: installment ? transaction.installmentCount : null,
+    refund: isStandaloneRefund(transaction) || null,
+    paymentDate: transaction.paymentDate,
+    categoryId: transaction.categoryId,
+    subcategoryId: transaction.subcategoryId,
+    financialAccountId: transaction.financialAccountId,
+    paymentMethod: transaction.paymentMethod,
+    status: transaction.status,
+    ...changes
+  };
+}
+
+function todayIso(): string {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}

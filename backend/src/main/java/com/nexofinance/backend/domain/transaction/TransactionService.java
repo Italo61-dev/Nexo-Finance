@@ -1,0 +1,766 @@
+package com.nexofinance.backend.domain.transaction;
+
+import com.nexofinance.backend.common.concurrency.ConcurrencyRetryExecutor;
+import com.nexofinance.backend.domain.account.AccountType;
+import com.nexofinance.backend.domain.account.FinancialAccount;
+import com.nexofinance.backend.domain.account.FinancialAccountRepository;
+import com.nexofinance.backend.domain.account.PaymentMethod;
+import com.nexofinance.backend.domain.account.exception.FinancialAccountNotFoundException;
+import com.nexofinance.backend.domain.budget.BudgetCalculationService;
+import com.nexofinance.backend.domain.budget.PlanningContext;
+import com.nexofinance.backend.domain.card.InvoiceService;
+import com.nexofinance.backend.domain.card.BillingCycle;
+import com.nexofinance.backend.domain.card.CreditCard;
+import com.nexofinance.backend.domain.card.CreditCardRepository;
+import com.nexofinance.backend.domain.category.Category;
+import com.nexofinance.backend.domain.category.CategoryRepository;
+import com.nexofinance.backend.domain.category.CategoryType;
+import com.nexofinance.backend.domain.category.Subcategory;
+import com.nexofinance.backend.domain.category.SubcategoryRepository;
+import com.nexofinance.backend.domain.category.exception.CategoryNotFoundException;
+import com.nexofinance.backend.domain.category.exception.SubcategoryNotFoundException;
+import com.nexofinance.backend.domain.transaction.dto.TransactionFilterRequestDTO;
+import com.nexofinance.backend.domain.transaction.dto.RefundRequestDTO;
+import com.nexofinance.backend.domain.transaction.dto.TransactionRequestDTO;
+import com.nexofinance.backend.domain.transaction.dto.TransactionResponseDTO;
+import com.nexofinance.backend.domain.transaction.exception.TransactionNotFoundException;
+import com.nexofinance.backend.domain.user.User;
+import jakarta.persistence.criteria.Predicate;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class TransactionService {
+
+    private static final int MAX_PAGE_SIZE = 100;
+    private static final Pattern PLANNING_MONTH_PATTERN = Pattern.compile("^\\d{4}-(0[1-9]|1[0-2])$");
+    private static final Set<String> ALLOWED_SORT_PROPERTIES = Set.of(
+            "id", "type", "description", "amount", "referenceDate", "planningMonth", "paymentDate",
+            "status", "createdAt", "updatedAt"
+    );
+
+    private final TransactionRepository transactionRepository;
+    private final CategoryRepository categoryRepository;
+    private final SubcategoryRepository subcategoryRepository;
+    private final FinancialAccountRepository financialAccountRepository;
+    private final BudgetCalculationService budgetCalculationService;
+    private final CreditCardRepository creditCardRepository;
+    private final InvoiceService invoiceService;
+    private final InstallmentPurchaseRepository installmentPurchaseRepository;
+    private final ConcurrencyRetryExecutor concurrencyRetryExecutor;
+
+    @Transactional(readOnly = true)
+    public Page<TransactionResponseDTO> listTransactions(
+            Long userId,
+            TransactionFilterRequestDTO filter,
+            Pageable pageable
+    ) {
+        Pageable safePageable = sanitizePageable(pageable);
+        String normalizedMonth = null;
+        if (filter != null && filter.month() != null && !filter.month().isBlank()) {
+            normalizedMonth = validatePlanningMonth(filter.month());
+        }
+
+        final String finalPlanningMonth = normalizedMonth;
+
+        Specification<Transaction> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("user").get("id"), userId));
+
+            if (finalPlanningMonth != null) {
+                predicates.add(cb.equal(root.get("planningMonth"), finalPlanningMonth));
+            }
+            if (filter != null && filter.type() != null) {
+                predicates.add(cb.equal(root.get("type"), filter.type()));
+            }
+            if (filter != null && filter.categoryId() != null) {
+                predicates.add(cb.equal(root.get("category").get("id"), filter.categoryId()));
+            }
+            if (filter != null && filter.financialAccountId() != null) {
+                predicates.add(cb.equal(root.get("financialAccount").get("id"), filter.financialAccountId()));
+            }
+            if (filter != null && filter.status() != null) {
+                predicates.add(cb.equal(root.get("status"), filter.status()));
+            }
+
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        Page<Transaction> page = transactionRepository.findAll(spec, safePageable);
+        java.util.Map<Long, BigDecimal> refunded = transactionRepository.refundTotals(page.getContent());
+        return page.map(t -> TransactionResponseDTO.fromEntity(t, refunded.get(t.getId())));
+    }
+
+    @Transactional(readOnly = true)
+    public TransactionResponseDTO findById(Long id, Long userId) {
+        Transaction transaction = transactionRepository.findByIdAndUserIdWithDetails(id, userId)
+                .orElseThrow(() -> new TransactionNotFoundException(id));
+        return TransactionResponseDTO.fromEntity(transaction, transactionRepository.refundTotals(List.of(transaction)).get(id));
+    }
+
+    public TransactionResponseDTO createTransaction(TransactionRequestDTO request, User user) {
+        return concurrencyRetryExecutor.executeInTransactionWithRetry(() -> createTransactionInTransaction(request, user));
+    }
+
+    public TransactionResponseDTO updateTransaction(Long id, TransactionRequestDTO request, Long userId) {
+        return concurrencyRetryExecutor.executeInTransactionWithRetry(() -> updateTransactionInTransaction(id, request, userId));
+    }
+
+    public void cancelTransaction(Long id, Long userId) {
+        concurrencyRetryExecutor.runInTransactionWithRetry(() -> cancelTransactionInTransaction(id, userId));
+    }
+
+    // ===== Repetições (#125) =====
+
+    /** Categoria, subcategoria e conta já conferidas para uma repetição. */
+    public record RecurringLinks(Category category, Subcategory subcategory, FinancialAccount account, PaymentMethod paymentMethod) {
+    }
+
+    /**
+     * Confere categoria, subcategoria e conta de uma repetição com as mesmas regras de um lançamento.
+     * Os ids atuais deixam manter um vínculo que foi arquivado depois.
+     */
+    public RecurringLinks resolveRecurringLinks(TransactionType type, Long categoryId, Long subcategoryId,
+                                                Long accountId, PaymentMethod paymentMethod, Long userId,
+                                                RecurringTransaction current) {
+        validateRequiredFields(type, LocalDate.now());
+        Category category = resolveAllowedCategory(categoryId, userId, type,
+                current != null ? current.getCategory().getId() : null);
+        Subcategory subcategory = resolveAllowedSubcategory(subcategoryId, category, userId,
+                current != null && current.getSubcategory() != null ? current.getSubcategory().getId() : null);
+        FinancialAccount account = resolveAllowedAccount(accountId, userId,
+                current != null && current.getFinancialAccount() != null ? current.getFinancialAccount().getId() : null);
+        if (type == TransactionType.INCOME && account != null && account.getType() == AccountType.CREDIT_CARD) {
+            throw new IllegalArgumentException("Receita não pode ser lançada no cartão de crédito.");
+        }
+        return new RecurringLinks(category, subcategory, account, resolvePaymentMethod(account, paymentMethod));
+    }
+
+    /** Cria a ocorrência de um mês, com as mesmas regras de um lançamento (teto, fatura, alertas). */
+    public TransactionResponseDTO createRecurringOccurrence(TransactionRequestDTO request, User user,
+                                                            RecurringTransaction recurring, String month) {
+        return concurrencyRetryExecutor.executeInTransactionWithRetry(
+                () -> createTransactionInTransaction(request, user, recurring, month));
+    }
+
+    /** Aplica a mudança da repetição numa ocorrência, sem marcá-la como editada à mão. */
+    public TransactionResponseDTO updateRecurringOccurrence(Long id, TransactionRequestDTO request, Long userId) {
+        return concurrencyRetryExecutor.executeInTransactionWithRetry(
+                () -> updateTransactionInTransaction(id, request, userId, true));
+    }
+
+    /**
+     * Estorno de compra no cartão (#106): um lançamento separado, ligado à compra, que a compensa.
+     * Entra na fatura da data do estorno (antes do fechamento, a atual; depois, a seguinte) e
+     * libera o teto do mês de planejamento dessa fatura. A compra original continua registrada.
+     */
+    public TransactionResponseDTO refundTransaction(Long id, RefundRequestDTO request, User user) {
+        return concurrencyRetryExecutor.executeInTransactionWithRetry(() -> refundInTransaction(id, request, user));
+    }
+
+    private TransactionResponseDTO refundInTransaction(Long id, RefundRequestDTO request, User user) {
+        Transaction purchase = transactionRepository.findForUpdate(id, user.getId())
+                .orElseThrow(() -> new TransactionNotFoundException(id));
+        FinancialAccount account = purchase.getFinancialAccount();
+        if (purchase.isRefund()) {
+            throw new IllegalArgumentException("Não dá para estornar um estorno.");
+        }
+        if (purchase.getType() != TransactionType.EXPENSE || account == null || account.getType() != AccountType.CREDIT_CARD) {
+            throw new IllegalArgumentException("Só compras no cartão de crédito podem ser estornadas.");
+        }
+        if (purchase.getStatus() == TransactionStatus.CANCELED) {
+            throw new IllegalArgumentException("Esta compra foi excluída e não pode ser estornada.");
+        }
+        LocalDate refundDate = request.refundDate();
+        if (refundDate.isBefore(purchase.getReferenceDate())) {
+            throw new IllegalArgumentException("O estorno não pode ser antes da data da compra.");
+        }
+        LocalDate today = invoiceService.billingToday();
+        if (today != null && refundDate.isAfter(today)) {
+            throw new IllegalArgumentException("A data do estorno não pode ser no futuro.");
+        }
+        BigDecimal amount = validateAndNormalizeAmount(request.amount());
+        BigDecimal available = purchase.getAmount().subtract(
+                Objects.requireNonNullElse(transactionRepository.sumActiveRefunds(purchase.getId()), BigDecimal.ZERO));
+        if (available.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Esta compra já foi estornada por inteiro.");
+        }
+        if (amount.compareTo(available) > 0) {
+            throw new IllegalArgumentException(String.format(
+                    "O estorno passa do valor da compra. Ainda dá para estornar R$ %s.",
+                    available.setScale(2, RoundingMode.HALF_UP).toPlainString().replace('.', ',')));
+        }
+
+        String planningMonth = cardInvoicePlanningMonth(account, user.getId(), refundDate)
+                .orElseGet(() -> YearMonth.from(refundDate).toString());
+        String description = "Estorno: " + purchase.getDescription();
+        Transaction refund = Transaction.builder()
+                .user(user)
+                .type(TransactionType.EXPENSE)
+                .description(description.length() > 255 ? description.substring(0, 255) : description)
+                .amount(amount)
+                .referenceDate(refundDate)
+                .planningMonth(planningMonth)
+                .paymentDate(refundDate)
+                .category(purchase.getCategory())
+                .subcategory(purchase.getSubcategory())
+                .financialAccount(account)
+                .paymentMethod(PaymentMethod.CREDIT_CARD)
+                .status(TransactionStatus.PAID)
+                .refund(true)
+                .refundOf(purchase)
+                .build();
+        Transaction saved = transactionRepository.saveAndFlush(refund);
+
+        budgetCalculationService.recalculateContexts(user.getId(), List.of(
+                new PlanningContext(purchase.getCategory().getId(), planningMonth)
+        ));
+        log.info("Estorno ID {} da compra ID {} registrado pelo usuário {} no planejamento {}",
+                saved.getId(), purchase.getId(), user.getId(), planningMonth);
+        return TransactionResponseDTO.fromEntity(saved);
+    }
+
+    private TransactionResponseDTO createTransactionInTransaction(TransactionRequestDTO request, User user) {
+        return createTransactionInTransaction(request, user, null, null);
+    }
+
+    private TransactionResponseDTO createTransactionInTransaction(
+            TransactionRequestDTO request, User user, RecurringTransaction recurring, String recurrenceMonth) {
+        String description = normalizeDescription(request.description());
+        BigDecimal amount = validateAndNormalizeAmount(request.amount());
+        validateRequiredFields(request.type(), request.referenceDate());
+        Category category = resolveAllowedCategory(request.categoryId(), user.getId(), request.type(), null);
+        Subcategory subcategory = resolveAllowedSubcategory(request.subcategoryId(), category, user.getId(), null);
+        FinancialAccount account = resolveAllowedAccount(request.financialAccountId(), user.getId(), null);
+        boolean refund = Boolean.TRUE.equals(request.refund());
+        if (refund) {
+            validateStandaloneRefund(request, account);
+        }
+        if (wantsInstallments(request.installments())) {
+            return createInstallments(request, user, description, amount, category, subcategory, account);
+        }
+        String planningMonth = cardInvoicePlanningMonth(account, user.getId(), request.referenceDate())
+                .orElseGet(() -> resolvePlanningMonth(request.planningMonth(), request.referenceDate()));
+        TransactionStatus status = refund ? TransactionStatus.PAID
+                : request.status() != null ? request.status() : TransactionStatus.PENDING;
+
+        Transaction transaction = Transaction.builder()
+                .user(user)
+                .type(request.type())
+                .description(description)
+                .amount(amount)
+                .referenceDate(request.referenceDate())
+                .planningMonth(planningMonth)
+                .paymentDate(request.paymentDate())
+                .category(category)
+                .subcategory(subcategory)
+                .financialAccount(account)
+                .paymentMethod(resolvePaymentMethod(account, request.paymentMethod()))
+                .status(status)
+                .refund(refund)
+                .recurringTransaction(recurring)
+                .recurrenceMonth(recurrenceMonth)
+                .build();
+
+        Transaction saved = transactionRepository.saveAndFlush(transaction);
+
+        if (saved.getType() == TransactionType.EXPENSE && saved.getStatus() != TransactionStatus.CANCELED) {
+            budgetCalculationService.recalculateContexts(user.getId(), List.of(
+                    new PlanningContext(saved.getCategory().getId(), saved.getPlanningMonth())
+            ));
+        }
+
+        log.info("Lançamento financeiro ID {} ({}) criado para usuário {} no planejamento {}",
+                saved.getId(), saved.getType(), user.getId(), saved.getPlanningMonth());
+        return TransactionResponseDTO.fromEntity(saved);
+    }
+
+    private TransactionResponseDTO updateTransactionInTransaction(Long id, TransactionRequestDTO request, Long userId) {
+        return updateTransactionInTransaction(id, request, userId, false);
+    }
+
+    private TransactionResponseDTO updateTransactionInTransaction(
+            Long id, TransactionRequestDTO request, Long userId, boolean fromRecurrence) {
+        String description = normalizeDescription(request.description());
+        BigDecimal amount = validateAndNormalizeAmount(request.amount());
+        validateRequiredFields(request.type(), request.referenceDate());
+
+        Transaction existing = transactionRepository.findByIdAndUserIdWithDetails(id, userId)
+                .orElseThrow(() -> new TransactionNotFoundException(id));
+        if (existing.getRefundOf() != null) {
+            throw new IllegalArgumentException("Um estorno de compra não pode ser editado. Exclua e registre de novo.");
+        }
+        if (Boolean.TRUE.equals(request.refund()) && !existing.isRefund()) {
+            throw new IllegalArgumentException("Não dá para transformar um lançamento em estorno. Lance um estorno novo.");
+        }
+        if (existing.isRefund()) {
+            FinancialAccount refundAccount = resolveAllowedAccount(request.financialAccountId(), userId,
+                    existing.getFinancialAccount() != null ? existing.getFinancialAccount().getId() : null);
+            validateStandaloneRefund(request, refundAccount);
+        }
+        if (existing.isInstallment() || wantsInstallments(request.installments())) {
+            return updateInstallments(existing, request, userId, description, amount);
+        }
+        BigDecimal refunded = Objects.requireNonNullElse(transactionRepository.sumActiveRefunds(existing.getId()), BigDecimal.ZERO);
+        if (refunded.compareTo(BigDecimal.ZERO) > 0) {
+            boolean sameLinks = request.type() == existing.getType()
+                    && Objects.equals(request.categoryId(), existing.getCategory().getId())
+                    && Objects.equals(request.subcategoryId(), existing.getSubcategory() != null ? existing.getSubcategory().getId() : null)
+                    && Objects.equals(request.financialAccountId(), existing.getFinancialAccount() != null ? existing.getFinancialAccount().getId() : null);
+            if (!sameLinks) {
+                throw new IllegalArgumentException("Esta compra tem estorno: não dá para mudar o tipo, a categoria ou a conta.");
+            }
+            if (amount.compareTo(refunded) < 0) {
+                throw new IllegalArgumentException("O valor da compra não pode ficar menor que o já estornado.");
+            }
+        }
+
+        TransactionType oldType = existing.getType();
+        Long oldCategoryId = existing.getCategory().getId();
+        Long oldSubcategoryId = existing.getSubcategory() != null ? existing.getSubcategory().getId() : null;
+        Long oldAccountId = existing.getFinancialAccount() != null ? existing.getFinancialAccount().getId() : null;
+        String oldPlanningMonth = existing.getPlanningMonth();
+
+        Category category = resolveAllowedCategory(request.categoryId(), userId, request.type(), oldCategoryId);
+        Subcategory subcategory = resolveAllowedSubcategory(request.subcategoryId(), category, userId, oldSubcategoryId);
+        FinancialAccount account = resolveAllowedAccount(request.financialAccountId(), userId, oldAccountId);
+        boolean accountChanged = !Objects.equals(oldAccountId, account != null ? account.getId() : null);
+        String newPlanningMonth = cardInvoicePlanningMonth(account, userId, request.referenceDate())
+                .orElseGet(() -> resolvePlanningMonthForUpdate(
+                        request.planningMonth(),
+                        request.referenceDate(),
+                        accountChanged ? null : existing.getReferenceDate(),
+                        accountChanged ? null : existing.getPlanningMonth()
+                ));
+        TransactionStatus newStatus = existing.isRefund() ? TransactionStatus.PAID
+                : request.status() != null ? request.status() : existing.getStatus();
+
+        existing.setType(request.type());
+        existing.setDescription(description);
+        existing.setAmount(amount);
+        existing.setReferenceDate(request.referenceDate());
+        existing.setPlanningMonth(newPlanningMonth);
+        existing.setPaymentDate(request.paymentDate());
+        existing.setCategory(category);
+        existing.setSubcategory(subcategory);
+        existing.setFinancialAccount(account);
+        existing.setPaymentMethod(resolvePaymentMethod(account, request.paymentMethod()));
+        existing.setStatus(newStatus);
+        if (existing.getRecurringTransaction() != null && !fromRecurrence) {
+            existing.setManuallyEdited(true);
+        }
+
+        Transaction updated = transactionRepository.saveAndFlush(existing);
+
+        List<PlanningContext> contextsToRecalculate = new ArrayList<>();
+        if (oldType == TransactionType.EXPENSE) {
+            contextsToRecalculate.add(new PlanningContext(oldCategoryId, oldPlanningMonth));
+        }
+        if (updated.getType() == TransactionType.EXPENSE) {
+            contextsToRecalculate.add(new PlanningContext(
+                    updated.getCategory().getId(),
+                    updated.getPlanningMonth()
+            ));
+        }
+        budgetCalculationService.recalculateContexts(userId, contextsToRecalculate);
+
+        log.info("Lançamento financeiro ID {} atualizado pelo usuário {}", id, userId);
+        return TransactionResponseDTO.fromEntity(updated, refunded);
+    }
+
+    private void cancelTransactionInTransaction(Long id, Long userId) {
+        Transaction existing = transactionRepository.findByIdAndUserIdWithDetails(id, userId)
+                .orElseThrow(() -> new TransactionNotFoundException(id));
+
+        if (existing.getStatus() == TransactionStatus.CANCELED) {
+            return;
+        }
+
+        // Excluir uma parcela exclui a compra parcelada inteira (#112).
+        List<Transaction> toCancel = existing.isInstallment()
+                ? transactionRepository.findInstallments(existing.getInstallmentPurchase().getId()).stream()
+                        .filter(t -> t.getStatus() != TransactionStatus.CANCELED).toList()
+                : List.of(existing);
+
+        List<PlanningContext> contexts = new ArrayList<>();
+        for (Transaction tx : toCancel) {
+            tx.setStatus(TransactionStatus.CANCELED);
+            transactionRepository.saveAndFlush(tx);
+            if (tx.getType() == TransactionType.EXPENSE) {
+                contexts.add(new PlanningContext(tx.getCategory().getId(), tx.getPlanningMonth()));
+            }
+            // Excluir a compra exclui também os estornos dela.
+            if (!tx.isRefund()) {
+                for (Transaction refund : transactionRepository.findActiveRefunds(tx.getId())) {
+                    refund.setStatus(TransactionStatus.CANCELED);
+                    transactionRepository.save(refund);
+                    contexts.add(new PlanningContext(refund.getCategory().getId(), refund.getPlanningMonth()));
+                }
+            }
+        }
+        transactionRepository.flush();
+        budgetCalculationService.recalculateContexts(userId, contexts);
+
+        log.info("Lançamento financeiro ID {} cancelado logicamente pelo usuário {}", id, userId);
+    }
+
+    // ===== Compra parcelada (#112) =====
+
+    private static final int MAX_INSTALLMENTS = 24;
+
+    /** Estorno avulso (#116): só em cartão, como despesa (libera o teto), sem parcelas e sem data futura. */
+    private void validateStandaloneRefund(TransactionRequestDTO request, FinancialAccount account) {
+        if (request.type() != TransactionType.EXPENSE || account == null || account.getType() != AccountType.CREDIT_CARD) {
+            throw new IllegalArgumentException("Estorno só pode ser lançado num cartão de crédito.");
+        }
+        if (wantsInstallments(request.installments())) {
+            throw new IllegalArgumentException("Estorno não pode ser parcelado.");
+        }
+        LocalDate today = invoiceService.billingToday();
+        if (today != null && request.referenceDate() != null && request.referenceDate().isAfter(today)) {
+            throw new IllegalArgumentException("A data do estorno não pode ser no futuro.");
+        }
+    }
+
+    private boolean wantsInstallments(Integer installments) {
+        return installments != null && installments > 1;
+    }
+
+    private TransactionResponseDTO createInstallments(TransactionRequestDTO request, User user, String description, BigDecimal total,
+                                                      Category category, Subcategory subcategory, FinancialAccount account) {
+        CreditCard card = requireInstallmentCard(request, account, user.getId());
+        InstallmentPurchase purchase = installmentPurchaseRepository.save(InstallmentPurchase.builder()
+                .user(user)
+                .totalAmount(total)
+                .installmentCount(request.installments())
+                .purchaseDate(request.referenceDate())
+                .build());
+        TransactionStatus status = request.status() != null ? request.status() : TransactionStatus.PENDING;
+        List<PlanningContext> contexts = new ArrayList<>();
+        List<Transaction> parcels = schedule(card, purchase, new ArrayList<>(), user, description, category, subcategory, account,
+                status, request.paymentDate(), contexts);
+        budgetCalculationService.recalculateContexts(user.getId(), contexts);
+        log.info("Compra parcelada ID {} em {}x criada para usuário {}", purchase.getId(), purchase.getInstallmentCount(), user.getId());
+        return TransactionResponseDTO.fromEntity(parcels.get(0));
+    }
+
+    private TransactionResponseDTO updateInstallments(Transaction existing, TransactionRequestDTO request, Long userId,
+                                                      String description, BigDecimal total) {
+        InstallmentPurchase purchase = existing.getInstallmentPurchase();
+        if (purchase != null && transactionRepository.hasActiveRefundsInInstallments(purchase.getId())) {
+            throw new IllegalArgumentException("Esta compra tem estorno: exclua o estorno antes de editar a compra.");
+        }
+        if (purchase == null && Objects.requireNonNullElse(transactionRepository.sumActiveRefunds(existing.getId()), BigDecimal.ZERO)
+                .compareTo(BigDecimal.ZERO) > 0) {
+            throw new IllegalArgumentException("Esta compra tem estorno: exclua o estorno antes de parcelar.");
+        }
+        Long oldCategoryId = existing.getCategory().getId();
+        Long oldSubcategoryId = existing.getSubcategory() != null ? existing.getSubcategory().getId() : null;
+        Long oldAccountId = existing.getFinancialAccount() != null ? existing.getFinancialAccount().getId() : null;
+        Category category = resolveAllowedCategory(request.categoryId(), userId, request.type(), oldCategoryId);
+        Subcategory subcategory = resolveAllowedSubcategory(request.subcategoryId(), category, userId, oldSubcategoryId);
+        FinancialAccount account = resolveAllowedAccount(request.financialAccountId(), userId, oldAccountId);
+        int count = request.installments() != null ? request.installments()
+                : purchase != null ? purchase.getInstallmentCount() : 1;
+        TransactionRequestDTO effective = new TransactionRequestDTO(request.type(), description, total, request.referenceDate(),
+                request.paymentDate(), request.categoryId(), request.subcategoryId(), request.financialAccountId(),
+                request.paymentMethod(), request.status(), null, count);
+        CreditCard card = requireInstallmentCard(effective, account, userId);
+
+        List<Transaction> current = new ArrayList<>(purchase != null ? transactionRepository.findInstallments(purchase.getId()) : List.of(existing));
+        if (purchase == null) {
+            purchase = InstallmentPurchase.builder().user(existing.getUser()).build();
+        }
+        purchase.setTotalAmount(total);
+        purchase.setInstallmentCount(count);
+        purchase.setPurchaseDate(request.referenceDate());
+        purchase = installmentPurchaseRepository.save(purchase);
+
+        List<PlanningContext> contexts = new ArrayList<>();
+        for (Transaction tx : current) {
+            if (tx.getStatus() != TransactionStatus.CANCELED) {
+                contexts.add(new PlanningContext(tx.getCategory().getId(), tx.getPlanningMonth()));
+            }
+        }
+        TransactionStatus status = request.status() != null ? request.status() : existing.getStatus();
+        List<Transaction> parcels = schedule(card, purchase, current, existing.getUser(), description, category, subcategory, account,
+                status, request.paymentDate(), contexts);
+        budgetCalculationService.recalculateContexts(userId, contexts);
+
+        int number = existing.getInstallmentNumber() != null ? existing.getInstallmentNumber() : 1;
+        Transaction edited = parcels.get(Math.min(number, parcels.size()) - 1);
+        log.info("Compra parcelada ID {} atualizada ({}x) pelo usuário {}", purchase.getId(), count, userId);
+        return TransactionResponseDTO.fromEntity(edited);
+    }
+
+    private CreditCard requireInstallmentCard(TransactionRequestDTO request, FinancialAccount account, Long userId) {
+        if (request.type() != TransactionType.EXPENSE || account == null || account.getType() != AccountType.CREDIT_CARD) {
+            throw new IllegalArgumentException("Parcelamento só vale para compras no cartão de crédito.");
+        }
+        if (request.installments() == null || request.installments() < 1 || request.installments() > MAX_INSTALLMENTS) {
+            throw new IllegalArgumentException("O número de parcelas deve ser de 1 a 24.");
+        }
+        return creditCardRepository.findByAccountIdAndUserId(account.getId(), userId)
+                .orElseThrow(() -> new IllegalArgumentException("Parcelamento só vale para compras no cartão de crédito."));
+    }
+
+    /**
+     * Distribui a compra em parcelas, uma por fatura seguida. Reaproveita as parcelas que já existem
+     * (pelo número) e cancela as que sobram. A sobra dos centavos fica na 1ª parcela.
+     */
+    private List<Transaction> schedule(CreditCard card, InstallmentPurchase purchase, List<Transaction> current, User user,
+                                       String description, Category category, Subcategory subcategory, FinancialAccount account,
+                                       TransactionStatus status, LocalDate paymentDate, List<PlanningContext> contexts) {
+        int count = purchase.getInstallmentCount();
+        List<BigDecimal> amounts = splitInstallments(purchase.getTotalAmount(), count);
+        List<BillingCycle> cycles = invoiceService.installmentCycles(card, purchase.getPurchaseDate(), count);
+        java.util.Map<Integer, Transaction> byNumber = new java.util.HashMap<>();
+        List<Transaction> leftovers = new ArrayList<>();
+        for (Transaction tx : current) {
+            int number = tx.getInstallmentNumber() != null ? tx.getInstallmentNumber() : 1;
+            if (number <= count && !byNumber.containsKey(number)) byNumber.put(number, tx);
+            else leftovers.add(tx);
+        }
+
+        List<Transaction> parcels = new ArrayList<>();
+        for (int i = 1; i <= count; i++) {
+            BillingCycle cycle = cycles.get(i - 1);
+            Transaction parcel = byNumber.getOrDefault(i, Transaction.builder().user(user).build());
+            parcel.setType(TransactionType.EXPENSE);
+            parcel.setDescription(description);
+            parcel.setAmount(amounts.get(i - 1));
+            parcel.setReferenceDate(InvoiceService.installmentDate(purchase.getPurchaseDate(), i, cycle));
+            parcel.setPlanningMonth(cycle.planningMonth().toString());
+            parcel.setPaymentDate(paymentDate);
+            parcel.setCategory(category);
+            parcel.setSubcategory(subcategory);
+            parcel.setFinancialAccount(account);
+            parcel.setPaymentMethod(PaymentMethod.CREDIT_CARD);
+            parcel.setStatus(status);
+            parcel.setInstallmentPurchase(purchase);
+            parcel.setInstallmentNumber(i);
+            parcels.add(transactionRepository.save(parcel));
+            if (status != TransactionStatus.CANCELED) {
+                contexts.add(new PlanningContext(category.getId(), parcel.getPlanningMonth()));
+            }
+        }
+        for (Transaction extra : leftovers) {
+            extra.setStatus(TransactionStatus.CANCELED);
+            transactionRepository.save(extra);
+        }
+        transactionRepository.flush();
+        return parcels;
+    }
+
+    /** R$ 100 em 3x = 33,34 + 33,33 + 33,33: os centavos que sobram ficam na 1ª parcela. */
+    static List<BigDecimal> splitInstallments(BigDecimal total, int count) {
+        BigDecimal base = total.divide(BigDecimal.valueOf(count), 2, RoundingMode.DOWN);
+        BigDecimal first = total.subtract(base.multiply(BigDecimal.valueOf(count - 1L)));
+        List<BigDecimal> amounts = new ArrayList<>();
+        amounts.add(first);
+        for (int i = 1; i < count; i++) amounts.add(base);
+        return amounts;
+    }
+
+    private Category resolveAllowedCategory(
+            Long categoryId,
+            Long userId,
+            TransactionType transactionType,
+            Long currentCategoryId
+    ) {
+        if (categoryId == null) {
+            throw new IllegalArgumentException("A categoria é obrigatória");
+        }
+        Category category = categoryRepository.findById(categoryId)
+                .orElseThrow(() -> new CategoryNotFoundException(categoryId));
+
+        if (!category.isGlobal() && !category.getUser().getId().equals(userId)) {
+            log.warn("Acesso negado: usuário {} tentou vincular lançamento à categoria privada ID {} de outro usuário",
+                    userId, categoryId);
+            throw new CategoryNotFoundException(categoryId);
+        }
+
+        boolean keepingSameCategory = Objects.equals(category.getId(), currentCategoryId);
+        if (!keepingSameCategory && !Boolean.TRUE.equals(category.getActive())) {
+            throw new IllegalArgumentException("Não é permitido vincular lançamento a uma categoria desativada.");
+        }
+
+        CategoryType expectedCategoryType = transactionType == TransactionType.INCOME
+                ? CategoryType.INCOME
+                : CategoryType.EXPENSE;
+        if (category.getType() != expectedCategoryType) {
+            throw new IllegalArgumentException(
+                    "O tipo do lançamento deve coincidir com o tipo da categoria selecionada."
+            );
+        }
+
+        return category;
+    }
+
+    private Subcategory resolveAllowedSubcategory(
+            Long subcategoryId,
+            Category category,
+            Long userId,
+            Long currentSubcategoryId
+    ) {
+        if (subcategoryId == null) {
+            return null;
+        }
+        Subcategory subcategory = subcategoryRepository.findByIdWithCategory(subcategoryId)
+                .orElseThrow(() -> new SubcategoryNotFoundException(subcategoryId));
+
+        Category parent = subcategory.getCategory();
+        if (!parent.isGlobal() && !parent.getUser().getId().equals(userId)) {
+            log.warn("Acesso negado: usuário {} tentou vincular lançamento à subcategoria ID {} de outro usuário",
+                    userId, subcategoryId);
+            throw new SubcategoryNotFoundException(subcategoryId);
+        }
+
+        if (!parent.getId().equals(category.getId())) {
+            throw new IllegalArgumentException("A subcategoria informada não pertence à categoria selecionada.");
+        }
+
+        boolean keepingSameSubcategory = Objects.equals(subcategory.getId(), currentSubcategoryId);
+        if (!keepingSameSubcategory && !Boolean.TRUE.equals(subcategory.getActive())) {
+            throw new IllegalArgumentException("Não é permitido vincular lançamento a uma subcategoria desativada.");
+        }
+
+        return subcategory;
+    }
+
+    private FinancialAccount resolveAllowedAccount(Long accountId, Long userId, Long currentAccountId) {
+        if (accountId == null) {
+            return null;
+        }
+        FinancialAccount account = financialAccountRepository.findByIdAndUser_Id(accountId, userId)
+                .orElseThrow(() -> new FinancialAccountNotFoundException(accountId));
+
+        boolean keepingSameAccount = Objects.equals(account.getId(), currentAccountId);
+        if (!keepingSameAccount && !Boolean.TRUE.equals(account.getActive())) {
+            throw new IllegalArgumentException("Não é permitido vincular lançamento a uma conta financeira desativada.");
+        }
+
+        return account;
+    }
+
+    /**
+     * Compra em cartão de crédito conta no mês de planejamento da fatura em que entra (#86),
+     * e não no mês da data da compra. Contas sem dados de cartão seguem a regra normal.
+     */
+    private Optional<String> cardInvoicePlanningMonth(FinancialAccount account, Long userId, LocalDate referenceDate) {
+        if (account == null || account.getType() != AccountType.CREDIT_CARD || referenceDate == null) {
+            return Optional.empty();
+        }
+        return creditCardRepository.findByAccountIdAndUserId(account.getId(), userId)
+                .map(card -> invoiceService.cycleFor(card, referenceDate).planningMonth().toString());
+    }
+
+    private PaymentMethod resolvePaymentMethod(FinancialAccount account, PaymentMethod requested) {
+        if (account != null && account.getType() == AccountType.CREDIT_CARD) {
+            return PaymentMethod.CREDIT_CARD;
+        }
+        return requested;
+    }
+
+    private Pageable sanitizePageable(Pageable pageable) {
+        if (pageable == null) {
+            return PageRequest.of(0, 10, Sort.by(Sort.Order.desc("referenceDate"), Sort.Order.desc("id")));
+        }
+
+        Sort sort = pageable.getSort();
+        if (sort.isSorted()) {
+            for (Sort.Order order : sort) {
+                if (!ALLOWED_SORT_PROPERTIES.contains(order.getProperty())) {
+                    throw new IllegalArgumentException(String.format(
+                            "Campo de ordenação não permitido: '%s'. Campos permitidos: %s",
+                            order.getProperty(), ALLOWED_SORT_PROPERTIES
+                    ));
+                }
+            }
+        } else {
+            sort = Sort.by(Sort.Order.desc("referenceDate"), Sort.Order.desc("id"));
+        }
+
+        int boundedSize = Math.min(pageable.getPageSize(), MAX_PAGE_SIZE);
+        return PageRequest.of(pageable.getPageNumber(), boundedSize, sort);
+    }
+
+    private String resolvePlanningMonth(String requestedPlanningMonth, LocalDate referenceDate) {
+        if (requestedPlanningMonth != null && !requestedPlanningMonth.isBlank()) {
+            return validatePlanningMonth(requestedPlanningMonth);
+        }
+        return YearMonth.from(referenceDate).toString();
+    }
+
+    private String resolvePlanningMonthForUpdate(
+            String requestedPlanningMonth,
+            LocalDate newReferenceDate,
+            LocalDate existingReferenceDate,
+            String existingPlanningMonth
+    ) {
+        if (requestedPlanningMonth != null && !requestedPlanningMonth.isBlank()) {
+            return validatePlanningMonth(requestedPlanningMonth);
+        }
+        if (existingReferenceDate != null
+                && existingPlanningMonth != null
+                && !existingPlanningMonth.isBlank()
+                && YearMonth.from(existingReferenceDate).equals(YearMonth.from(newReferenceDate))) {
+            return existingPlanningMonth;
+        }
+        return YearMonth.from(newReferenceDate).toString();
+    }
+
+    private String normalizeDescription(String description) {
+        if (description == null || description.isBlank()) {
+            throw new IllegalArgumentException("A descrição do lançamento é obrigatória");
+        }
+        String trimmed = description.trim();
+        if (trimmed.length() > 255) {
+            throw new IllegalArgumentException("A descrição deve ter no máximo 255 caracteres");
+        }
+        return trimmed;
+    }
+
+    private BigDecimal validateAndNormalizeAmount(BigDecimal amount) {
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("O valor do lançamento deve ser maior que zero");
+        }
+        return amount.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private void validateRequiredFields(TransactionType type, LocalDate referenceDate) {
+        if (type == null) {
+            throw new IllegalArgumentException("O tipo do lançamento é obrigatório");
+        }
+        if (referenceDate == null) {
+            throw new IllegalArgumentException("A data de referência é obrigatória");
+        }
+    }
+
+    private String validatePlanningMonth(String month) {
+        if (!PLANNING_MONTH_PATTERN.matcher(month.trim()).matches()) {
+            throw new IllegalArgumentException("O mês de planejamento deve estar no formato YYYY-MM");
+        }
+        return month.trim();
+    }
+}

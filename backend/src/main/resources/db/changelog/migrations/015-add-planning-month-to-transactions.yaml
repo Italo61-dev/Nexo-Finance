@@ -1,0 +1,60 @@
+databaseChangeLog:
+  - changeSet:
+      id: 015-add-planning-month-to-transactions
+      author: italo
+      comment: "Adds PLANNING_MONTH (YYYY-MM) to TRANSACTIONS to decouple real purchase date (REFERENCE_DATE) from budget planning month (Issues #81 and #86)."
+      changes:
+        - addColumn:
+            tableName: TRANSACTIONS
+            columns:
+              - column:
+                  name: PLANNING_MONTH
+                  type: VARCHAR(7)
+                  remarks: "Validated budget planning month in YYYY-MM format (may differ from REFERENCE_DATE for credit card billing cycles)."
+        - sql:
+            comment: "Backfill PLANNING_MONTH from REFERENCE_DATE for any pre-existing transactions."
+            sql: >
+              UPDATE TRANSACTIONS
+              SET PLANNING_MONTH = TO_CHAR(REFERENCE_DATE, 'YYYY-MM')
+              WHERE PLANNING_MONTH IS NULL;
+        - addNotNullConstraint:
+            tableName: TRANSACTIONS
+            columnName: PLANNING_MONTH
+            columnDataType: VARCHAR(7)
+        - sql:
+            sql: >
+              ALTER TABLE TRANSACTIONS
+                ADD CONSTRAINT CK_TRANSACTION_PLANNING_MONTH
+                CHECK (PLANNING_MONTH ~ '^[0-9]{4}-(0[1-9]|1[0-2])$');
+        - createIndex:
+            indexName: IDX_TRANSACTIONS_USER_PLANNING_MONTH
+            tableName: TRANSACTIONS
+            columns:
+              - column:
+                  name: USER_ID
+              - column:
+                  name: PLANNING_MONTH
+        - createIndex:
+            indexName: IDX_TRANSACTIONS_USER_CATEGORY_PLANNING_MONTH
+            tableName: TRANSACTIONS
+            columns:
+              - column:
+                  name: USER_ID
+              - column:
+                  name: CATEGORY_ID
+              - column:
+                  name: PLANNING_MONTH
+      rollback:
+        - dropIndex:
+            indexName: IDX_TRANSACTIONS_USER_CATEGORY_PLANNING_MONTH
+            tableName: TRANSACTIONS
+        - dropIndex:
+            indexName: IDX_TRANSACTIONS_USER_PLANNING_MONTH
+            tableName: TRANSACTIONS
+        - sql:
+            sql: >
+              ALTER TABLE TRANSACTIONS
+                DROP CONSTRAINT IF EXISTS CK_TRANSACTION_PLANNING_MONTH;
+        - dropColumn:
+            tableName: TRANSACTIONS
+            columnName: PLANNING_MONTH

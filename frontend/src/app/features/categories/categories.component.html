@@ -1,0 +1,283 @@
+<div class="page">
+  <!-- Topo -->
+  <header class="top">
+    <div class="top-text">
+      <h1>Categorias</h1>
+      <p class="top-caption">
+        {{ customCount() }} {{ customCount() === 1 ? 'sua' : 'suas' }}@if (suggestionCount()) { · {{ suggestionCount() }} {{ suggestionCount() === 1 ? 'sugestão' : 'sugestões' }} }
+      </p>
+    </div>
+    @if (!showsFirstCategoryInvite()) {
+      <button type="button" class="new-btn" (click)="openCreateCategory()">
+        <mat-icon>add</mat-icon>
+        Nova categoria
+      </button>
+    }
+  </header>
+
+  <!-- Abas -->
+  <div class="segmented" role="tablist" aria-label="Visualização">
+    <button
+      type="button"
+      role="tab"
+      id="tab-active"
+      aria-controls="panel-categories"
+      [attr.aria-selected]="view() === 'ACTIVE'"
+      [class.active]="view() === 'ACTIVE'"
+      (click)="setView('ACTIVE')"
+    >Ativas</button>
+    <button
+      type="button"
+      role="tab"
+      id="tab-archived"
+      aria-controls="panel-categories"
+      [attr.aria-selected]="view() === 'ARCHIVED'"
+      [class.active]="view() === 'ARCHIVED'"
+      (click)="setView('ARCHIVED')"
+    >
+      Arquivadas
+      @if (archivedCount() > 0) {
+        <span class="tab-count">{{ archivedCount() }}</span>
+      }
+    </button>
+  </div>
+
+  <!-- Busca e filtro -->
+  <div class="tools">
+    <label class="search">
+      <mat-icon aria-hidden="true">search</mat-icon>
+      <input
+        type="search"
+        placeholder="Buscar categoria ou subcategoria"
+        aria-label="Buscar categoria ou subcategoria"
+        [value]="search()"
+        (input)="onSearch($event)"
+      >
+    </label>
+    <div class="chips" role="group" aria-label="Filtrar por tipo">
+      @for (option of typeOptions; track option.value) {
+        <button
+          type="button"
+          class="chip"
+          [class.active]="typeFilter() === option.value"
+          [attr.aria-pressed]="typeFilter() === option.value"
+          (click)="typeFilter.set(option.value)"
+        >{{ option.label }}</button>
+      }
+    </div>
+  </div>
+
+  <main
+    id="panel-categories"
+    role="tabpanel"
+    [attr.aria-labelledby]="view() === 'ACTIVE' ? 'tab-active' : 'tab-archived'"
+    class="content"
+  >
+    @if (loading()) {
+      <div class="list-card skeleton-card" aria-busy="true" aria-label="Carregando categorias">
+        <nexo-skeleton-loader variant="rectangular" height="52px" [count]="6"></nexo-skeleton-loader>
+      </div>
+    } @else if (loadError()) {
+      <div class="list-card" role="alert">
+        <nexo-empty-state icon="cloud_off" title="Não foi possível carregar" [description]="loadError()!">
+          <button mat-stroked-button type="button" (click)="loadAll()">
+            <mat-icon>refresh</mat-icon>
+            Tentar novamente
+          </button>
+        </nexo-empty-state>
+      </div>
+    } @else if (view() === 'ACTIVE') {
+      <!-- Minhas categorias -->
+      <section aria-labelledby="mine-title">
+        <h2 class="group-title" id="mine-title">Minhas categorias</h2>
+
+        @if (isFirstUse()) {
+          <p class="first-use">
+            <mat-icon aria-hidden="true">auto_awesome</mat-icon>
+            Escolha suas categorias: marque abaixo as sugestões que quer usar. Depois dá para renomear e criar subcategorias.
+          </p>
+        } @else if (customList().length === 0) {
+          <div class="list-card empty-card">
+            @if (hasActiveFilters()) {
+              <nexo-empty-state icon="search_off" title="Nada encontrado" description="Nenhuma categoria sua corresponde à busca.">
+                <button mat-stroked-button type="button" (click)="clearFilters()">Limpar filtros</button>
+              </nexo-empty-state>
+            } @else {
+              <nexo-empty-state
+                icon="category"
+                title="Crie sua primeira categoria"
+                description="Organize receitas e despesas do seu jeito e detalhe com subcategorias."
+              >
+                <!-- No computador o botão fica aqui; no celular, o botão flutuante faz esse papel -->
+                <button mat-flat-button type="button" class="primary-btn invite-btn" (click)="openCreateCategory()">
+                  <mat-icon>add</mat-icon>
+                  Nova categoria
+                </button>
+              </nexo-empty-state>
+            }
+          </div>
+        } @else {
+          <ul class="list-card" role="list">
+            @for (category of customList(); track category.id) {
+              <li class="list-item">
+                <nexo-swipe-row [actions]="activeActions" [label]="category.name" (action)="onCategoryAction(category, $event)">
+                  <button
+                    type="button"
+                    class="row"
+                    [attr.aria-expanded]="expandedId() === category.id"
+                    [attr.aria-controls]="'subs-' + category.id"
+                    (click)="toggleExpanded(category)"
+                  >
+                    <span class="avatar" [class.income]="category.type === 'INCOME'" aria-hidden="true">
+                      <mat-icon>{{ category.type === 'INCOME' ? 'trending_up' : 'trending_down' }}</mat-icon>
+                    </span>
+                    <span class="row-text">
+                      <span class="row-title">{{ category.name }}</span>
+                      <span class="row-meta">{{ typeLabel(category.type) }} · {{ subCountLabel(category) }}</span>
+                    </span>
+                    <mat-icon class="chevron" [class.open]="expandedId() === category.id" aria-hidden="true">expand_more</mat-icon>
+                  </button>
+                </nexo-swipe-row>
+
+                @if (expandedId() === category.id) {
+                  <div class="subs" [id]="'subs-' + category.id">
+                    @for (sub of subcategoriesOf(category); track sub.id) {
+                      <nexo-swipe-row [actions]="activeActions" [label]="sub.name" (action)="onSubcategoryAction(category, sub, $event)">
+                        <div class="sub-row">
+                          <span class="sub-dot" aria-hidden="true"></span>
+                          <span class="sub-name">{{ sub.name }}</span>
+                        </div>
+                      </nexo-swipe-row>
+                    }
+                    <button type="button" class="add-sub" (click)="openCreateSubcategory(category)">
+                      <mat-icon>add</mat-icon>
+                      Adicionar subcategoria
+                    </button>
+                  </div>
+                }
+              </li>
+            }
+          </ul>
+          <p class="hint">
+            <mat-icon aria-hidden="true">swipe_left</mat-icon>
+            Deslize um item para a esquerda para editar, arquivar ou excluir.
+          </p>
+        }
+      </section>
+
+      <!-- Sugestões do sistema -->
+      @if (suggestionList().length) {
+        <section aria-labelledby="suggestions-title">
+          <h2 class="group-title" id="suggestions-title">
+            Sugestões
+            <span class="group-note">{{ isFirstUse() ? selectedCount() + ' marcadas' : 'toque em Usar para adicionar' }}</span>
+          </h2>
+          <ul class="list-card" role="list">
+            @for (category of suggestionList(); track category.id) {
+              <li class="list-item">
+                @if (isFirstUse()) {
+                  <label class="row suggestion-row">
+                    <input type="checkbox" class="sr-check" [checked]="isSelected(category)" (change)="toggleSuggestion(category)">
+                    <span class="check" aria-hidden="true"><mat-icon>check</mat-icon></span>
+                    <span class="row-text">
+                      <span class="row-title">{{ category.name }}</span>
+                      <span class="row-meta">{{ typeLabel(category.type) }}</span>
+                    </span>
+                  </label>
+                } @else {
+                  <div class="row static suggestion-row">
+                    <span class="avatar muted" [class.income]="category.type === 'INCOME'" aria-hidden="true">
+                      <mat-icon>{{ category.type === 'INCOME' ? 'trending_up' : 'trending_down' }}</mat-icon>
+                    </span>
+                    <span class="row-text">
+                      <span class="row-title">{{ category.name }}</span>
+                      <span class="row-meta">{{ typeLabel(category.type) }} · sugestão</span>
+                    </span>
+                    <button type="button" class="use-btn" (click)="useSuggestion(category)" [disabled]="usingSuggestions()"
+                            [attr.aria-label]="'Usar a categoria ' + category.name">
+                      <mat-icon aria-hidden="true">add</mat-icon>
+                      <span>Usar</span>
+                    </button>
+                  </div>
+                }
+              </li>
+            }
+          </ul>
+          @if (isFirstUse()) {
+            <button mat-flat-button type="button" class="primary-btn use-selected" (click)="useSelectedSuggestions()"
+                    [disabled]="selectedCount() === 0 || usingSuggestions()">
+              <mat-icon>done_all</mat-icon>
+              Usar {{ selectedCount() }} {{ selectedCount() === 1 ? 'categoria' : 'categorias' }}
+            </button>
+          }
+        </section>
+      }
+    } @else {
+      <!-- Arquivadas -->
+      @if (archivedCategoryList().length === 0 && archivedSubcategoryList().length === 0) {
+        <div class="list-card empty-card">
+          <nexo-empty-state
+            [icon]="hasActiveFilters() ? 'search_off' : 'inventory_2'"
+            [title]="hasActiveFilters() ? 'Nada encontrado' : 'Nada arquivado'"
+            [description]="hasActiveFilters()
+              ? 'Nenhum item arquivado corresponde à busca.'
+              : 'Itens arquivados somem das opções, mas o histórico continua guardado. Você pode restaurá-los aqui.'"
+          ></nexo-empty-state>
+        </div>
+      } @else {
+        @if (archivedCategoryList().length) {
+          <section aria-labelledby="archived-cat-title">
+            <h2 class="group-title" id="archived-cat-title">Categorias</h2>
+            <ul class="list-card" role="list">
+              @for (category of archivedCategoryList(); track category.id) {
+                <li class="list-item">
+                  <nexo-swipe-row [actions]="archivedActions" [label]="category.name" (action)="onCategoryAction(category, $event)">
+                    <div class="row static">
+                      <span class="avatar muted" [class.income]="category.type === 'INCOME'" aria-hidden="true">
+                        <mat-icon>inventory_2</mat-icon>
+                      </span>
+                      <span class="row-text">
+                        <span class="row-title">{{ category.name }}</span>
+                        <span class="row-meta">{{ typeLabel(category.type) }} · arquivada</span>
+                      </span>
+                    </div>
+                  </nexo-swipe-row>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+
+        @if (archivedSubcategoryList().length) {
+          <section aria-labelledby="archived-sub-title">
+            <h2 class="group-title" id="archived-sub-title">Subcategorias</h2>
+            <ul class="list-card" role="list">
+              @for (sub of archivedSubcategoryList(); track sub.id) {
+                <li class="list-item">
+                  <nexo-swipe-row [actions]="archivedActions" [label]="sub.name" (action)="onSubcategoryAction(undefined, sub, $event)">
+                    <div class="row static">
+                      <span class="avatar muted" aria-hidden="true"><mat-icon>subdirectory_arrow_right</mat-icon></span>
+                      <span class="row-text">
+                        <span class="row-title">{{ sub.name }}</span>
+                        <span class="row-meta">em {{ parentName(sub) }}</span>
+                      </span>
+                    </div>
+                  </nexo-swipe-row>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+        <p class="hint">
+          <mat-icon aria-hidden="true">swipe_left</mat-icon>
+          Deslize para restaurar ou excluir de vez.
+        </p>
+      }
+    }
+  </main>
+
+  <!-- Botão flutuante (celular) -->
+  <button type="button" class="fab" (click)="openCreateCategory()" aria-label="Nova categoria">
+    <mat-icon>add</mat-icon>
+  </button>
+</div>

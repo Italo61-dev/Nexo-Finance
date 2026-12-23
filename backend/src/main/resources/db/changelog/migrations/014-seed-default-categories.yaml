@@ -1,0 +1,160 @@
+databaseChangeLog:
+  - changeSet:
+      id: 014-seed-default-categories
+      author: italo
+      comment: "Seeds the 10 default global system categories (USER_ID NULL, TYPE EXPENSE). 'Investimentos' represents an outflow planning category in the MVP."
+      changes:
+        - insert:
+            tableName: CATEGORIES
+            columns:
+              - column:
+                  name: USER_ID
+                  value: null
+              - column:
+                  name: NAME
+                  value: "Moradia"
+              - column:
+                  name: TYPE
+                  value: "EXPENSE"
+              - column:
+                  name: ACTIVE
+                  valueBoolean: true
+        - insert:
+            tableName: CATEGORIES
+            columns:
+              - column:
+                  name: USER_ID
+                  value: null
+              - column:
+                  name: NAME
+                  value: "Alimentação"
+              - column:
+                  name: TYPE
+                  value: "EXPENSE"
+              - column:
+                  name: ACTIVE
+                  valueBoolean: true
+        - insert:
+            tableName: CATEGORIES
+            columns:
+              - column:
+                  name: USER_ID
+                  value: null
+              - column:
+                  name: NAME
+                  value: "Transporte"
+              - column:
+                  name: TYPE
+                  value: "EXPENSE"
+              - column:
+                  name: ACTIVE
+                  valueBoolean: true
+        - insert:
+            tableName: CATEGORIES
+            columns:
+              - column:
+                  name: USER_ID
+                  value: null
+              - column:
+                  name: NAME
+                  value: "Saúde"
+              - column:
+                  name: TYPE
+                  value: "EXPENSE"
+              - column:
+                  name: ACTIVE
+                  valueBoolean: true
+        - insert:
+            tableName: CATEGORIES
+            columns:
+              - column:
+                  name: USER_ID
+                  value: null
+              - column:
+                  name: NAME
+                  value: "Lazer"
+              - column:
+                  name: TYPE
+                  value: "EXPENSE"
+              - column:
+                  name: ACTIVE
+                  valueBoolean: true
+        - insert:
+            tableName: CATEGORIES
+            columns:
+              - column:
+                  name: USER_ID
+                  value: null
+              - column:
+                  name: NAME
+                  value: "Pessoal"
+              - column:
+                  name: TYPE
+                  value: "EXPENSE"
+              - column:
+                  name: ACTIVE
+                  valueBoolean: true
+        - insert:
+            tableName: CATEGORIES
+            columns:
+              - column:
+                  name: USER_ID
+                  value: null
+              - column:
+                  name: NAME
+                  value: "Casa"
+              - column:
+                  name: TYPE
+                  value: "EXPENSE"
+              - column:
+                  name: ACTIVE
+                  valueBoolean: true
+        - insert:
+            tableName: CATEGORIES
+            columns:
+              - column:
+                  name: USER_ID
+                  value: null
+              - column:
+                  name: NAME
+                  value: "Educação"
+              - column:
+                  name: TYPE
+                  value: "EXPENSE"
+              - column:
+                  name: ACTIVE
+                  valueBoolean: true
+        - insert:
+            tableName: CATEGORIES
+            columns:
+              - column:
+                  name: USER_ID
+                  value: null
+              - column:
+                  name: NAME
+                  value: "Investimentos"
+              - column:
+                  name: TYPE
+                  value: "EXPENSE"
+              - column:
+                  name: ACTIVE
+                  valueBoolean: true
+        - insert:
+            tableName: CATEGORIES
+            columns:
+              - column:
+                  name: USER_ID
+                  value: null
+              - column:
+                  name: NAME
+                  value: "Dívidas"
+              - column:
+                  name: TYPE
+                  value: "EXPENSE"
+              - column:
+                  name: ACTIVE
+                  valueBoolean: true
+      rollback:
+        - sql:
+            comment: "Removes only the 10 default global EXPENSE categories seeded by this changeset, leaving any homonymous INCOME categories untouched. Default FK constraints (NO ACTION / RESTRICT) prevent deletion if transactions or budgets already reference these categories."
+            sql: "DELETE FROM CATEGORIES WHERE USER_ID IS NULL AND TYPE = 'EXPENSE' AND NAME IN ('Moradia', 'Alimentação', 'Transporte', 'Saúde', 'Lazer', 'Pessoal', 'Casa', 'Educação', 'Investimentos', 'Dívidas');"

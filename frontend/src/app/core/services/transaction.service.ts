@@ -1,0 +1,49 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { EMPTY, Observable, expand, map, reduce } from 'rxjs';
+import { Page, Transaction, TransactionRequest, RefundRequest } from '../models/transaction.models';
+
+const PAGE_SIZE = 100;
+
+@Injectable({
+  providedIn: 'root'
+})
+export class TransactionService {
+  private readonly http = inject(HttpClient);
+  private readonly url = '/api/v1/transactions';
+
+  /** Todos os lançamentos de um mês de planejamento (AAAA-MM), buscando todas as páginas. */
+  getMonth(month: string): Observable<Transaction[]> {
+    const page = (number: number) => {
+      const params = new HttpParams()
+        .set('month', month)
+        .set('page', number)
+        .set('size', PAGE_SIZE)
+        .set('sort', 'referenceDate,desc');
+      return this.http.get<Page<Transaction>>(this.url, { params });
+    };
+    return page(0).pipe(
+      expand(result => (result.last ? EMPTY : page(result.number + 1))),
+      map(result => result.content),
+      reduce((all, items) => all.concat(items), [] as Transaction[])
+    );
+  }
+
+  create(request: TransactionRequest): Observable<Transaction> {
+    return this.http.post<Transaction>(this.url, request);
+  }
+
+  update(id: number, request: TransactionRequest): Observable<Transaction> {
+    return this.http.put<Transaction>(`${this.url}/${id}`, request);
+  }
+
+  /** Registra o estorno de uma compra no cartão (#106). */
+  refund(id: number, request: RefundRequest): Observable<Transaction> {
+    return this.http.post<Transaction>(`${this.url}/${id}/refunds`, request);
+  }
+
+  /** Cancela o lançamento: ele deixa de contar nos totais e nos tetos. */
+  cancel(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.url}/${id}`);
+  }
+}

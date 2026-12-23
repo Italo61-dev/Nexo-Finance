@@ -1,0 +1,28 @@
+name: Dependency Review
+
+on:
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    if: ${{ !github.event.repository.private || (github.event.repository.security_and_analysis && github.event.repository.security_and_analysis.advanced_security && github.event.repository.security_and_analysis.dependency_graph && github.event.repository.security_and_analysis.advanced_security.status == 'enabled' && github.event.repository.security_and_analysis.dependency_graph.status == 'enabled') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Dependency review
+        uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high
+          # GHSA-39pv, GHSA-jhpw e GHSA-48r7 são do Angular 19, sem correção (só a partir do 20). HttpTransferCache
+          # só vale com SSR, que o app não usa; formatDate só recebe formato fixo.
+          # GHSA-ff3f e GHSA-62vg (@angular/router 19): travamento só com SSR, que o app não usa.
+          # GHSA-wp8c-jm64-5g84 (parse5 7): só nas ferramentas de build e nos schematics do CDK, não vai para o navegador.
+          # Saem daqui na atualização do Angular (#144).
+          # A ação separa a lista por vírgula (não por linha).
+          allow-ghsas: GHSA-rgjc-h3x7-9mwg, GHSA-jj27-h5hq-8x99, GHSA-39pv-4j6c-2g6v, GHSA-jhpw-976m-542j, GHSA-48r7-hpm6-gfxm, GHSA-wp8c-jm64-5g84, GHSA-ff3f-86qr-9cv3, GHSA-62vg-58rm-qff7

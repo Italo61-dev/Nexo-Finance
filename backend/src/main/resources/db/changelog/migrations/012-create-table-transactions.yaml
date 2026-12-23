@@ -1,0 +1,142 @@
+databaseChangeLog:
+  - changeSet:
+      id: 012-create-table-transactions
+      author: italo
+      changes:
+        - createTable:
+            tableName: TRANSACTIONS
+            remarks: "Core financial transactions table (income and expenses), storing amounts, reference/payment dates, categories, subcategories, and linked accounts."
+            columns:
+              - column:
+                  name: ID
+                  type: BIGSERIAL
+                  remarks: "Unique identifier of the transaction (auto-increment primary key)."
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: USER_ID
+                  type: BIGINT
+                  remarks: "Identifier of the owning user."
+                  constraints:
+                    nullable: false
+                    foreignKeyName: FK_TRANSACTION_USER
+                    references: USERS(ID)
+                    deleteCascade: true
+              - column:
+                  name: TYPE
+                  type: VARCHAR(20)
+                  remarks: "Transaction nature: INCOME (inflow) or EXPENSE (outflow)."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: DESCRIPTION
+                  type: VARCHAR(255)
+                  remarks: "Required non-blank description of the financial transaction."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: AMOUNT
+                  type: NUMERIC(15,2)
+                  remarks: "Monetary amount of the transaction (always positive; direction is determined by TYPE)."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: REFERENCE_DATE
+                  type: DATE
+                  remarks: "Accounting reference date used for monthly planning, reports, and budgets."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: PAYMENT_DATE
+                  type: DATE
+                  remarks: "Effective financial settlement date (optional while pending)."
+              - column:
+                  name: CATEGORY_ID
+                  type: BIGINT
+                  remarks: "Identifier of the required category for this transaction."
+                  constraints:
+                    nullable: false
+                    foreignKeyName: FK_TRANSACTION_CATEGORY
+                    references: CATEGORIES(ID)
+              - column:
+                  name: SUBCATEGORY_ID
+                  type: BIGINT
+                  remarks: "Optional subcategory identifier for finer classification."
+                  constraints:
+                    foreignKeyName: FK_TRANSACTION_SUBCATEGORY
+                    references: SUBCATEGORIES(ID)
+              - column:
+                  name: FINANCIAL_ACCOUNT_ID
+                  type: BIGINT
+                  remarks: "Optional financial account identifier associated with the transaction."
+                  constraints:
+                    foreignKeyName: FK_TRANSACTION_FINANCIAL_ACCOUNT
+                    references: FINANCIAL_ACCOUNTS(ID)
+              - column:
+                  name: PAYMENT_METHOD
+                  type: VARCHAR(30)
+                  remarks: "Settlement method: CASH, PIX, DEBIT_CARD, CREDIT_CARD, BOLETO, TRANSFER, or OTHER."
+              - column:
+                  name: TRANSACTION_STATUS
+                  type: VARCHAR(20)
+                  defaultValue: PENDING
+                  remarks: "Transaction lifecycle status: PENDING, PAID, or CANCELED."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: CREATED_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  remarks: "Timestamp when the record was created."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: UPDATED_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  remarks: "Timestamp when the record was last updated."
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: >
+              ALTER TABLE TRANSACTIONS
+                ADD CONSTRAINT CK_TRANSACTION_TYPE CHECK (TYPE IN ('INCOME', 'EXPENSE')),
+                ADD CONSTRAINT CK_TRANSACTION_DESCRIPTION CHECK (LENGTH(TRIM(DESCRIPTION)) > 0),
+                ADD CONSTRAINT CK_TRANSACTION_AMOUNT CHECK (AMOUNT > 0),
+                ADD CONSTRAINT CK_TRANSACTION_PAYMENT_METHOD CHECK (PAYMENT_METHOD IS NULL OR PAYMENT_METHOD IN ('CASH', 'PIX', 'DEBIT_CARD', 'CREDIT_CARD', 'BOLETO', 'TRANSFER', 'OTHER')),
+                ADD CONSTRAINT CK_TRANSACTION_STATUS CHECK (TRANSACTION_STATUS IN ('PENDING', 'PAID', 'CANCELED'));
+        - createIndex:
+            indexName: IDX_TRANSACTIONS_USER_REFERENCE_DATE
+            tableName: TRANSACTIONS
+            columns:
+              - column:
+                  name: USER_ID
+              - column:
+                  name: REFERENCE_DATE
+        - createIndex:
+            indexName: IDX_TRANSACTIONS_USER_STATUS
+            tableName: TRANSACTIONS
+            columns:
+              - column:
+                  name: USER_ID
+              - column:
+                  name: TRANSACTION_STATUS
+        - createIndex:
+            indexName: IDX_TRANSACTIONS_CATEGORY
+            tableName: TRANSACTIONS
+            columns:
+              - column:
+                  name: CATEGORY_ID
+        - createIndex:
+            indexName: IDX_TRANSACTIONS_SUBCATEGORY
+            tableName: TRANSACTIONS
+            columns:
+              - column:
+                  name: SUBCATEGORY_ID
+        - createIndex:
+            indexName: IDX_TRANSACTIONS_FINANCIAL_ACCOUNT
+            tableName: TRANSACTIONS
+            columns:
+              - column:
+                  name: FINANCIAL_ACCOUNT_ID
