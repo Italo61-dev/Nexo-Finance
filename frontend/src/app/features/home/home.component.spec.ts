@@ -112,11 +112,25 @@ describe('HomeComponent', () => {
     expect(el.textContent).toContain('Ver fatura');
   });
 
-  it('resume a carteira por tipo e avisa quando não há cartão', () => {
-    setup([account(1, 'Conta', 'CHECKING'), account(2, 'Poupança', 'SAVINGS'), account(3, 'Salário', 'CHECKING')], []);
-    expect(component.walletSummary().map(s => [s.label, s.count])).toEqual([['Conta corrente', 2], ['Poupança', 1]]);
-    expect(text()).toContain('3 itens ativos');
+  it('mostra quanto tem hoje, o saldo de cada conta e avisa quando não há cartão (#126)', () => {
+    setup([
+      { ...account(1, 'Conta', 'CHECKING'), balance: 1200.5 },
+      { ...account(2, 'Poupança', 'SAVINGS'), balance: 3000 },
+      { ...account(3, 'Salário', 'CHECKING'), balance: -200 }
+    ], []);
+    expect(component.totalBalance()).toBeCloseTo(4000.5, 2);
+    expect(component.walletItems().map(i => i.name)).toEqual(['Poupança', 'Conta', 'Salário']);
+    expect(text()).toContain('Você tem hoje');
     expect(text()).toContain('Nenhum cartão de crédito');
+  });
+
+  it('na carteira, o cartão mostra o limite disponível e não entra no total (#126)', () => {
+    setup([{ ...account(1, 'Conta', 'CHECKING'), balance: 500 }, account(2, 'Roxinho', 'CREDIT_CARD')],
+      [{ ...card(2, 'Roxinho', '2027-01-03', '2027-01-11'), availableLimit: 1800 }]);
+    expect(component.totalBalance()).toBe(500);
+    const roxinho = component.walletItems().find(i => i.name === 'Roxinho')!;
+    expect(roxinho.value).toBe(1800);
+    expect(roxinho.caption).toBe('disponível');
   });
 
   it('mostra erro e permite tentar de novo', () => {

@@ -14,6 +14,7 @@ import { CategoryService } from '../../core/services/category.service';
 import { AccountService } from '../../core/services/account.service';
 
 describe('InvoicesDialogComponent', () => {
+  let accountSpy: jasmine.SpyObj<AccountService>;
   let fixture: ComponentFixture<InvoicesDialogComponent>;
   let component: InvoicesDialogComponent;
   let cardSpy: jasmine.SpyObj<CreditCardService>;
@@ -45,7 +46,7 @@ describe('InvoicesDialogComponent', () => {
     dialogSpy = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
     const categorySpy = jasmine.createSpyObj<CategoryService>('CategoryService', ['getCategories']);
     categorySpy.getCategories.and.returnValue(of([]));
-    const accountSpy = jasmine.createSpyObj<AccountService>('AccountService', ['getAccounts']);
+    accountSpy = jasmine.createSpyObj<AccountService>('AccountService', ['getAccounts']);
     accountSpy.getAccounts.and.returnValue(of([]));
     TestBed.configureTestingModule({
       imports: [InvoicesDialogComponent],
@@ -88,6 +89,22 @@ describe('InvoicesDialogComponent', () => {
     expect(text()).toContain('Nenhuma compra nesta fatura');
   });
 
+  it('pagar com a única conta: já vem escolhida, sem cartões, e o valor sai dela (#126)', () => {
+    const now = '2026-12-22T10:00:00';
+    accountSpy.getAccounts.and.returnValue(of([
+      { id: 3, userId: 1, name: 'Itaú', institution: null, type: 'CHECKING', active: true, createdAt: now, updatedAt: now, balance: 2000 },
+      { id: 7, userId: 1, name: 'Roxinho', institution: null, type: 'CREDIT_CARD', active: true, createdAt: now, updatedAt: now, balance: null }
+    ]));
+    cardSpy.payInvoice.and.returnValue(of(detailOf(invoice({ paidAmount: 300, remainingAmount: 0 }))));
+    component.startPayment();
+    fixture.detectChanges();
+    expect(component.payAccounts().map(a => a.name)).toEqual(['Itaú']);
+    expect(component.sourceAccountId()).toBe(3);
+    expect(text()).toContain('O valor sai do saldo da conta escolhida');
+    component.pay();
+    expect(cardSpy.payInvoice).toHaveBeenCalledWith(7, '2026-12', jasmine.objectContaining({ sourceAccountId: 3 }));
+  });
+
   it('paga parte da fatura com o valor e a data escolhidos', () => {
     const paid = invoice({ paidAmount: 100, remainingAmount: 200 });
     cardSpy.payInvoice.and.returnValue(of(detailOf(paid)));
@@ -96,7 +113,7 @@ describe('InvoicesDialogComponent', () => {
     component.amountText.set('100,00');
     component.pay();
 
-    expect(cardSpy.payInvoice).toHaveBeenCalledWith(7, '2026-12', { amount: 100, paymentDate: isoDate(0) });
+    expect(cardSpy.payInvoice).toHaveBeenCalledWith(7, '2026-12', { amount: 100, paymentDate: isoDate(0), sourceAccountId: null });
     fixture.detectChanges();
     expect(text()).toContain('Pago R$ 100,00');
     expect(text()).toContain('Falta R$ 200,00');

@@ -126,15 +126,24 @@ export class HomeComponent {
   readonly activeAccounts = computed(() => this.accounts().filter(account => account.active));
 
   /** Quantos itens de cada tipo existem na carteira (só tipos presentes). */
-  readonly walletSummary = computed(() => {
-    const counts = new Map<string, { label: string; icon: string; type: string; count: number }>();
-    for (const account of this.activeAccounts()) {
-      const option = accountTypeOption(account.type);
-      const entry = counts.get(option.value) ?? { label: option.label, icon: option.icon, type: option.value, count: 0 };
-      entry.count++;
-      counts.set(option.value, entry);
-    }
-    return [...counts.values()].sort((a, b) => b.count - a.count);
+  /** Quanto tem hoje (#126): soma dos saldos das contas ativas; cartão não entra. */
+  readonly totalBalance = computed(() =>
+    this.activeAccounts().filter(a => a.type !== 'CREDIT_CARD').reduce((sum, a) => sum + Number(a.balance ?? 0), 0)
+  );
+  readonly hasBalanceAccounts = computed(() => this.activeAccounts().some(a => a.type !== 'CREDIT_CARD'));
+
+  /** Cada item da carteira com o saldo, ou o limite disponível no cartão. Contas primeiro, maior saldo antes. */
+  readonly walletItems = computed(() => {
+    const cards = new Map(this.cards().map(card => [card.accountId, card]));
+    return this.activeAccounts()
+      .map(account => {
+        const option = accountTypeOption(account.type);
+        const card = cards.get(account.id);
+        const isCard = account.type === 'CREDIT_CARD';
+        const value = isCard ? (card?.availableLimit != null ? Number(card.availableLimit) : null) : Number(account.balance ?? 0);
+        return { id: account.id, name: account.name, icon: option.icon, type: account.type, isCard, value, caption: isCard ? 'disponível' : null };
+      })
+      .sort((a, b) => Number(a.isCard) - Number(b.isCard) || (b.value ?? 0) - (a.value ?? 0));
   });
 
   private readonly validTransactions = computed(() => this.transactions().filter(t => t.status !== 'CANCELED'));

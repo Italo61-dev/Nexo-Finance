@@ -29,13 +29,44 @@ public class FinancialAccountService {
         List<FinancialAccount> accounts = includeInactiveAccounts
                 ? financialAccountRepository.findAllByUserIdOrderByName(userId)
                 : financialAccountRepository.findActiveByUserIdOrderByName(userId);
-        return accounts.stream().map(FinancialAccountResponseDTO::fromEntity).toList();
+        java.util.Map<Long, java.math.BigDecimal> movements = movements(userId);
+        return accounts.stream().map(account -> FinancialAccountResponseDTO.fromEntity(account, movements.get(account.getId()))).toList();
     }
 
     @Transactional(readOnly = true)
     public FinancialAccountResponseDTO findById(Long id, Long userId) {
         FinancialAccount account = findAccountForUser(id, userId);
-        return FinancialAccountResponseDTO.fromEntity(account);
+        return withBalance(account);
+    }
+
+    /**
+     * Ajustar saldo (#126): a pessoa diz quanto tem hoje e o saldo inicial vira o que falta para bater,
+     * sem criar lançamento. Os lançamentos pagos depois continuam somando e subtraindo.
+     */
+    @Transactional
+    public FinancialAccountResponseDTO adjustBalance(Long id, java.math.BigDecimal currentBalance, Long userId) {
+        FinancialAccount account = financialAccountRepository.findByIdAndUserIdForUpdate(id, userId)
+                .orElseThrow(() -> new FinancialAccountNotFoundException(id));
+        if (account.getType() == AccountType.CREDIT_CARD) {
+            throw new IllegalArgumentException("Cartão de crédito não tem saldo; ele mostra o limite disponível.");
+        }
+        java.math.BigDecimal movement = movements(userId).getOrDefault(id, java.math.BigDecimal.ZERO);
+        account.setInitialBalance(currentBalance.setScale(2, java.math.RoundingMode.HALF_UP).subtract(movement));
+        FinancialAccount saved = financialAccountRepository.saveAndFlush(account);
+        log.info("Saldo da conta ID {} ajustado pelo usuário {}", id, userId);
+        return FinancialAccountResponseDTO.fromEntity(saved, movement);
+    }
+
+    private FinancialAccountResponseDTO withBalance(FinancialAccount account) {
+        return FinancialAccountResponseDTO.fromEntity(account, movements(account.getUser().getId()).get(account.getId()));
+    }
+
+    private java.util.Map<Long, java.math.BigDecimal> movements(Long userId) {
+        java.util.Map<Long, java.math.BigDecimal> map = new java.util.HashMap<>();
+        for (FinancialAccountRepository.MovementRow row : financialAccountRepository.findMovements(userId)) {
+            map.put(row.getAccountId(), row.getMovement());
+        }
+        return map;
     }
 
     @Transactional
@@ -50,11 +81,12 @@ public class FinancialAccountService {
                 .name(name)
                 .institution(normalizeInstitution(request.institution()))
                 .type(request.type())
+                .initialBalance(initialBalanceFor(request))
                 .active(true)
                 .build();
         FinancialAccount saved = financialAccountRepository.save(account);
         log.info("Conta financeira ID {} criada para usuário {}", saved.getId(), user.getId());
-        return FinancialAccountResponseDTO.fromEntity(saved);
+        return FinancialAccountResponseDTO.fromEntity(saved, java.math.BigDecimal.ZERO);
     }
 
     @Transactional
@@ -75,7 +107,7 @@ public class FinancialAccountService {
         account.setType(request.type());
         FinancialAccount updated = financialAccountRepository.saveAndFlush(account);
         log.info("Conta financeira ID {} atualizada pelo usuário {}", id, userId);
-        return FinancialAccountResponseDTO.fromEntity(updated);
+        return withBalance(updated);
     }
 
     @Transactional
@@ -92,7 +124,7 @@ public class FinancialAccountService {
         account.setActive(true);
         FinancialAccount reactivated = financialAccountRepository.saveAndFlush(account);
         log.info("Conta financeira ID {} reativada pelo usuário {}", id, userId);
-        return FinancialAccountResponseDTO.fromEntity(reactivated);
+        return withBalance(reactivated);
     }
 
     @Transactional
@@ -133,5 +165,14 @@ public class FinancialAccountService {
 
     private String normalizeInstitution(String institution) {
         return institution == null || institution.isBlank() ? null : institution.trim();
+    }
+
+    /** Ao criar, o saldo de hoje vira o saldo inicial (ainda não há lançamentos). Cartão não tem saldo. */
+    private static java.math.BigDecimal initialBalanceFor(FinancialAccountRequestDTO request) {
+        if (request.currentBalance() == null) return java.math.BigDecimal.ZERO;
+        if (request.type() == AccountType.CREDIT_CARD) {
+            throw new IllegalArgumentException("Cartão de crédito não tem saldo; ele mostra o limite disponível.");
+        }
+        return request.currentBalance().setScale(2, java.math.RoundingMode.HALF_UP);
     }
 }

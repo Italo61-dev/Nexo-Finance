@@ -20,6 +20,8 @@ import { forkJoin } from 'rxjs';
 import { RefundDialogComponent, RefundDialogData } from '../transactions/refund-dialog.component';
 import { dayMonth, formatCurrency, isoDate, monthLabel, parseMoney } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
+import { SelectComponent, SelectOption } from '../../shared/components/select/select.component';
+import { FinancialAccount, accountTypeOption } from '../../core/models/account.models';
 import { DatePickerComponent } from '../../shared/components/date-picker/date-picker.component';
 import { InvoiceTileComponent } from '../../shared/components/invoice-tile/invoice-tile.component';
 import { Router } from '@angular/router';
@@ -33,7 +35,7 @@ export interface InvoicesDialogData {
 @Component({
   selector: 'nexo-invoices-dialog',
   standalone: true,
-  imports: [MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, DatePickerComponent, InvoiceTileComponent],
+  imports: [MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, DatePickerComponent, InvoiceTileComponent, SelectComponent],
   template: `
     <section class="sheet" aria-labelledby="invoicesTitle">
       <header class="sheet-header">
@@ -100,9 +102,18 @@ export interface InvoicesDialogData {
               <nexo-date-picker inputId="payDate" ariaLabelledBy="payDateLabel payDate" [value]="payDate()" (valueChange)="payDate.set($event)" />
               @if (dateError()) { <p class="field-error" role="alert">{{ dateError() }}</p> }
             </div>
+            <div class="field">
+              <label class="label" id="paySourceLabel" for="paySource">Pago com</label>
+              <nexo-select inputId="paySource" ariaLabelledBy="paySourceLabel paySource" [options]="sourceOptions()"
+                           [value]="sourceAccountId()" (valueChange)="sourceAccountId.set($any($event))" />
+            </div>
             <p class="note">
               <mat-icon aria-hidden="true">info</mat-icon>
-              O pagamento não entra nos tetos (a compra já entrou) e não mexe no saldo das contas.
+              @if (sourceAccountId()) {
+                O valor sai do saldo da conta escolhida. Não entra nos tetos, porque a compra já entrou.
+              } @else {
+                Sem conta, o pagamento não mexe em nenhum saldo. Não entra nos tetos, porque a compra já entrou.
+              }
             </p>
             @if (saveError()) { <p class="field-error" role="alert">{{ saveError() }}</p> }
             <div class="actions">
@@ -143,7 +154,7 @@ export interface InvoicesDialogData {
                   <li class="item">
                     <span class="item-text">
                       <span class="item-title">Pagamento da fatura</span>
-                      <span class="item-meta">Pago em {{ day(payment.paymentDate) }}</span>
+                      <span class="item-meta">Pago em {{ day(payment.paymentDate) }}{{ payment.sourceAccountName ? ' · ' + payment.sourceAccountName : '' }}</span>
                     </span>
                     <span class="item-side">
                       <span class="item-amount paid">{{ hidden(money(payment.amount)) }}</span>
@@ -352,6 +363,18 @@ export class InvoicesDialogComponent {
   readonly paying = signal(false);
   readonly amountText = signal('');
   readonly payDate = signal(isoDate(0));
+  /** Conta que paga a fatura (#126). */
+  readonly sourceAccountId = signal<number | null>(null);
+  readonly payAccounts = signal<FinancialAccount[]>([]);
+  readonly sourceOptions = computed<SelectOption<number | null>[]>(() => [
+    { value: null, label: 'Não informar', icon: 'block' },
+    ...this.payAccounts().map(account => ({
+      value: account.id,
+      label: account.name,
+      hint: account.balance != null ? formatCurrency(Number(account.balance)) : null,
+      icon: accountTypeOption(account.type).icon
+    }))
+  ]);
   readonly saving = signal(false);
   readonly submitted = signal(false);
   readonly saveError = signal<string | null>(null);
@@ -412,6 +435,7 @@ export class InvoicesDialogComponent {
   startPayment(): void {
     this.setFullAmount();
     this.payDate.set(isoDate(0));
+    this.loadPayAccounts();
     this.submitted.set(false);
     this.saveError.set(null);
     this.paying.set(true);
@@ -434,7 +458,8 @@ export class InvoicesDialogComponent {
     if (!invoice || this.amountError() || this.dateError() || !amount || this.saving()) return;
     this.saving.set(true);
     this.saveError.set(null);
-    this.cardService.payInvoice(this.data.card.accountId, invoice.dueMonth, { amount, paymentDate: this.payDate() }).subscribe({
+    this.cardService.payInvoice(this.data.card.accountId, invoice.dueMonth,
+      { amount, paymentDate: this.payDate(), sourceAccountId: this.sourceAccountId() }).subscribe({
       next: detail => {
         this.saving.set(false);
         this.paying.set(false);
@@ -446,6 +471,20 @@ export class InvoicesDialogComponent {
         if (isUnauthorized(error)) return this.dialogRef.close(DIALOG_UNAUTHORIZED);
         this.saveError.set(resolveHttpErrorMessage(error, 'Não foi possível registrar o pagamento.'));
       }
+    });
+  }
+
+  /** Contas ativas que podem pagar (sem cartões). Sugere a última usada, ou a única que houver. */
+  private loadPayAccounts(): void {
+    this.accountService.getAccounts().subscribe({
+      next: accounts => {
+        const list = accounts.filter(a => a.active && a.type !== 'CREDIT_CARD');
+        this.payAccounts.set(list);
+        const last = [...(this.detail()?.payments ?? [])].reverse().find(p => p.sourceAccountId != null)?.sourceAccountId;
+        const suggested = last != null && list.some(a => a.id === last) ? last : list.length === 1 ? list[0].id : null;
+        this.sourceAccountId.set(suggested);
+      },
+      error: () => this.payAccounts.set([])
     });
   }
 

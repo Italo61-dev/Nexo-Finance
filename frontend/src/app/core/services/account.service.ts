@@ -25,6 +25,11 @@ export class AccountService {
     return this.http.put<FinancialAccount>(`${this.accountsUrl}/${id}`, request);
   }
 
+  /** Ajustar saldo (#126): informa quanto há na conta hoje. */
+  adjustBalance(id: number, currentBalance: number): Observable<FinancialAccount> {
+    return this.http.put<FinancialAccount>(`${this.accountsUrl}/${id}/balance`, { currentBalance });
+  }
+
   /** Arquiva (desativação lógica): o histórico é preservado. */
   archiveAccount(id: number): Observable<void> {
     return this.http.delete<void>(`${this.accountsUrl}/${id}`);

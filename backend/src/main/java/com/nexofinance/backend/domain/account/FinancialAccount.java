@@ -51,6 +51,11 @@ public class FinancialAccount {
     @Column(name = "ACCOUNT_TYPE", nullable = false, length = 30)
     private AccountType type;
 
+    /** Saldo antes dos lançamentos pagos (#126). */
+    @Builder.Default
+    @Column(name = "INITIAL_BALANCE", nullable = false, precision = 15, scale = 2)
+    private java.math.BigDecimal initialBalance = java.math.BigDecimal.ZERO;
+
     @Builder.Default
     @Column(name = "ACTIVE", nullable = false)
     private Boolean active = true;

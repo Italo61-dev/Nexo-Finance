@@ -1,0 +1,33 @@
+databaseChangeLog:
+  - changeSet:
+      id: 024-add-account-balance
+      author: italo
+      comment: "Saldo das contas (Issue #126): saldo inicial calculado a partir do saldo de hoje, e a conta que pagou a fatura."
+      changes:
+        - addColumn:
+            tableName: FINANCIAL_ACCOUNTS
+            columns:
+              - column:
+                  name: INITIAL_BALANCE
+                  type: NUMERIC(15,2)
+                  defaultValueNumeric: 0
+                  remarks: "Saldo antes dos lançamentos pagos. Calculado quando a pessoa informa o saldo de hoje."
+                  constraints:
+                    nullable: false
+        - addColumn:
+            tableName: INVOICE_PAYMENTS
+            columns:
+              - column:
+                  name: SOURCE_ACCOUNT_ID
+                  type: BIGINT
+                  remarks: "Conta de onde saiu o dinheiro do pagamento da fatura. Nulo nos pagamentos antigos."
+                  constraints:
+                    nullable: true
+                    foreignKeyName: FK_INVOICE_PAYMENT_SOURCE_ACCOUNT
+                    references: FINANCIAL_ACCOUNTS(ID)
+        - createIndex:
+            tableName: INVOICE_PAYMENTS
+            indexName: IDX_INVOICE_PAYMENTS_SOURCE_ACCOUNT
+            columns:
+              - column:
+                  name: SOURCE_ACCOUNT_ID

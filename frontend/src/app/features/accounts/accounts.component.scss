@@ -78,3 +78,90 @@
   margin-right: 4px;
   color: var(--nexo-text-muted);
 }
+
+/* Saldo (#126): total no topo e valor à direita de cada linha */
+.balance-total {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: var(--nexo-radius-lg);
+  background: var(--nexo-surface);
+  border: 1px solid var(--nexo-border);
+
+  .balance-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--nexo-text-secondary);
+
+    mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+      color: var(--nexo-primary);
+    }
+  }
+
+  strong {
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    &.negative {
+      color: var(--nexo-danger);
+    }
+  }
+
+  small {
+    font-size: 12px;
+    color: var(--nexo-text-muted);
+  }
+}
+
+.row-value {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  flex-shrink: 0;
+  max-width: 45%;
+  text-align: right;
+
+  strong {
+    font-size: 15px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  small {
+    font-size: 11px;
+    color: var(--nexo-text-muted);
+  }
+
+  &.negative strong {
+    color: var(--nexo-danger);
+  }
+}
+
+/* No computador, os botões da linha aparecem por cima do valor: o valor some enquanto eles estão visíveis */
+@media (hover: hover) and (pointer: fine) {
+  .row-value {
+    transition: opacity var(--nexo-transition-fast);
+  }
+
+  nexo-swipe-row:hover .row-value,
+  nexo-swipe-row:focus-within .row-value {
+    opacity: 0;
+  }
+}

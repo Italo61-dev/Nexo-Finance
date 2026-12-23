@@ -193,19 +193,29 @@
           <h2 id="walletTitle">Sua carteira</h2>
           <a routerLink="/accounts" class="link">Ver tudo</a>
         </div>
-        <p class="wallet-total">
-          <strong>{{ activeAccounts().length }}</strong>
-          {{ activeAccounts().length === 1 ? 'item ativo' : 'itens ativos' }}
-        </p>
+        @if (hasBalanceAccounts()) {
+          <p class="wallet-total">
+            <span>Você tem hoje</span>
+            <strong [class.expense]="totalBalance() < 0">{{ money(totalBalance()) }}</strong>
+          </p>
+        }
         <ul class="wallet-list" role="list">
-          @for (item of walletSummary(); track item.type) {
+          @for (item of walletItems().slice(0, 5); track item.id) {
             <li>
               <span class="type-icon" [attr.data-type]="item.type"><mat-icon>{{ item.icon }}</mat-icon></span>
-              <span class="wallet-label">{{ item.label }}</span>
-              <span class="wallet-count">{{ item.count }}</span>
+              <span class="wallet-label">{{ item.name }}</span>
+              @if (item.value !== null) {
+                <span class="wallet-value" [class.expense]="item.value < 0">
+                  {{ money(item.value) }}
+                  @if (item.caption) { <small>{{ item.caption }}</small> }
+                </span>
+              }
             </li>
           }
         </ul>
+        @if (walletItems().length > 5) {
+          <a routerLink="/accounts" class="wallet-more">Mais {{ walletItems().length - 5 }} na carteira</a>
+        }
       </section>
 
     </div>

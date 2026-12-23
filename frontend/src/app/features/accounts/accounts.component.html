@@ -13,6 +13,15 @@
     }
   </header>
 
+  <!-- Quanto tem hoje (#126) -->
+  @if (!loading() && hasBalanceAccounts()) {
+    <section class="balance-total" aria-label="Saldo total">
+      <span class="balance-label"><mat-icon aria-hidden="true">account_balance_wallet</mat-icon>Você tem hoje</span>
+      <strong [class.negative]="totalBalance() < 0">{{ money(totalBalance()) }}</strong>
+      <small>Soma das contas, sem os cartões</small>
+    </section>
+  }
+
   <!-- Abas -->
   <div class="segmented" role="tablist" aria-label="Visualização">
     <button
@@ -117,7 +126,7 @@
         @for (account of visibleAccounts(); track account.id) {
           <li class="list-item">
             <nexo-swipe-row
-              [actions]="account.active ? activeActions : archivedActions"
+              [actions]="actionsFor(account)"
               [label]="account.name"
               (action)="onAction(account, $event)"
             >
@@ -144,6 +153,12 @@
                     <span class="row-meta invoice-line" [attr.data-tone]="line.tone">{{ line.text }}</span>
                   }
                 </span>
+                @if (rowValue(account); as v) {
+                  <span class="row-value" [class.negative]="v.negative">
+                    <strong>{{ v.text }}</strong>
+                    <small>{{ v.caption }}</small>
+                  </span>
+                }
                   <mat-icon class="chevron" aria-hidden="true">chevron_right</mat-icon>
                 </button>
               } @else {
@@ -169,6 +184,12 @@
                     <span class="row-meta invoice-line" [attr.data-tone]="line.tone">{{ line.text }}</span>
                   }
                 </span>
+                @if (rowValue(account); as v) {
+                  <span class="row-value" [class.negative]="v.negative">
+                    <strong>{{ v.text }}</strong>
+                    <small>{{ v.caption }}</small>
+                  </span>
+                }
                 </div>
               }
             </nexo-swipe-row>

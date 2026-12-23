@@ -14,6 +14,7 @@ import {
   accountTypeOption
 } from '../../core/models/account.models';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
+import { parseMoney } from '../../core/utils/date-format.util';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
 
 export const ACCOUNT_NAME_MAX_LENGTH = 100;
@@ -150,6 +151,27 @@ const NAME_PLACEHOLDERS: Record<AccountType, string> = {
               >
             </div>
 
+          @if (data.mode === 'create') {
+            <div class="form-field">
+              <label for="accountBalanceInput">Saldo de hoje <span class="optional">(opcional)</span></label>
+              <input
+                id="accountBalanceInput"
+                type="text"
+                inputmode="decimal"
+                class="form-input"
+                formControlName="currentBalance"
+                placeholder="R$ 0,00"
+                autocomplete="off"
+                enterkeyhint="done"
+                aria-describedby="accountBalanceHint"
+              >
+              <div class="field-hint" id="accountBalanceHint">Quanto tem nela agora. Dá para ajustar depois.</div>
+              @if (balanceError()) {
+                <div class="field-error" role="alert">{{ balanceError() }}</div>
+              }
+            </div>
+          }
+
           <footer class="sheet-footer">
             <button mat-flat-button type="submit" class="submit-btn" [disabled]="saving()">
               @if (saving()) {
@@ -279,8 +301,20 @@ export class AccountFormDialogComponent {
     institution: new FormControl(this.data.initial?.institution ?? '', {
       nonNullable: true,
       validators: [Validators.maxLength(INSTITUTION_MAX_LENGTH)]
-    })
+    }),
+    currentBalance: new FormControl('', { nonNullable: true })
   });
+
+  /** Saldo de hoje digitado (#126); aceita negativo, ex.: "-150,00". */
+  private balanceValue(): number | null {
+    return parseMoney(this.form.controls.currentBalance.value.replace(/^R\$\s*/, ''));
+  }
+
+  balanceError(): string | null {
+    if (!this.submitted()) return null;
+    const raw = this.form.controls.currentBalance.value.trim();
+    return raw && this.balanceValue() === null ? 'Digite um valor, ex.: 1.250,00' : null;
+  }
 
   /** Ao criar, começa pela escolha do tipo; ao editar, direto nos dados. */
   readonly step = signal<Step>(this.data.mode === 'create' ? 'type' : 'details');
@@ -333,12 +367,14 @@ export class AccountFormDialogComponent {
     const name = this.form.controls.name.value.trim();
     const type = this.selectedType();
     const institution = this.form.controls.institution.value.trim();
-    if (!name || name.length > ACCOUNT_NAME_MAX_LENGTH || institution.length > INSTITUTION_MAX_LENGTH || this.saving()) {
+    if (!name || name.length > ACCOUNT_NAME_MAX_LENGTH || institution.length > INSTITUTION_MAX_LENGTH || this.balanceError() || this.saving()) {
       return;
     }
 
     this.saving.set(true);
-    this.data.save({ name, institution: institution || null, type }).subscribe({
+    const request: FinancialAccountRequest = { name, institution: institution || null, type };
+    if (this.data.mode === 'create') request.currentBalance = this.balanceValue();
+    this.data.save(request).subscribe({
       next: result => {
         this.saving.set(false);
         this.dialogRef.close(result ?? true);

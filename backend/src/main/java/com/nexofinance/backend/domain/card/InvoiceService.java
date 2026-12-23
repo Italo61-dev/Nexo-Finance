@@ -56,6 +56,7 @@ public class InvoiceService {
     private final CardInvoiceRepository invoiceRepository;
     private final InvoicePaymentRepository paymentRepository;
     private final CreditCardRepository creditCardRepository;
+    private final com.nexofinance.backend.domain.account.FinancialAccountRepository financialAccountRepository;
     private final TransactionRepository transactionRepository;
     private final BillingCycleCalculator calculator;
     private final BudgetCalculationService budgetCalculationService;
@@ -266,11 +267,26 @@ public class InvoiceService {
         paymentRepository.saveAndFlush(InvoicePayment.builder()
                 .invoice(invoiceRepository.getReferenceById(step.id()))
                 .user(user)
+                .sourceAccount(resolveSourceAccount(request.sourceAccountId(), user.getId()))
                 .amount(amount)
                 .paymentDate(request.paymentDate())
                 .build());
         log.info("Pagamento de {} registrado na fatura {} do cartão da conta {} pelo usuário {}", amount, dueMonth, accountId, user.getId());
         return findInvoice(accountId, dueMonth, user.getId());
+    }
+
+    /** A conta que paga a fatura: do usuário, ativa e que não seja cartão de crédito. */
+    private com.nexofinance.backend.domain.account.FinancialAccount resolveSourceAccount(Long sourceAccountId, Long userId) {
+        if (sourceAccountId == null) return null;
+        var account = financialAccountRepository.findByIdAndUser_Id(sourceAccountId, userId)
+                .orElseThrow(() -> new com.nexofinance.backend.domain.account.exception.FinancialAccountNotFoundException(sourceAccountId));
+        if (account.getType() == com.nexofinance.backend.domain.account.AccountType.CREDIT_CARD) {
+            throw new IllegalArgumentException("A fatura não pode ser paga com um cartão de crédito. Escolha uma conta.");
+        }
+        if (!Boolean.TRUE.equals(account.getActive())) {
+            throw new IllegalArgumentException("Esta conta está arquivada. Escolha uma conta ativa.");
+        }
+        return account;
     }
 
     @Transactional

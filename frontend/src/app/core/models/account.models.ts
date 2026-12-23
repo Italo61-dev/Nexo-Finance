@@ -10,6 +10,8 @@ export interface FinancialAccount {
   active: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Saldo de hoje (#126); nulo no cartão de crédito, que mostra limite. */
+  balance?: number | null;
 }
 
 /** Espelha FinancialAccountRequestDTO da API. */
@@ -17,6 +19,8 @@ export interface FinancialAccountRequest {
   name: string;
   institution: string | null;
   type: AccountType;
+  /** Saldo de hoje, só ao criar (#126). */
+  currentBalance?: number | null;
 }
 
 export interface AccountTypeOption {

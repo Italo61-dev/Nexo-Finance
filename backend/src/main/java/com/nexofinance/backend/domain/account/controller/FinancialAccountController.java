@@ -75,6 +75,17 @@ public class FinancialAccountController {
         return ResponseEntity.ok(financialAccountService.updateAccount(id, request, user.getId()));
     }
 
+    /** Ajustar saldo (#126): informa quanto há na conta hoje. */
+    @PutMapping("/{id}/balance")
+    public ResponseEntity<FinancialAccountResponseDTO> adjustBalance(
+            @PathVariable Long id,
+            @Valid @RequestBody com.nexofinance.backend.domain.account.dto.AccountBalanceRequestDTO request,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        User user = resolveCurrentUser(principal);
+        return ResponseEntity.ok(financialAccountService.adjustBalance(id, request.currentBalance(), user.getId()));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deactivateAccount(
             @PathVariable Long id,
