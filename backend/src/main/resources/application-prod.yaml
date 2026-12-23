@@ -24,6 +24,10 @@ spring:
           auth: true
           starttls:
             enable: true
+          # Não deixa o "esqueci a senha" travar se o servidor de e-mail demorar.
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
 
 security:
   jwt:
@@ -32,3 +36,8 @@ security:
 app:
   frontend:
     url: ${FRONTEND_URL}
+  mail:
+    # Remetente que aparece no e-mail (precisa ser aceito pelo serviço de SMTP).
+    from: ${MAIL_FROM:${MAIL_USERNAME:}}
+    # O link de recuperação dá acesso à conta: em produção não vai para o log.
+    log-reset-link: false

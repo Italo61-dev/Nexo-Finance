@@ -214,6 +214,15 @@ heroku config:set -a nexo-finance \
 heroku ps:type web=basic -a nexo-finance
 ```
 
+**E-mail da recuperação de senha:** funciona com qualquer servidor SMTP (porta 587 com STARTTLS). Sem ele, o app funciona, mas o e-mail não sai. Exemplo com Gmail (precisa da verificação em duas etapas e de uma [senha de app](https://myaccount.google.com/apppasswords)):
+
+```bash
+heroku config:set -a nexo-finance \
+  MAIL_HOST=smtp.gmail.com MAIL_PORT=587 \
+  MAIL_USERNAME="seu-email@gmail.com" MAIL_FROM="seu-email@gmail.com" \
+  MAIL_PASSWORD="senha-de-app"
+```
+
 **Publicar:** no painel do Heroku, em *Deploy*, conecte o repositório do GitHub e ligue o *Automatic deploys* na branch `main`. Cada merge na `main` monta e publica o app. Para publicar na mão: `git push https://git.heroku.com/nexo-finance.git main`.
 
 **Domínio próprio (opcional):** `heroku domains:add seu-dominio.app -a nexo-finance`, crie no seu provedor de domínio o registro DNS que o comando mostrar e ligue o certificado com `heroku certs:auto:enable -a nexo-finance`. Depois, atualize `FRONTEND_URL` e libere o novo endereço no Google.

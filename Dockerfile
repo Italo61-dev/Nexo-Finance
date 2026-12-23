@@ -30,6 +30,8 @@ RUN chmod +x /app/start.sh
 USER app
 ENV PORT=8080 \
     SPRING_PROFILES_ACTIVE=prod \
-    JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=65 -XX:+UseSerialGC -Xss512k"
+    # O Heroku não mostra ao Java o limite de 512 MB do plano Basic: o heap fica fixo.
+    # Medido no Heroku: ~300 MB no total com o nginx.
+    JAVA_TOOL_OPTIONS="-Xmx256m -Xss512k -XX:+UseSerialGC -XX:MaxMetaspaceSize=150m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=32m -XX:TieredStopAtLevel=1"
 EXPOSE 8080
 CMD ["/app/start.sh"]
