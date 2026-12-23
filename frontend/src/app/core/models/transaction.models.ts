@@ -35,6 +35,8 @@ export interface Transaction {
   installmentPurchaseDate?: string | null;
   /** Estorno, ligado a uma compra ou avulso (#116). */
   refund?: boolean;
+  /** Repetição que criou este lançamento (#125). */
+  recurringTransactionId?: number | null;
 }
 
 /** Estorno de compra no cartão: valor total ou parcial e a data. */

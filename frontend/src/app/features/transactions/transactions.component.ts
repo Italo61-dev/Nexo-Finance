@@ -23,6 +23,8 @@ import { SwipeAction, SwipeRowComponent } from '../../shared/components/swipe-ro
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
 import { RefundDialogComponent, RefundDialogData } from './refund-dialog.component';
 import { OPEN_CATEGORIES, TransactionFormDialogComponent, TransactionFormDialogData } from './transaction-form-dialog.component';
+import { RecurringDialogComponent, RecurringDialogData } from './recurring-dialog.component';
+import { isRecurringSaved } from '../../core/models/recurring-transaction.models';
 
 export type TransactionTypeFilter = 'ALL' | TransactionType;
 
@@ -223,16 +225,34 @@ export class TransactionsComponent implements OnInit {
     if (refund) return refund;
     if (this.isCardPurchase(transaction)) {
       const installment = installmentLabel(transaction);
-      return installment
-        ? `${transaction.installmentNumber}/${transaction.installmentCount} · fatura de ${monthName(transaction.planningMonth)}`
+      if (installment) return `${transaction.installmentNumber}/${transaction.installmentCount} · fatura de ${monthName(transaction.planningMonth)}`;
+      return transaction.recurringTransactionId != null
+        ? `Todo mês · fatura de ${monthName(transaction.planningMonth)}`
         : `Fatura de ${monthName(transaction.planningMonth)}`;
     }
-    if (transaction.status === 'PENDING') return transaction.type === 'EXPENSE' ? 'A pagar' : 'A receber';
-    return null;
+    const pending = transaction.status === 'PENDING' ? (transaction.type === 'EXPENSE' ? 'A pagar' : 'A receber') : null;
+    if (transaction.recurringTransactionId != null) return pending ? `Todo mês · ${pending.toLocaleLowerCase('pt-BR')}` : 'Todo mês';
+    return pending;
   }
 
   isCardPurchase(transaction: Transaction): boolean {
     return transaction.financialAccountId !== null && this.cardAccountIds().has(transaction.financialAccountId);
+  }
+
+  /** Repetições (#125): ao fechar, recarrega o mês se algo mudou. */
+  openRecurring(): void {
+    const data: RecurringDialogData = { categories: this.categories(), accounts: this.accounts() };
+    this.dialog.open(RecurringDialogComponent, {
+      data,
+      width: '520px',
+      maxWidth: '100vw',
+      panelClass: 'nexo-sheet',
+      autoFocus: 'dialog',
+      ariaLabelledBy: 'recurringTitle'
+    }).afterClosed().subscribe(result => {
+      if (result === DIALOG_UNAUTHORIZED) return this.redirectToLogin();
+      if (result === true) this.loadMonth();
+    });
   }
 
   private openForm(transaction?: Transaction, type?: TransactionType): void {
@@ -251,6 +271,11 @@ export class TransactionsComponent implements OnInit {
         return;
       }
       if (!result || typeof result !== 'object') return;
+      if (isRecurringSaved(result)) {
+        this.loadMonth();
+        this.notify(`Repetição salva: todo dia ${result.recurring.dayOfMonth}.`, 'Ver', () => this.openRecurring());
+        return;
+      }
       const saved = result as Transaction;
       this.applySaved(saved, !transaction);
     });

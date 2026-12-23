@@ -99,6 +99,20 @@ public class Transaction {
     @JoinColumn(name = "INSTALLMENT_PURCHASE_ID")
     private InstallmentPurchase installmentPurchase;
 
+    /** Repetição que criou este lançamento (#125). */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "RECURRING_TRANSACTION_ID")
+    private RecurringTransaction recurringTransaction;
+
+    /** Mês da repetição que este lançamento representa. */
+    @Column(name = "RECURRENCE_MONTH", length = 7)
+    private String recurrenceMonth;
+
+    /** Editado à mão: editar a repetição não mexe nele. */
+    @Builder.Default
+    @Column(name = "MANUALLY_EDITED", nullable = false)
+    private boolean manuallyEdited = false;
+
     /** Número da parcela (1 = primeira). */
     @Column(name = "INSTALLMENT_NUMBER")
     private Integer installmentNumber;

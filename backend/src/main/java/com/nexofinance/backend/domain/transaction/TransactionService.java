@@ -130,6 +130,45 @@ public class TransactionService {
         concurrencyRetryExecutor.runInTransactionWithRetry(() -> cancelTransactionInTransaction(id, userId));
     }
 
+    // ===== Repetições (#125) =====
+
+    /** Categoria, subcategoria e conta já conferidas para uma repetição. */
+    public record RecurringLinks(Category category, Subcategory subcategory, FinancialAccount account, PaymentMethod paymentMethod) {
+    }
+
+    /**
+     * Confere categoria, subcategoria e conta de uma repetição com as mesmas regras de um lançamento.
+     * Os ids atuais deixam manter um vínculo que foi arquivado depois.
+     */
+    public RecurringLinks resolveRecurringLinks(TransactionType type, Long categoryId, Long subcategoryId,
+                                                Long accountId, PaymentMethod paymentMethod, Long userId,
+                                                RecurringTransaction current) {
+        validateRequiredFields(type, LocalDate.now());
+        Category category = resolveAllowedCategory(categoryId, userId, type,
+                current != null ? current.getCategory().getId() : null);
+        Subcategory subcategory = resolveAllowedSubcategory(subcategoryId, category, userId,
+                current != null && current.getSubcategory() != null ? current.getSubcategory().getId() : null);
+        FinancialAccount account = resolveAllowedAccount(accountId, userId,
+                current != null && current.getFinancialAccount() != null ? current.getFinancialAccount().getId() : null);
+        if (type == TransactionType.INCOME && account != null && account.getType() == AccountType.CREDIT_CARD) {
+            throw new IllegalArgumentException("Receita não pode ser lançada no cartão de crédito.");
+        }
+        return new RecurringLinks(category, subcategory, account, resolvePaymentMethod(account, paymentMethod));
+    }
+
+    /** Cria a ocorrência de um mês, com as mesmas regras de um lançamento (teto, fatura, alertas). */
+    public TransactionResponseDTO createRecurringOccurrence(TransactionRequestDTO request, User user,
+                                                            RecurringTransaction recurring, String month) {
+        return concurrencyRetryExecutor.executeInTransactionWithRetry(
+                () -> createTransactionInTransaction(request, user, recurring, month));
+    }
+
+    /** Aplica a mudança da repetição numa ocorrência, sem marcá-la como editada à mão. */
+    public TransactionResponseDTO updateRecurringOccurrence(Long id, TransactionRequestDTO request, Long userId) {
+        return concurrencyRetryExecutor.executeInTransactionWithRetry(
+                () -> updateTransactionInTransaction(id, request, userId, true));
+    }
+
     /**
      * Estorno de compra no cartão (#106): um lançamento separado, ligado à compra, que a compensa.
      * Entra na fatura da data do estorno (antes do fechamento, a atual; depois, a seguinte) e
@@ -202,6 +241,11 @@ public class TransactionService {
     }
 
     private TransactionResponseDTO createTransactionInTransaction(TransactionRequestDTO request, User user) {
+        return createTransactionInTransaction(request, user, null, null);
+    }
+
+    private TransactionResponseDTO createTransactionInTransaction(
+            TransactionRequestDTO request, User user, RecurringTransaction recurring, String recurrenceMonth) {
         String description = normalizeDescription(request.description());
         BigDecimal amount = validateAndNormalizeAmount(request.amount());
         validateRequiredFields(request.type(), request.referenceDate());
@@ -234,6 +278,8 @@ public class TransactionService {
                 .paymentMethod(resolvePaymentMethod(account, request.paymentMethod()))
                 .status(status)
                 .refund(refund)
+                .recurringTransaction(recurring)
+                .recurrenceMonth(recurrenceMonth)
                 .build();
 
         Transaction saved = transactionRepository.saveAndFlush(transaction);
@@ -250,6 +296,11 @@ public class TransactionService {
     }
 
     private TransactionResponseDTO updateTransactionInTransaction(Long id, TransactionRequestDTO request, Long userId) {
+        return updateTransactionInTransaction(id, request, userId, false);
+    }
+
+    private TransactionResponseDTO updateTransactionInTransaction(
+            Long id, TransactionRequestDTO request, Long userId, boolean fromRecurrence) {
         String description = normalizeDescription(request.description());
         BigDecimal amount = validateAndNormalizeAmount(request.amount());
         validateRequiredFields(request.type(), request.referenceDate());
@@ -315,6 +366,9 @@ public class TransactionService {
         existing.setFinancialAccount(account);
         existing.setPaymentMethod(resolvePaymentMethod(account, request.paymentMethod()));
         existing.setStatus(newStatus);
+        if (existing.getRecurringTransaction() != null && !fromRecurrence) {
+            existing.setManuallyEdited(true);
+        }
 
         Transaction updated = transactionRepository.saveAndFlush(existing);
 

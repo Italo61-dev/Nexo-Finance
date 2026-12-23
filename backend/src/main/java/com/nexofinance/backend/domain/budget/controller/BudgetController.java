@@ -36,6 +36,7 @@ import java.util.List;
 public class BudgetController {
 
     private final BudgetService budgetService;
+    private final com.nexofinance.backend.domain.transaction.RecurringTransactionService recurringService;
     private final UserRepository userRepository;
 
     @GetMapping
@@ -44,6 +45,7 @@ public class BudgetController {
             @AuthenticationPrincipal UserDetails principal
     ) {
         User user = resolveCurrentUser(principal);
+        recurringService.prepareForUser(user.getId());
         return ResponseEntity.ok(budgetService.listBudgets(user.getId(), referenceMonth));
     }
 
@@ -53,6 +55,7 @@ public class BudgetController {
             @AuthenticationPrincipal UserDetails principal
     ) {
         User user = resolveCurrentUser(principal);
+        recurringService.prepareForUser(user.getId());
         return ResponseEntity.ok(budgetService.getMonthlySummary(user.getId(), referenceMonth));
     }
 
@@ -62,6 +65,7 @@ public class BudgetController {
             @AuthenticationPrincipal UserDetails principal
     ) {
         User user = resolveCurrentUser(principal);
+        recurringService.prepareForUser(user.getId());
         return ResponseEntity.ok(budgetService.listCommitments(user.getId(), months));
     }
 

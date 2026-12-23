@@ -14,7 +14,9 @@ import { Transaction, TransactionRequest, TransactionType } from '../../core/mod
 import { CategoryService } from '../../core/services/category.service';
 import { CreditCardService } from '../../core/services/credit-card.service';
 import { TransactionService } from '../../core/services/transaction.service';
-import { capitalize, dayMonth, formatCurrency, isoDate, monthName, parseMoney } from '../../core/utils/date-format.util';
+import { RecurringTransactionService } from '../../core/services/recurring-transaction.service';
+import { RecurringTransaction, RecurringTransactionRequest } from '../../core/models/recurring-transaction.models';
+import { addMonths, capitalize, dayMonth, formatCurrency, isoDate, monthLabel, monthName, parseMoney } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
 
@@ -32,6 +34,8 @@ export interface TransactionFormDialogData {
   accounts: FinancialAccount[];
   /** Aberto pelo cartão (detalhe da fatura, #116): conta já escolhida e a escolha é Despesa ou Estorno. */
   cardAccountId?: number;
+  /** Editar uma repetição (#125): muda as próximas ocorrências a pagar. */
+  recurring?: RecurringTransaction;
 }
 
 type Step = 'type' | 'details';
@@ -179,7 +183,7 @@ const DESCRIPTION_MAX = 255;
             @if (refundError()) {
               <p class="field-error" role="alert">{{ refundError() }}</p>
             }
-          } @else if (isCard()) {
+          } @else if (isCard() && !repeat()) {
             <div class="field">
               <label id="txInstallmentsLabel" for="txInstallments">Parcelas</label>
               <nexo-select inputId="txInstallments" ariaLabelledBy="txInstallmentsLabel txInstallments"
@@ -211,12 +215,47 @@ const DESCRIPTION_MAX = 255;
                 <p>Calculando a fatura…</p>
               }
             </div>
-          } @else {
+          } @else if (!repeat()) {
             <label class="toggle">
               <input type="checkbox" [checked]="paid()" (change)="paid.set(checked($event))">
               <span class="switch" aria-hidden="true"></span>
               <span>{{ type() === 'EXPENSE' ? 'Já foi pago' : 'Já foi recebido' }}</span>
             </label>
+          }
+
+          @if (isOccurrence) {
+            <p class="field-hint repeat-hint">
+              <mat-icon aria-hidden="true">event_repeat</mat-icon>
+              <span>Este lançamento se repete todo mês. Editar aqui muda só este mês; para mudar os próximos, use <strong>Repetições</strong>.</span>
+            </p>
+          }
+
+          @if (canRepeat()) {
+            @if (!editsRecurring) {
+              <label class="toggle">
+                <input type="checkbox" [checked]="repeat()" (change)="repeat.set(checked($event))">
+                <span class="switch" aria-hidden="true"></span>
+                <span>Repetir todo mês</span>
+              </label>
+            }
+            @if (repeat()) {
+              <p class="field-hint repeat-hint">
+                <mat-icon aria-hidden="true">event_repeat</mat-icon>
+                <span>
+                  Todo dia <strong>{{ repeatDay() }}</strong>{{ repeatDay() > 28 ? ' (ou o último dia, nos meses mais curtos)' : '' }}, a {{ type() === 'EXPENSE' ? 'pagar' : 'receber' }}.
+                  O app lança este mês e o próximo; os seguintes entram quando o mês chegar.
+                  @if (editsRecurring) { Vale para as próximas ainda a {{ type() === 'EXPENSE' ? 'pagar' : 'receber' }}; as já pagas e as editadas à mão ficam como estão. }
+                </span>
+              </p>
+              <div class="field">
+                <label id="txEndLabel" for="txEnd">Até</label>
+                <nexo-select inputId="txEnd" ariaLabelledBy="txEndLabel txEnd" [options]="endOptions()" [value]="endMonth()"
+                             (valueChange)="endMonth.set($any($event))" />
+              </div>
+              @if (repeatError()) {
+                <p class="field-error" role="alert">{{ repeatError() }}</p>
+              }
+            }
           }
 
           @if (saveError()) {
@@ -228,7 +267,7 @@ const DESCRIPTION_MAX = 255;
               @if (saving()) {
                 <mat-spinner diameter="18"></mat-spinner>
               }
-              {{ isEdit ? 'Salvar alterações' : refundMode() ? 'Lançar estorno' : type() === 'EXPENSE' ? 'Lançar despesa' : 'Lançar receita' }}
+              {{ isEdit || editsRecurring ? 'Salvar alterações' : refundMode() ? 'Lançar estorno' : repeat() ? 'Salvar repetição' : type() === 'EXPENSE' ? 'Lançar despesa' : 'Lançar receita' }}
             </button>
           </footer>
         </form>
@@ -315,6 +354,8 @@ const DESCRIPTION_MAX = 255;
     }
     .invoice mat-icon { color: var(--nexo-info); flex-shrink: 0; }
     .invoice p { margin: 0; font-size: 0.88rem; line-height: 1.45; }
+    .repeat-hint { display: flex; align-items: flex-start; gap: 6px; margin: -0.25rem 0 0; line-height: 1.4; }
+    .repeat-hint mat-icon { font-size: 18px; width: 18px; height: 18px; flex-shrink: 0; color: var(--nexo-primary); }
     .toggle { display: flex; align-items: center; gap: 0.75rem; cursor: pointer; font-weight: 600; font-size: 0.95rem; }
     .toggle input { position: absolute; opacity: 0; pointer-events: none; }
     .switch {
@@ -353,6 +394,7 @@ export class TransactionFormDialogComponent implements OnInit {
   private readonly categoryService = inject(CategoryService);
   private readonly creditCardService = inject(CreditCardService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly recurringService = inject(RecurringTransactionService);
   private readonly injector = inject(Injector);
   private readonly amountInput = viewChild<ElementRef<HTMLInputElement>>('amountInput');
 
@@ -361,19 +403,28 @@ export class TransactionFormDialogComponent implements OnInit {
   readonly today = isoDate(0);
 
   private readonly initial = this.data.transaction;
-  readonly step = signal<Step>(this.initial || this.data.type ? 'details' : 'type');
-  readonly type = signal<TransactionType>(this.initial?.type ?? this.data.type ?? 'EXPENSE');
+  /** Repetição sendo editada (#125). */
+  private readonly recurring = this.data.recurring;
+  readonly editsRecurring = !!this.recurring;
+  /** Ocorrência de uma repetição: editar aqui muda só este mês. */
+  readonly isOccurrence = this.initial?.recurringTransactionId != null;
+  readonly step = signal<Step>(this.initial || this.recurring || this.data.type ? 'details' : 'type');
+  readonly type = signal<TransactionType>(this.initial?.type ?? this.recurring?.type ?? this.data.type ?? 'EXPENSE');
   /** Parcela de compra parcelada: o formulário edita a compra inteira (total e data da compra). */
   readonly editsInstallments = this.initial?.installmentPurchaseId != null;
   readonly amountText = signal(this.initial
     ? Number(this.editsInstallments ? this.initial.installmentTotalAmount : this.initial.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
-    : '');
-  readonly description = signal(this.initial?.description ?? '');
-  readonly date = signal((this.editsInstallments ? this.initial?.installmentPurchaseDate : this.initial?.referenceDate) ?? this.today);
+    : this.recurring ? Number(this.recurring.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '');
+  readonly description = signal(this.initial?.description ?? this.recurring?.description ?? '');
+  readonly date = signal((this.editsInstallments ? this.initial?.installmentPurchaseDate : this.initial?.referenceDate)
+    ?? this.recurring?.nextDate ?? this.today);
   readonly installments = signal<number>(this.initial?.installmentCount ?? 1);
-  readonly categoryId = signal<number | null>(this.initial?.categoryId ?? null);
-  readonly subcategoryId = signal<number | null>(this.initial?.subcategoryId ?? null);
-  readonly accountId = signal<number | null>(this.initial?.financialAccountId ?? this.data.cardAccountId ?? null);
+  readonly categoryId = signal<number | null>(this.initial?.categoryId ?? this.recurring?.categoryId ?? null);
+  readonly subcategoryId = signal<number | null>(this.initial?.subcategoryId ?? this.recurring?.subcategoryId ?? null);
+  readonly accountId = signal<number | null>(this.initial?.financialAccountId ?? this.recurring?.financialAccountId ?? this.data.cardAccountId ?? null);
+  /** Repetir todo mês (#125): só ao criar um lançamento comum (sem parcelas nem estorno), ou ao editar uma repetição. */
+  readonly repeat = signal(this.editsRecurring);
+  readonly endMonth = signal<string | null>(this.recurring?.endMonth ?? null);
   /** Aberto pelo cartão: a escolha é Despesa ou Estorno (#116). */
   readonly fromCard = this.data.cardAccountId != null;
   /** Estorno avulso: desconta da fatura e libera o teto da categoria. */
@@ -396,18 +447,39 @@ export class TransactionFormDialogComponent implements OnInit {
 
   readonly categoriesOfType = computed(() =>
     this.data.categories
-      .filter(category => category.type === this.type() && (category.active || category.id === this.initial?.categoryId))
+      .filter(category => category.type === this.type()
+        && (category.active || category.id === (this.initial?.categoryId ?? this.recurring?.categoryId)))
       .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
   );
 
   /** Cartão de crédito só faz sentido para despesas; estorno só no cartão. */
   readonly accountsForType = computed(() =>
     this.data.accounts.filter(account =>
-      (account.active || account.id === this.initial?.financialAccountId) &&
+      (account.active || account.id === (this.initial?.financialAccountId ?? this.recurring?.financialAccountId)) &&
       (this.type() === 'EXPENSE' || account.type !== 'CREDIT_CARD') &&
       (!this.refundMode() || account.type === 'CREDIT_CARD')
     )
   );
+
+  readonly canRepeat = computed(() => !this.isEdit && !this.refundMode() && this.installments() === 1);
+  readonly repeatDay = computed(() => Number(this.date().slice(8, 10)));
+  readonly endOptions = computed<SelectOption<string | null>[]>(() => {
+    const start = this.recurring?.startMonth && this.recurring.startMonth > this.today.slice(0, 7)
+      ? this.recurring.startMonth : this.date().slice(0, 7);
+    const first = start < this.today.slice(0, 7) ? this.today.slice(0, 7) : start;
+    return [
+      { value: null, label: 'Sem fim', icon: 'all_inclusive' },
+      ...Array.from({ length: 24 }, (_, i) => {
+        const month = addMonths(first, i);
+        return { value: month, label: monthLabel(month), icon: 'event' };
+      })
+    ];
+  });
+  readonly repeatError = computed(() => {
+    if (!this.submitted() || !this.repeat() || this.editsRecurring) return null;
+    if (this.date().slice(0, 7) < this.today.slice(0, 7)) return 'Para repetir, escolha uma data deste mês em diante.';
+    return null;
+  });
 
   readonly refundError = computed(() => {
     if (!this.submitted() || !this.refundMode()) return null;
@@ -454,6 +526,7 @@ export class TransactionFormDialogComponent implements OnInit {
 
   readonly title = computed(() => {
     if (this.step() === 'type') return 'Novo lançamento';
+    if (this.editsRecurring) return 'Editar repetição';
     if (this.refundMode()) return this.isEdit ? 'Editar estorno' : 'Novo estorno';
     if (this.isEdit) return this.type() === 'EXPENSE' ? 'Editar despesa' : 'Editar receita';
     return this.type() === 'EXPENSE' ? 'Nova despesa' : 'Nova receita';
@@ -544,7 +617,12 @@ export class TransactionFormDialogComponent implements OnInit {
     const amount = this.amountValue();
     const description = this.description().trim();
     const categoryId = this.categoryId();
-    if (!amount || !description || !categoryId || this.refundError() || this.saving()) return;
+    if (!amount || !description || !categoryId || this.refundError() || this.repeatError() || this.saving()) return;
+
+    if (this.repeat()) {
+      this.saveRecurring(amount, capitalize(description), categoryId);
+      return;
+    }
 
     const card = this.isCard();
     const refund = this.refundMode();
@@ -572,6 +650,40 @@ export class TransactionFormDialogComponent implements OnInit {
       next: saved => {
         this.saving.set(false);
         this.dialogRef.close(saved);
+      },
+      error: error => {
+        this.saving.set(false);
+        if (isUnauthorized(error)) {
+          this.dialogRef.close(DIALOG_UNAUTHORIZED);
+          return;
+        }
+        this.saveError.set(resolveHttpErrorMessage(error));
+      }
+    });
+  }
+
+  /** Salva a repetição; o formulário fecha com { recurring } para a lista recarregar o mês. */
+  private saveRecurring(amount: number, description: string, categoryId: number): void {
+    const request: RecurringTransactionRequest = {
+      type: this.type(),
+      description,
+      amount,
+      categoryId,
+      subcategoryId: this.subcategoryId(),
+      financialAccountId: this.accountId(),
+      paymentMethod: this.isCard() ? 'CREDIT_CARD' : this.recurring?.paymentMethod ?? null,
+      dayOfMonth: this.repeatDay(),
+      startMonth: this.editsRecurring ? null : this.date().slice(0, 7),
+      endMonth: this.endMonth()
+    };
+    this.saving.set(true);
+    const call = this.recurring
+      ? this.recurringService.update(this.recurring.id, request)
+      : this.recurringService.create(request);
+    call.subscribe({
+      next: recurring => {
+        this.saving.set(false);
+        this.dialogRef.close({ recurring });
       },
       error: error => {
         this.saving.set(false);

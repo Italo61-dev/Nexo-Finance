@@ -30,6 +30,7 @@ import java.util.List;
 public class InvoiceController {
 
     private final InvoiceService invoiceService;
+    private final com.nexofinance.backend.domain.transaction.RecurringTransactionService recurringService;
     private final UserRepository userRepository;
 
     /** Recent invoices, the open one and the next two (forecast), oldest first. */
@@ -38,7 +39,9 @@ public class InvoiceController {
             @PathVariable Long accountId,
             @AuthenticationPrincipal UserDetails principal
     ) {
-        return ResponseEntity.ok(invoiceService.listInvoices(accountId, resolveCurrentUser(principal).getId()));
+        Long userId = resolveCurrentUser(principal).getId();
+        recurringService.prepareForUser(userId);
+        return ResponseEntity.ok(invoiceService.listInvoices(accountId, userId));
     }
 
     @GetMapping("/{dueMonth}")
