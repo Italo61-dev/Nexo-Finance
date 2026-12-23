@@ -541,19 +541,128 @@ body.dark-theme .mat-mdc-form-field,
   }
 }
 
-/* Aviso de teto (ex.: "Alimentação chegou a 85% do teto") */
-.mat-mdc-snack-bar-container.snackbar-warning {
-  --mdc-snackbar-container-color: #F59E0B;
-  --mdc-snackbar-supporting-text-color: #1F1500;
-  --mat-snack-bar-button-color: #1F1500;
-  --mat-snackbar-button-color: #1F1500;
+/*
+ * Mensagens rápidas (snackbar) de todo o app: cartão do tema, ícone pelo tipo e ação em pílula.
+ * Tipos pelo panelClass: snackbar-success, snackbar-danger, snackbar-warning (teto perto),
+ * snackbar-danger-alert (teto estourado). Sem classe: informação.
+ */
+.mat-mdc-snack-bar-container {
+  --mdc-snackbar-container-color: var(--nexo-surface);
+  --mat-snack-bar-container-color: var(--nexo-surface);
+  --mdc-snackbar-supporting-text-color: var(--nexo-text-primary);
+  --mat-snack-bar-supporting-text-color: var(--nexo-text-primary);
+  --mdc-snackbar-supporting-text-font: var(--nexo-font-family);
+  --mdc-snackbar-supporting-text-size: 14px;
+  --mdc-snackbar-supporting-text-weight: 600;
+  --mdc-snackbar-container-shape: 16px;
+  --mat-snack-bar-button-color: var(--nexo-primary);
+  --snack-accent: var(--nexo-primary);
+  --snack-accent-bg: var(--nexo-success-bg);
+  --snack-icon: 'info';
+
+  margin: 12px !important;
+
+  .mdc-snackbar__surface {
+    position: relative;
+    min-width: 0 !important;
+    width: min(420px, calc(100vw - 24px));
+    max-width: none !important;
+    padding: 6px 6px 6px 12px !important;
+    border: 1px solid var(--nexo-border);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22), 0 2px 6px rgba(0, 0, 0, 0.12) !important;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    box-sizing: border-box;
+  }
+
+  /* Ícone do tipo, numa bolinha colorida */
+  .mdc-snackbar__surface::before {
+    content: var(--snack-icon);
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    background: var(--snack-accent-bg);
+    color: var(--snack-accent);
+    font-family: 'Material Icons';
+    font-size: 19px;
+    line-height: 1;
+    font-feature-settings: 'liga';
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .mat-mdc-snack-bar-label {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 0 !important;
+    line-height: 1.35;
+  }
+
+  .mat-mdc-simple-snack-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .mat-mdc-snack-bar-actions {
+    flex-shrink: 0;
+    margin: 0 !important;
+  }
+
+  .mat-mdc-snack-bar-action,
+  .mat-mdc-snack-bar-actions .mat-mdc-button-base {
+    min-width: 0;
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 999px !important;
+    font-family: var(--nexo-font-family);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0;
+    color: var(--snack-accent) !important;
+    background: var(--snack-accent-bg);
+  }
 }
 
+.mat-mdc-snack-bar-container.snackbar-success {
+  --snack-icon: 'check_circle';
+}
+
+.mat-mdc-snack-bar-container.snackbar-danger {
+  --snack-accent: var(--nexo-danger);
+  --snack-accent-bg: var(--nexo-danger-bg);
+  --snack-icon: 'error';
+}
+
+/* Aviso de teto (ex.: "Alimentação chegou a 85% do teto") */
+.mat-mdc-snack-bar-container.snackbar-warning {
+  --snack-accent: var(--nexo-warning);
+  --snack-accent-bg: var(--nexo-warning-bg);
+  --snack-icon: 'warning_amber';
+}
+
+/* Teto estourado */
 .mat-mdc-snack-bar-container.snackbar-danger-alert {
-  --mdc-snackbar-container-color: #DC2626;
-  --mdc-snackbar-supporting-text-color: #FFFFFF;
-  --mat-snack-bar-button-color: #FFFFFF;
-  --mat-snackbar-button-color: #FFFFFF;
+  --snack-accent: var(--nexo-danger);
+  --snack-accent-bg: var(--nexo-danger-bg);
+  --snack-icon: 'report';
+
+  .mdc-snackbar__surface {
+    border-color: color-mix(in srgb, var(--nexo-danger) 45%, var(--nexo-border));
+  }
+}
+
+/* Celular e tablet: a mensagem fica acima da barra de navegação de baixo */
+@media (max-width: 1024px) {
+  body:has(.bottom-nav) .cdk-global-overlay-wrapper:has(.mat-mdc-snack-bar-container) {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom));
+    box-sizing: border-box;
+  }
 }
 
 /* Painel do sino de alertas (fica fora do componente, no overlay) */
