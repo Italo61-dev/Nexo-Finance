@@ -19,8 +19,9 @@ jobs:
         uses: actions/dependency-review-action@v5
         with:
           fail-on-severity: high
-          # Os três últimos são do Angular 19, sem correção (só a partir do 20). HttpTransferCache
+          # GHSA-39pv, GHSA-jhpw e GHSA-48r7 são do Angular 19, sem correção (só a partir do 20). HttpTransferCache
           # só vale com SSR, que o app não usa; formatDate só recebe formato fixo.
-          # Saem daqui na atualização do Angular.
+          # GHSA-wp8c-jm64-5g84 (parse5 7): só nas ferramentas de build e nos schematics do CDK, não vai para o navegador.
+          # Saem daqui na atualização do Angular (#144).
           # A ação separa a lista por vírgula (não por linha).
-          allow-ghsas: GHSA-rgjc-h3x7-9mwg, GHSA-jj27-h5hq-8x99, GHSA-39pv-4j6c-2g6v, GHSA-jhpw-976m-542j, GHSA-48r7-hpm6-gfxm
+          allow-ghsas: GHSA-rgjc-h3x7-9mwg, GHSA-jj27-h5hq-8x99, GHSA-39pv-4j6c-2g6v, GHSA-jhpw-976m-542j, GHSA-48r7-hpm6-gfxm, GHSA-wp8c-jm64-5g84
