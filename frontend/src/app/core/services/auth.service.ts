@@ -1,6 +1,6 @@
 import { Injectable, inject, signal, computed } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, tap } from 'rxjs';
+import { Observable, catchError, map, of, tap } from 'rxjs';
 import {
   AuthResponse,
   LoginRequest,
@@ -67,6 +67,14 @@ export class AuthService {
       tap(response => {
         this.saveToken(response.token);
       })
+    );
+  }
+
+  /** Client ID público do Google vindo do backend (vazio quando não está configurado). */
+  getGoogleClientId(): Observable<string> {
+    return this.http.get<{ clientId: string }>('/api/v1/auth/google/config').pipe(
+      map(response => response.clientId ?? ''),
+      catchError(() => of(''))
     );
   }
 

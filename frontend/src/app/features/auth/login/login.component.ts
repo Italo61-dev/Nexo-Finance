@@ -11,7 +11,6 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { AuthService } from '../../../core/services/auth.service';
 import { ThemeService } from '../../../core/services/theme.service';
-import { environment } from '../../../../environments/environment';
 
 declare const google: any;
 
@@ -85,7 +84,9 @@ export class LoginComponent implements AfterViewInit {
   }
   private googleBtnContainerMobile?: ElementRef<HTMLDivElement>;
 
-  private readonly GOOGLE_CLIENT_ID = environment.googleClientId;
+  // Client ID do Google vem do backend (config GOOGLE_CLIENT_ID), o mesmo usado para validar o token (#139).
+  private googleClientId = '';
+  private googleReady = false;
 
   // Controle da Animação 3D da Coluna da Esquerda no Desktop (Página Virando)
   readonly isFlipped = signal(false);
@@ -266,21 +267,38 @@ export class LoginComponent implements AfterViewInit {
   }
 
   ngAfterViewInit(): void {
-    if (this.GOOGLE_CLIENT_ID) {
-      this.initGoogleSignIn();
+    this.authService.getGoogleClientId().subscribe(clientId => {
+      this.googleClientId = clientId;
+      if (clientId) {
+        this.initGoogleSignIn();
+      }
+    });
+  }
+
+  /** Clique no botão quando o Google não carregou: o botão real do Google fica por cima e não chega aqui. */
+  onGoogleFallbackClick(): void {
+    if (this.googleReady) {
+      return;
     }
+    this.snackBar.open(
+      'O login com Google não está disponível agora. Entre com e-mail e senha.',
+      'Fechar',
+      { duration: 5000, horizontalPosition: 'end', verticalPosition: 'top' }
+    );
   }
 
   onToggleTheme(): void {
     this.themeService.toggleTheme();
     // Re-renderiza o botão do Google para adaptar-se dinamicamente ao novo tema (filled_black vs outline)
-    setTimeout(() => this.initGoogleSignIn(), 50);
+    if (this.googleClientId) {
+      setTimeout(() => this.initGoogleSignIn(), 50);
+    }
   }
 
   private initGoogleSignIn(): void {
     if (typeof google !== 'undefined' && google.accounts?.id) {
       google.accounts.id.initialize({
-        client_id: this.GOOGLE_CLIENT_ID,
+        client_id: this.googleClientId,
         callback: (response: any) => {
           this.ngZone.run(() => {
             this.handleGoogleSignIn(response);
@@ -304,6 +322,7 @@ export class LoginComponent implements AfterViewInit {
         });
       }
 
+      this.googleReady = true;
       this.renderGoogleMobileButton();
     } else {
       setTimeout(() => this.initGoogleSignIn(), 250);
@@ -311,7 +330,7 @@ export class LoginComponent implements AfterViewInit {
   }
 
   private renderGoogleMobileButton(): void {
-    if (typeof google !== 'undefined' && google.accounts?.id && this.googleBtnContainerMobile?.nativeElement) {
+    if (this.googleReady && typeof google !== 'undefined' && google.accounts?.id && this.googleBtnContainerMobile?.nativeElement) {
       this.googleBtnContainerMobile.nativeElement.innerHTML = '';
       const isDark = this.themeService.isDarkMode();
       const mobileWidth = this.googleBtnContainerMobile.nativeElement.offsetWidth || Math.min(window.innerWidth - 64, 340);
