@@ -15,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.time.Clock;
+import java.time.ZoneOffset;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
@@ -93,6 +94,20 @@ class GoogleTokenVerifierServiceTest {
         assertThat(userInfo.sub()).isEqualTo("google-sub-list");
         assertThat(userInfo.email()).isEqualTo("usuario@gmail.com");
         assertThat(userInfo.name()).isEqualTo("usuario");
+    }
+
+    @Test
+    @DisplayName("Deve recusar o login com Google quando o client ID não está configurado")
+    void shouldRejectWhenClientIdIsNotConfigured() throws GeneralSecurityException, IOException {
+        for (String blank : new String[]{null, "", "   "}) {
+            GoogleTokenVerifierService semClientId = new GoogleTokenVerifierService(
+                    verifier, new GoogleOAuthProperties(blank), Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+
+            assertThatThrownBy(() -> semClientId.verify("qualquer-token"))
+                    .isInstanceOf(InvalidTokenException.class)
+                    .hasMessage("Login com Google não está configurado.");
+        }
+        org.mockito.Mockito.verifyNoInteractions(verifier);
     }
 
     @Test

@@ -114,4 +114,21 @@ describe('AuthService', () => {
     expect(service.isAdmin()).toBeFalse();
     expect(localStorage.getItem('nexo_token')).toBeNull();
   });
+  it('deve buscar o client ID do Google no backend', () => {
+    let clientId: string | undefined;
+    service.getGoogleClientId().subscribe(id => (clientId = id));
+
+    httpTesting.expectOne('/api/v1/auth/google/config').flush({ clientId: 'abc.apps.googleusercontent.com' });
+
+    expect(clientId).toBe('abc.apps.googleusercontent.com');
+  });
+
+  it('deve devolver client ID vazio quando o backend falha', () => {
+    let clientId: string | undefined;
+    service.getGoogleClientId().subscribe(id => (clientId = id));
+
+    httpTesting.expectOne('/api/v1/auth/google/config').flush('erro', { status: 500, statusText: 'Erro' });
+
+    expect(clientId).toBe('');
+  });
 });
