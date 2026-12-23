@@ -605,6 +605,26 @@
 }
 
 /* Vazio, erro e carregando */
+/* Gráficos (#128) */
+.panel-total {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--nexo-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.chart-hint {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--nexo-text-muted);
+}
+
+@media (hover: hover) {
+  .chart-hint {
+    display: none;
+  }
+}
+
 .inline-empty {
   display: flex;
   flex-direction: column;
@@ -748,6 +768,7 @@
   .grid {
     grid-template-areas:
       'month month'
+      'spending trend'
       'budgets invoices'
       'future wallet';
   }
@@ -774,6 +795,14 @@
 
   .future {
     grid-area: future;
+  }
+
+  .spending {
+    grid-area: spending;
+  }
+
+  .trend {
+    grid-area: trend;
   }
 
 }

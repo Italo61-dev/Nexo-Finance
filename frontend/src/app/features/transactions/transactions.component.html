@@ -48,6 +48,12 @@
       >
     </label>
     <div class="chips" role="group" aria-label="Filtrar por tipo">
+      @if (categoryFilterName(); as name) {
+        <button type="button" class="chip active category-chip" (click)="clearCategory()" [attr.aria-label]="'Tirar filtro da categoria ' + name">
+          {{ name }}
+          <mat-icon aria-hidden="true">close</mat-icon>
+        </button>
+      }
       <button type="button" class="chip" [class.active]="typeFilter() === 'ALL'" [attr.aria-pressed]="typeFilter() === 'ALL'" (click)="typeFilter.set('ALL')">Todos</button>
       <button type="button" class="chip" [class.active]="typeFilter() === 'EXPENSE'" [attr.aria-pressed]="typeFilter() === 'EXPENSE'" (click)="typeFilter.set('EXPENSE')">Despesas</button>
       <button type="button" class="chip" [class.active]="typeFilter() === 'INCOME'" [attr.aria-pressed]="typeFilter() === 'INCOME'" (click)="typeFilter.set('INCOME')">Receitas</button>

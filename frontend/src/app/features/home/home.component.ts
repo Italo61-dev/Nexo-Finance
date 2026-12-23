@@ -14,6 +14,10 @@ import { FinancialAccount, accountTypeOption } from '../../core/models/account.m
 import { CreditCard, cardBankOption, cardTheme, invoiceStatusLabel } from '../../core/models/credit-card.models';
 import { capitalize, dayMonth, formatCurrency, formatMoney, isoDate, monthLabel, monthName, parseIsoDate } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
+import { CategoryBarsComponent } from '../../shared/components/charts/category-bars.component';
+import { MonthColumnsComponent } from '../../shared/components/charts/month-columns.component';
+import { ReportService } from '../../core/services/report.service';
+import { ReportOverview } from '../../core/models/report.models';
 import { InvoiceTileComponent } from '../../shared/components/invoice-tile/invoice-tile.component';
 import { InvoicesDialogComponent, InvoicesDialogData } from '../accounts/invoices-dialog.component';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
@@ -43,7 +47,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [MatIconModule, RouterLink, InvoiceTileComponent],
+  imports: [MatIconModule, RouterLink, InvoiceTileComponent, CategoryBarsComponent, MonthColumnsComponent],
   templateUrl: './home.component.html',
   styleUrl: './home.component.scss'
 })
@@ -52,6 +56,7 @@ export class HomeComponent {
   private readonly creditCardService = inject(CreditCardService);
   private readonly transactionService = inject(TransactionService);
   private readonly budgetService = inject(BudgetService);
+  private readonly reportService = inject(ReportService);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
@@ -154,6 +159,10 @@ export class HomeComponent {
 
   readonly isEmpty = computed(() => !this.loading() && !this.loadError() && this.activeAccounts().length === 0);
 
+  /** Gráficos (#128); se falhar, os painéis só não aparecem. */
+  readonly report = signal<ReportOverview | null>(null);
+  readonly hasHistory = computed(() => (this.report()?.months ?? []).some(m => Number(m.income) > 0 || Number(m.expense) > 0));
+
   constructor() {
     this.load();
   }
@@ -166,9 +175,11 @@ export class HomeComponent {
       cards: this.creditCardService.getCards(),
       transactions: this.transactionService.getMonth(isoDate(0).slice(0, 7)),
       budgets: this.budgetService.getSummary(isoDate(0).slice(0, 7)).pipe(catchError(() => of(null))),
-      commitments: this.budgetService.getCommitments(this.commitmentMonths).pipe(catchError(() => of(null)))
+      commitments: this.budgetService.getCommitments(this.commitmentMonths).pipe(catchError(() => of(null))),
+      report: this.reportService.getOverview(isoDate(0).slice(0, 7)).pipe(catchError(() => of(null)))
     }).subscribe({
-      next: ({ accounts, cards, transactions, budgets, commitments }) => {
+      next: ({ accounts, cards, transactions, budgets, commitments, report }) => {
+        this.report.set(report);
         this.budgetSummary.set(budgets);
         this.commitments.set(commitments);
         this.accounts.set(accounts);
@@ -186,6 +197,11 @@ export class HomeComponent {
         this.loadError.set(resolveHttpErrorMessage(error, 'Não foi possível carregar o resumo.'));
       }
     });
+  }
+
+  /** Gráfico de categorias: abre os lançamentos do mês só daquela categoria. */
+  openCategory(categoryId: number): void {
+    this.router.navigate(['/transactions'], { queryParams: { month: this.report()?.month ?? isoDate(0).slice(0, 7), category: categoryId } });
   }
 
   /** "Janeiro de 2027" */

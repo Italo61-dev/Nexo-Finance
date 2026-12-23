@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { ActivatedRoute, ParamMap, Router } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
@@ -66,6 +66,7 @@ export class TransactionsComponent implements OnInit {
   private readonly accountService = inject(AccountService);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly snackBar = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
   private readonly alertStore = inject(BudgetAlertStore);
@@ -80,6 +81,15 @@ export class TransactionsComponent implements OnInit {
   readonly loadError = signal<string | null>(null);
   readonly search = signal('');
   readonly typeFilter = signal<TransactionTypeFilter>('ALL');
+  /** Categoria vinda do gráfico da tela inicial (#128): ?category=ID. */
+  readonly categoryFilter = signal<number | null>(null);
+  readonly categoryFilterName = computed(() => {
+    const id = this.categoryFilter();
+    if (id === null) return null;
+    return this.categories().find(c => c.id === id)?.name
+      ?? this.transactions().find(t => t.categoryId === id)?.categoryName
+      ?? 'Categoria';
+  });
 
 
   /** Cancelados não aparecem nem contam. */
@@ -91,13 +101,15 @@ export class TransactionsComponent implements OnInit {
   readonly balance = computed(() => this.totalIncome() - this.totalExpense());
 
   private readonly query = computed(() => this.normalize(this.search().trim()));
-  readonly hasActiveFilters = computed(() => !!this.query() || this.typeFilter() !== 'ALL');
+  readonly hasActiveFilters = computed(() => !!this.query() || this.typeFilter() !== 'ALL' || this.categoryFilter() !== null);
 
   readonly visible = computed(() => {
     const query = this.query();
     const type = this.typeFilter();
+    const category = this.categoryFilter();
     return this.valid().filter(t =>
       (type === 'ALL' || t.type === type) &&
+      (category === null || t.categoryId === category) &&
       (!query || [t.description, t.categoryName, t.subcategoryName, t.financialAccountName]
         .some(text => text && this.normalize(text).includes(query)))
     );
@@ -105,7 +117,7 @@ export class TransactionsComponent implements OnInit {
 
   /** Transferências aparecem só em "Todos" e entram na busca pelo nome das contas. */
   readonly visibleTransfers = computed(() => {
-    if (this.typeFilter() !== 'ALL') return [];
+    if (this.typeFilter() !== 'ALL' || this.categoryFilter() !== null) return [];
     const query = this.query();
     return this.transfers().filter(t =>
       !query || [t.description, t.fromAccountName, t.toAccountName, 'transferencia'].some(text => text && this.normalize(text).includes(query))
@@ -142,7 +154,19 @@ export class TransactionsComponent implements OnInit {
   readonly cardAccountIds = computed(() => new Set(this.accounts().filter(a => a.type === 'CREDIT_CARD').map(a => a.id)));
 
   ngOnInit(): void {
+    this.applyQueryParams(this.route.snapshot.queryParamMap);
     this.loadAll();
+  }
+
+  /** ?month=AAAA-MM e ?category=ID, vindos do gráfico da tela inicial (#128). */
+  applyQueryParams(params: ParamMap): void {
+    const month = params.get('month');
+    if (month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month)) this.month.set(month);
+    const category = Number(params.get('category'));
+    if (Number.isInteger(category) && category > 0) {
+      this.categoryFilter.set(category);
+      this.typeFilter.set('EXPENSE');
+    }
   }
 
   loadAll(): void {
@@ -178,6 +202,13 @@ export class TransactionsComponent implements OnInit {
   clearFilters(): void {
     this.search.set('');
     this.typeFilter.set('ALL');
+    this.clearCategory();
+  }
+
+  clearCategory(): void {
+    if (this.categoryFilter() === null) return;
+    this.categoryFilter.set(null);
+    this.router.navigate([], { relativeTo: this.route, queryParams: { category: null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
   actionsFor(transaction: Transaction): SwipeAction[] {

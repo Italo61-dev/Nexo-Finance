@@ -55,6 +55,42 @@
         }
       </section>
 
+      @if (report(); as rep) {
+        <!-- Gastos por categoria (#128) -->
+        <section class="panel spending" aria-labelledby="spendingTitle">
+          <div class="panel-head">
+            <h2 id="spendingTitle">Gastos por categoria</h2>
+            @if (rep.categories.length > 0) {
+              <span class="panel-total">{{ money(rep.totalExpense) }}</span>
+            }
+          </div>
+          @if (rep.categories.length === 0) {
+            <div class="inline-empty">
+              <mat-icon>bar_chart</mat-icon>
+              <p>Nenhum gasto em {{ monthTitle.toLowerCase() }} ainda. Quando lançar despesas, você vê aqui onde o dinheiro está indo.</p>
+            </div>
+          } @else {
+            <nexo-category-bars [categories]="rep.categories" (pick)="openCategory($event)" [ariaLabel]="'Gastos de ' + monthTitle.toLowerCase() + ' por categoria'" />
+            <p class="chart-hint">Toque numa categoria para ver os lançamentos.</p>
+          }
+        </section>
+
+        <!-- Últimos 6 meses (#128) -->
+        <section class="panel trend" aria-labelledby="trendTitle">
+          <div class="panel-head">
+            <h2 id="trendTitle">Últimos 6 meses</h2>
+          </div>
+          @if (hasHistory()) {
+            <nexo-month-columns [months]="rep.months" />
+          } @else {
+            <div class="inline-empty">
+              <mat-icon>show_chart</mat-icon>
+              <p>Ainda não há entradas nem saídas para comparar os meses.</p>
+            </div>
+          }
+        </section>
+      }
+
       <!-- Tetos -->
       <section class="panel budgets" aria-labelledby="budgetsTitle">
         <div class="panel-head">

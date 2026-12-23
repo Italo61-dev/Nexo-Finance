@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, convertToParamMap, provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
@@ -254,6 +254,43 @@ describe('TransactionsComponent', () => {
       );
       component.openCreate();
       expect(dialogSpy.open.calls.mostRecent().args[0]).toBe(TransferDialogComponent);
+    });
+  });
+
+  describe('filtro de categoria vindo do gráfico (#128)', () => {
+    const food = tx(6, { description: 'Feira', amount: 80, categoryId: 4, categoryName: 'Feira e mercado' });
+
+    beforeEach(() => {
+      component.applyQueryParams(convertToParamMap({ month: '2026-11', category: '4' }));
+      component.transactions.set([salary, rent, food]);
+      fixture.detectChanges();
+    });
+
+    it('abre no mês e na categoria pedidos, só com despesas e sem transferências', () => {
+      expect(component.month()).toBe('2026-11');
+      expect(component.typeFilter()).toBe('EXPENSE');
+      expect(component.visible().map(t => t.id)).toEqual([6]);
+      expect(component.visibleTransfers()).toEqual([]);
+      expect(text()).toContain('Feira e mercado');
+      expect(text()).not.toContain('Aluguel');
+    });
+
+    it('o chip da categoria tira o filtro', () => {
+      const router = TestBed.inject(Router);
+      spyOn(router, 'navigate').and.resolveTo(true);
+      (fixture.nativeElement.querySelector('.category-chip') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(component.categoryFilter()).toBeNull();
+      expect(router.navigate).toHaveBeenCalledWith([], jasmine.objectContaining({ queryParams: { category: null } }));
+      component.typeFilter.set('ALL');
+      expect(component.visible().map(t => t.id).sort()).toEqual([1, 2, 6]);
+    });
+
+    it('ignora mês ou categoria inválidos', () => {
+      component.categoryFilter.set(null);
+      component.applyQueryParams(convertToParamMap({ month: '2026-13', category: 'abc' }));
+      expect(component.month()).toBe('2026-11');
+      expect(component.categoryFilter()).toBeNull();
     });
   });
 });

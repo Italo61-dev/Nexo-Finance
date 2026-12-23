@@ -57,6 +57,13 @@
   --nexo-sidebar-bg: #101614;
   --nexo-sidebar-border: #1C2723;
   --nexo-topbar-bg: rgba(19, 26, 23, 0.9);
+  /* Gráficos (#128): azul × laranja, testados para daltonismo; o verde/vermelho do app não separa bem. */
+  --chart-income: #338CED;
+  --chart-expense: #E76624;
+  --chart-muted: #4A5852;
+  --chart-grid: #222C28;
+  --chart-axis: #3A4842;
+  --chart-hover: rgba(255, 255, 255, 0.04);
 }
 
 /* Modo Claro Opcional (Light Theme) */
@@ -75,6 +82,12 @@
   --nexo-sidebar-bg: #FFFFFF;
   --nexo-sidebar-border: #E2E8E5;
   --nexo-topbar-bg: rgba(255, 255, 255, 0.9);
+  --chart-income: #257DE0;
+  --chart-expense: #F47230;
+  --chart-muted: #B4C0BA;
+  --chart-grid: #EDF1EF;
+  --chart-axis: #C9D2CD;
+  --chart-hover: rgba(15, 31, 23, 0.04);
 }
 
 /* ==========================================================================

@@ -13,6 +13,9 @@ import { FinancialAccount } from '../../core/models/account.models';
 import { CreditCard } from '../../core/models/credit-card.models';
 import { BudgetService } from '../../core/services/budget.service';
 import { BudgetDetail, CommitmentMonth, MonthlyPlanningSummary } from '../../core/models/budget.models';
+import { ReportService } from '../../core/services/report.service';
+import { ReportOverview } from '../../core/models/report.models';
+import { Router } from '@angular/router';
 
 describe('HomeComponent', () => {
   let fixture: ComponentFixture<HomeComponent>;
@@ -21,6 +24,9 @@ describe('HomeComponent', () => {
   let cardSpy: jasmine.SpyObj<CreditCardService>;
   let txSpy: jasmine.SpyObj<TransactionService>;
   let budgetSpy: jasmine.SpyObj<BudgetService>;
+  let reportSpy: jasmine.SpyObj<ReportService>;
+  const emptyMonths = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'].map(month => ({ month, income: 0, expense: 0 }));
+  let report: ReportOverview | null = null;
   const now = '2026-12-17T10:00:00';
 
   const account = (id: number, name: string, type: FinancialAccount['type']): FinancialAccount =>
@@ -47,6 +53,8 @@ describe('HomeComponent', () => {
     budgetSpy.getSummary.and.returnValue(of({
       planningMonth: '2026-12', totalBudgetLimit: limit, totalBudgetCommitted: spent, totalBudgetRemaining: limit - spent, categories: budgets
     } as MonthlyPlanningSummary));
+    reportSpy = jasmine.createSpyObj<ReportService>('ReportService', ['getOverview']);
+    reportSpy.getOverview.and.returnValue(report ? of(report) : throwError(() => new HttpErrorResponse({ status: 500 })));
     TestBed.configureTestingModule({
       imports: [HomeComponent],
       providers: [
@@ -56,7 +64,8 @@ describe('HomeComponent', () => {
         { provide: AccountService, useValue: accountSpy },
         { provide: CreditCardService, useValue: cardSpy },
         { provide: TransactionService, useValue: txSpy },
-        { provide: BudgetService, useValue: budgetSpy }
+        { provide: BudgetService, useValue: budgetSpy },
+        { provide: ReportService, useValue: reportSpy }
       ]
     });
     fixture = TestBed.createComponent(HomeComponent);
@@ -64,7 +73,10 @@ describe('HomeComponent', () => {
     fixture.detectChanges();
   }
 
-  afterEach(() => jasmine.clock().uninstall());
+  afterEach(() => {
+    jasmine.clock().uninstall();
+    report = null;
+  });
 
   function text(): string {
     return (fixture.nativeElement as HTMLElement).textContent ?? '';
@@ -238,6 +250,50 @@ describe('HomeComponent', () => {
       component.load();
       fixture.detectChanges();
       expect(text()).not.toContain('Próximos meses');
+      expect(text()).toContain('Sua carteira');
+    });
+  });
+
+  describe('gráficos (#128)', () => {
+    const accounts = () => [account(1, 'Itaú', 'CHECKING')];
+
+    it('mostra os gastos por categoria, do maior para o menor, e o total do mês', () => {
+      report = {
+        month: '2026-12', totalExpense: 2000,
+        categories: [{ categoryId: 7, categoryName: 'Mercado', amount: 500 }, { categoryId: 3, categoryName: 'Casa', amount: 1500 }],
+        months: emptyMonths.map(m => m.month === '2026-12' ? { ...m, income: 5000, expense: 2000 } : m)
+      };
+      setup(accounts(), []);
+      expect(reportSpy.getOverview).toHaveBeenCalledWith('2026-12');
+      const names = Array.from(fixture.nativeElement.querySelectorAll('.bar-name')).map(el => (el as HTMLElement).textContent?.trim());
+      expect(names).toEqual(['Casa', 'Mercado']);
+      expect(text()).toContain('Gastos por categoria');
+      expect(text().replace(/\s/g, ' ')).toContain('R$ 2.000,00');
+      expect(text()).toContain('75%');
+      expect(fixture.nativeElement.querySelectorAll('nexo-month-columns .month').length).toBe(6);
+    });
+
+    it('tocar numa categoria abre os lançamentos do mês filtrados por ela', () => {
+      report = { month: '2026-12', totalExpense: 100, categories: [{ categoryId: 7, categoryName: 'Mercado', amount: 100 }], months: emptyMonths };
+      setup(accounts(), []);
+      const router = TestBed.inject(Router);
+      spyOn(router, 'navigate').and.resolveTo(true);
+      (fixture.nativeElement.querySelector('.bar-row') as HTMLButtonElement).click();
+      expect(router.navigate).toHaveBeenCalledWith(['/transactions'], { queryParams: { month: '2026-12', category: 7 } });
+    });
+
+    it('mês sem gastos mostra o aviso no lugar dos gráficos', () => {
+      report = { month: '2026-12', totalExpense: 0, categories: [], months: emptyMonths };
+      setup(accounts(), []);
+      expect(text()).toContain('Nenhum gasto em dezembro ainda');
+      expect(text()).toContain('Ainda não há entradas nem saídas');
+      expect(fixture.nativeElement.querySelector('nexo-category-bars')).toBeNull();
+      expect(fixture.nativeElement.querySelector('nexo-month-columns')).toBeNull();
+    });
+
+    it('se os gráficos falharem, o resto da tela continua', () => {
+      setup(accounts(), []);
+      expect(text()).not.toContain('Gastos por categoria');
       expect(text()).toContain('Sua carteira');
     });
   });
