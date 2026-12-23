@@ -22,9 +22,5 @@ jobs:
           # Os três últimos são do Angular 19, sem correção (só a partir do 20). HttpTransferCache
           # só vale com SSR, que o app não usa; formatDate só recebe formato fixo.
           # Saem daqui na atualização do Angular.
-          allow-ghsas: |
-            GHSA-rgjc-h3x7-9mwg
-            GHSA-jj27-h5hq-8x99
-            GHSA-39pv-4j6c-2g6v
-            GHSA-jhpw-976m-542j
-            GHSA-48r7-hpm6-gfxm
+          # A ação separa a lista por vírgula (não por linha).
+          allow-ghsas: GHSA-rgjc-h3x7-9mwg, GHSA-jj27-h5hq-8x99, GHSA-39pv-4j6c-2g6v, GHSA-jhpw-976m-542j, GHSA-48r7-hpm6-gfxm
