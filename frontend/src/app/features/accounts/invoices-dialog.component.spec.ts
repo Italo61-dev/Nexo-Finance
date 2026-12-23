@@ -1,3 +1,4 @@
+import { DueAlertStore } from '../../core/services/due-alert.store';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
@@ -14,6 +15,7 @@ import { CategoryService } from '../../core/services/category.service';
 import { AccountService } from '../../core/services/account.service';
 
 describe('InvoicesDialogComponent', () => {
+  let dueStoreSpy: jasmine.SpyObj<DueAlertStore>;
   let accountSpy: jasmine.SpyObj<AccountService>;
   let fixture: ComponentFixture<InvoicesDialogComponent>;
   let component: InvoicesDialogComponent;
@@ -48,6 +50,7 @@ describe('InvoicesDialogComponent', () => {
     categorySpy.getCategories.and.returnValue(of([]));
     accountSpy = jasmine.createSpyObj<AccountService>('AccountService', ['getAccounts']);
     accountSpy.getAccounts.and.returnValue(of([]));
+    dueStoreSpy = jasmine.createSpyObj<DueAlertStore>('DueAlertStore', ['refresh']);
     TestBed.configureTestingModule({
       imports: [InvoicesDialogComponent],
       providers: [
@@ -58,7 +61,8 @@ describe('InvoicesDialogComponent', () => {
         { provide: CreditCardService, useValue: cardSpy },
         { provide: TransactionService, useValue: txSpy },
         { provide: CategoryService, useValue: categorySpy },
-        { provide: AccountService, useValue: accountSpy }
+        { provide: AccountService, useValue: accountSpy },
+        { provide: DueAlertStore, useValue: dueStoreSpy }
       ]
     });
     TestBed.overrideProvider(MatDialog, { useValue: dialogSpy });
@@ -114,6 +118,7 @@ describe('InvoicesDialogComponent', () => {
     component.pay();
 
     expect(cardSpy.payInvoice).toHaveBeenCalledWith(7, '2026-12', { amount: 100, paymentDate: isoDate(0), sourceAccountId: null });
+    expect(dueStoreSpy.refresh).toHaveBeenCalled();
     fixture.detectChanges();
     expect(text()).toContain('Pago R$ 100,00');
     expect(text()).toContain('Falta R$ 200,00');

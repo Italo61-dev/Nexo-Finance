@@ -9,6 +9,12 @@ import { of } from 'rxjs';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { BudgetService } from '../../services/budget.service';
 import { BudgetAlert } from '../../models/budget.models';
+import { DueAlertService } from '../../services/due-alert.service';
+import { DueAlert } from '../../models/due-alert.models';
+import { CreditCardService } from '../../services/credit-card.service';
+import { CreditCard } from '../../models/credit-card.models';
+import { MatDialog } from '@angular/material/dialog';
+import { InvoicesDialogComponent } from '../../../features/accounts/invoices-dialog.component';
 
 describe('MainLayoutComponent', () => {
   let fixture: ComponentFixture<MainLayoutComponent>;
@@ -17,6 +23,15 @@ describe('MainLayoutComponent', () => {
   let themeServiceSpy: jasmine.SpyObj<ThemeService>;
   let router: Router;
   let budgetSpy: jasmine.SpyObj<BudgetService>;
+  let dueSpy: jasmine.SpyObj<DueAlertService>;
+  let cardSpy: jasmine.SpyObj<CreditCardService>;
+  let dialogSpy: jasmine.SpyObj<MatDialog>;
+  let dueAlerts: DueAlert[] = [];
+
+  const due = (kind: DueAlert['kind'], id: number, title: string, days: number, read = false): DueAlert => ({
+    kind, referenceId: id, title, amount: 300, dueDate: '2026-12-20', daysUntilDue: days, stage: days < 0 ? 'OVERDUE' : 'SOON', read,
+    accountId: kind === 'INVOICE' ? 9 : null, dueMonth: kind === 'INVOICE' ? '2026-12' : null, planningMonth: '2026-12'
+  });
 
   const alert = (id: number, name: string, status: BudgetAlert['alertStatus'], read: boolean): BudgetAlert => ({
     id, userId: 1, categoryId: id, categoryName: name, referenceMonth: '2026-12', alertStatus: status,
@@ -60,6 +75,16 @@ describe('MainLayoutComponent', () => {
       ]
     }).compileComponents();
 
+    dueSpy = jasmine.createSpyObj<DueAlertService>('DueAlertService', ['getAlerts', 'markRead']);
+    dueSpy.getAlerts.and.callFake(() => of(dueAlerts));
+    dueSpy.markRead.and.returnValue(of(void 0));
+    cardSpy = jasmine.createSpyObj<CreditCardService>('CreditCardService', ['getCards']);
+    cardSpy.getCards.and.returnValue(of([{ accountId: 9, name: 'Roxinho' } as CreditCard]));
+    dialogSpy = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
+    dialogSpy.open.and.returnValue({ afterClosed: () => of(undefined) } as never);
+    TestBed.overrideProvider(DueAlertService, { useValue: dueSpy });
+    TestBed.overrideProvider(CreditCardService, { useValue: cardSpy });
+    TestBed.overrideProvider(MatDialog, { useValue: dialogSpy });
     router = TestBed.inject(Router);
     spyOn(router, 'navigate');
 
@@ -67,6 +92,8 @@ describe('MainLayoutComponent', () => {
     component = fixture.componentInstance;
     fixture.detectChanges();
   });
+
+  afterEach(() => (dueAlerts = []));
 
   it('deve ser instanciado corretamente com o layout padrão', () => {
     expect(component).toBeTruthy();
@@ -144,5 +171,56 @@ describe('MainLayoutComponent', () => {
     el.querySelector<HTMLButtonElement>('.bottom-nav button.bottom-item')!.click();
     fixture.detectChanges();
     expect(component.isMobileMenuOpen()).toBeTrue();
+  });
+
+  describe('avisos de vencimento (#129)', () => {
+    function reload(list: DueAlert[]): void {
+      dueAlerts = list;
+      component.refreshAlerts();
+      fixture.detectChanges();
+    }
+
+    const bellCount = () => (fixture.nativeElement as HTMLElement).querySelector('.bell-count')?.textContent?.trim();
+
+    it('o sino soma tetos e vencimentos não lidos; vencidos aparecem primeiro', () => {
+      reload([due('BILL', 1, 'Luz', 2), due('INVOICE', 5, 'Fatura Roxinho', -1), due('BILL', 2, 'Água', 0, true)]);
+      expect(bellCount()).toBe('3');
+      expect(component.visibleDue().map(d => component.dueMessage(d))).toEqual(['Fatura Roxinho venceu ontem', 'Luz vence em 2 dias', 'Água vence hoje']);
+      expect(component.dueMeta(component.visibleDue()[0]).replace(/\s/g, ' ')).toBe('Fatura · R$ 300,00');
+    });
+
+    it('marcar como lido avisa o servidor e baixa a contagem', () => {
+      reload([due('BILL', 1, 'Luz', 2)]);
+      component.dueStore.markRead(component.visibleDue()[0]);
+      fixture.detectChanges();
+      expect(dueSpy.markRead).toHaveBeenCalledWith([jasmine.objectContaining({ kind: 'BILL', referenceId: 1, dueDate: '2026-12-20' })]);
+      expect(bellCount()).toBe('1');
+    });
+
+    it('"Marcar todos como lidos" vale para tetos e vencimentos', () => {
+      reload([due('BILL', 1, 'Luz', 2), due('INVOICE', 5, 'Fatura Roxinho', 1)]);
+      component.markAllRead();
+      fixture.detectChanges();
+      expect(dueSpy.markRead).toHaveBeenCalledTimes(1);
+      expect(budgetSpy.markAlertRead).toHaveBeenCalledWith(1);
+      expect(bellCount()).toBeUndefined();
+    });
+
+    it('conta a pagar abre os lançamentos do mês; fatura abre a fatura do cartão', () => {
+      reload([due('BILL', 1, 'Luz', 2), due('INVOICE', 5, 'Fatura Roxinho', 1)]);
+      component.openDue(dueAlerts[0]);
+      expect(router.navigate).toHaveBeenCalledWith(['/transactions'], { queryParams: { month: '2026-12' } });
+      component.openDue(dueAlerts[1]);
+      expect(dialogSpy.open).toHaveBeenCalledWith(InvoicesDialogComponent, jasmine.objectContaining({
+        data: { card: jasmine.objectContaining({ accountId: 9 }), dueMonth: '2026-12' }
+      }));
+    });
+
+    it('quando paga, o aviso some no próximo refresh', () => {
+      reload([due('BILL', 1, 'Luz', 2)]);
+      reload([]);
+      expect(component.visibleDue()).toEqual([]);
+      expect(bellCount()).toBe('1');
+    });
   });
 });

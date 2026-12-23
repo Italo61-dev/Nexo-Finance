@@ -737,12 +737,31 @@ body.dark-theme .mat-mdc-form-field,
     }
   }
 
-  .alerts-list {
-    max-height: min(420px, 60vh);
-    margin: 0;
-    padding: 0 0 6px;
+  .alerts-scroll {
+    max-height: min(460px, 65vh);
+    padding-bottom: 6px;
     overflow-y: auto;
+  }
+
+  .alerts-section {
+    margin: 0;
+    padding: 10px 16px 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--nexo-text-muted);
+    border-top: 1px solid var(--nexo-border-subtle);
+  }
+
+  .alerts-list {
+    margin: 0;
+    padding: 0;
     list-style: none;
+  }
+
+  .alerts-section + .alerts-list .alert-item:first-child {
+    border-top: none;
   }
 
   .alert-item {
@@ -753,7 +772,8 @@ body.dark-theme .mat-mdc-form-field,
     border-top: 1px solid var(--nexo-border-subtle);
 
     &[data-status='LIMIT_REACHED'],
-    &[data-status='EXCEEDED'] {
+    &[data-status='EXCEEDED'],
+    &[data-status='OVERDUE'] {
       --tone: var(--nexo-danger);
       --tone-bg: var(--nexo-danger-bg);
     }

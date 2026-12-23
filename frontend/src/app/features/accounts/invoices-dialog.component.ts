@@ -3,6 +3,7 @@ import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angu
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { DueAlertStore } from '../../core/services/due-alert.store';
 import { CreditCardService } from '../../core/services/credit-card.service';
 import {
   CreditCard,
@@ -29,6 +30,8 @@ import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.componen
 
 export interface InvoicesDialogData {
   card: CreditCard;
+  /** Fatura a abrir (AAAA-MM do vencimento); sem ela, abre a próxima a vencer. */
+  dueMonth?: string;
 }
 
 /** Faturas de um cartão: total, compras, pagamentos e o pagamento da fatura (Issue #105). */
@@ -344,6 +347,7 @@ export class InvoicesDialogComponent {
   readonly data = inject<InvoicesDialogData>(MAT_DIALOG_DATA);
   private readonly dialogRef = inject(MatDialogRef<InvoicesDialogComponent>);
   private readonly cardService = inject(CreditCardService);
+  private readonly dueStore = inject(DueAlertStore);
 
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
@@ -410,7 +414,7 @@ export class InvoicesDialogComponent {
     this.cardService.getInvoices(this.data.card.accountId).subscribe({
       next: list => {
         this.invoices.set(list);
-        const preferred = this.data.card.nextInvoice?.dueMonth;
+        const preferred = this.data.dueMonth ?? this.data.card.nextInvoice?.dueMonth;
         const at = list.findIndex(i => i.dueMonth === preferred);
         const current = list.findIndex(i => i.current);
         this.select(at >= 0 ? at : current >= 0 ? current : Math.max(0, list.length - 1));
@@ -461,6 +465,7 @@ export class InvoicesDialogComponent {
     this.cardService.payInvoice(this.data.card.accountId, invoice.dueMonth,
       { amount, paymentDate: this.payDate(), sourceAccountId: this.sourceAccountId() }).subscribe({
       next: detail => {
+        this.dueStore.refresh();
         this.saving.set(false);
         this.paying.set(false);
         this.changed = true;
@@ -494,6 +499,7 @@ export class InvoicesDialogComponent {
     this.saving.set(true);
     this.cardService.deletePayment(this.data.card.accountId, payment.id).subscribe({
       next: () => {
+        this.dueStore.refresh();
         this.saving.set(false);
         this.changed = true;
         this.refreshSelected();

@@ -11,6 +11,7 @@ import { AccountService } from '../../core/services/account.service';
 import { CategoryService } from '../../core/services/category.service';
 import { TransactionService } from '../../core/services/transaction.service';
 import { BudgetAlertStore, alertMessage } from '../../core/services/budget-alert.store';
+import { DueAlertStore } from '../../core/services/due-alert.store';
 import { FinancialAccount } from '../../core/models/account.models';
 import { Category } from '../../core/models/category.models';
 import { Transaction, TransactionType, expenseValue, installmentLabel, isRefund, isStandaloneRefund, refundLabel, refundableAmount, toTransactionRequest } from '../../core/models/transaction.models';
@@ -70,6 +71,7 @@ export class TransactionsComponent implements OnInit {
   private readonly snackBar = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
   private readonly alertStore = inject(BudgetAlertStore);
+  private readonly dueStore = inject(DueAlertStore);
 
   readonly month = signal(isoDate(0).slice(0, 7));
   readonly transactions = signal<Transaction[]>([]);
@@ -494,6 +496,8 @@ export class TransactionsComponent implements OnInit {
   }
 
   private loadMonth(): void {
+    // Pagou, mudou a data ou excluiu: o sino de vencimentos (#129) acompanha.
+    this.dueStore.refresh();
     this.alertStore.rememberMonth(this.month());
     this.loading.set(true);
     this.loadError.set(null);

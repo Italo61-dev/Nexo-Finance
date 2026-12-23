@@ -1,0 +1,56 @@
+databaseChangeLog:
+  - changeSet:
+      id: 026-create-table-due-alert-reads
+      author: italo
+      comment: "Avisos de vencimento (Issue #129): guarda só o que o usuário marcou como lido; o aviso em si é calculado."
+      changes:
+        - createTable:
+            tableName: DUE_ALERT_READS
+            columns:
+              - column:
+                  name: ID
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: USER_ID
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: FK_DUE_ALERT_READ_USER
+                    references: USERS(ID)
+                    deleteCascade: true
+              - column:
+                  name: KIND
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: REFERENCE_ID
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: DUE_DATE
+                  type: DATE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: STAGE
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: READ_AT
+                  type: TIMESTAMP
+                  defaultValueComputed: CURRENT_TIMESTAMP
+                  constraints:
+                    nullable: false
+        - addUniqueConstraint:
+            tableName: DUE_ALERT_READS
+            columnNames: USER_ID, KIND, REFERENCE_ID, DUE_DATE, STAGE
+            constraintName: UK_DUE_ALERT_READ
+        - sql:
+            sql: "ALTER TABLE DUE_ALERT_READS ADD CONSTRAINT CK_DUE_ALERT_READ_KIND CHECK (KIND IN ('INVOICE', 'BILL')); ALTER TABLE DUE_ALERT_READS ADD CONSTRAINT CK_DUE_ALERT_READ_STAGE CHECK (STAGE IN ('SOON', 'OVERDUE'))"
