@@ -89,9 +89,23 @@ export function refundLabel(transaction: Transaction): string | null {
   return refundableAmount(transaction) <= 0 ? 'Estornada' : 'Estorno parcial';
 }
 
-/** Entrada que conta num mês diferente do da data (#168). */
-export function countsInAnotherMonth(transaction: Pick<Transaction, 'type' | 'referenceDate' | 'planningMonth'>): boolean {
-  return transaction.type === 'INCOME' && transaction.planningMonth !== transaction.referenceDate.slice(0, 7);
+type MonthChoice = Pick<Transaction, 'type' | 'paymentMethod' | 'installmentPurchaseId' | 'refund' | 'refundOfId'>;
+
+/** A pessoa escolhe em que mês conta: entradas (#168) e contas a pagar (#178). No cartão, quem decide é a fatura. */
+export function choosesPlanningMonth(transaction: MonthChoice): boolean {
+  return transaction.type === 'INCOME'
+    || (transaction.paymentMethod !== 'CREDIT_CARD' && transaction.installmentPurchaseId == null && !isRefund(transaction));
+}
+
+/** Conta num mês diferente do da data, por escolha da pessoa (#168, #178). */
+export function countsInAnotherMonth(transaction: MonthChoice & Pick<Transaction, 'referenceDate' | 'planningMonth'>): boolean {
+  return choosesPlanningMonth(transaction) && transaction.planningMonth !== transaction.referenceDate.slice(0, 7);
+}
+
+/** Dia do pagamento ao marcar como pago: a data do lançamento, ou hoje se ela ainda não chegou. */
+export function paymentDateFor(referenceDate: string): string {
+  const today = todayIso();
+  return referenceDate > today ? today : referenceDate;
 }
 
 /** Espelha TransactionRequestDTO da API. */
@@ -110,7 +124,7 @@ export interface TransactionRequest {
   installments?: number | null;
   /** Estorno avulso no cartão (#116). */
   refund?: boolean | null;
-  /** Mês em que a entrada conta (#168). Despesas não enviam: a API decide pela data ou pela fatura. */
+  /** Mês em que a entrada (#168) ou a conta a pagar (#178) conta. No cartão não vai: a API decide pela fatura. */
   planningMonth?: string | null;
 }
 
@@ -148,7 +162,7 @@ export function toTransactionRequest(transaction: Transaction, changes: Partial<
     financialAccountId: transaction.financialAccountId,
     paymentMethod: transaction.paymentMethod,
     status: transaction.status,
-    ...(transaction.type === 'INCOME' ? { planningMonth: transaction.planningMonth } : {}),
+    ...(choosesPlanningMonth(transaction) ? { planningMonth: transaction.planningMonth } : {}),
     ...changes
   };
 }

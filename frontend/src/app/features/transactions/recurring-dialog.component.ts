@@ -199,7 +199,7 @@ export class RecurringDialogComponent implements OnInit {
   schedule(item: RecurringTransaction): string {
     const parts = [`Todo dia ${item.dayOfMonth}`];
     if (item.nextDate) parts.push(`próxima ${dayMonth(item.nextDate)}`);
-    if (item.countsForPreviousMonth) parts.push('conta para o mês anterior');
+    if (item.countsForPreviousMonth) parts.push(item.type === 'EXPENSE' ? 'conta no teto do mês anterior' : 'conta para o mês anterior');
     if (item.endMonth) parts.push(`até ${monthLabel(item.endMonth).toLocaleLowerCase('pt-BR')}`);
     return parts.join(' · ');
   }

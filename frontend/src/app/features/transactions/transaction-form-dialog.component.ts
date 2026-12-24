@@ -10,7 +10,7 @@ import { FinancialAccount, accountTypeOption } from '../../core/models/account.m
 import { SelectComponent, SelectOption } from '../../shared/components/select/select.component';
 import { DatePickerComponent } from '../../shared/components/date-picker/date-picker.component';
 import { BillingCycle } from '../../core/models/credit-card.models';
-import { Transaction, TransactionRequest, TransactionType, countsInAnotherMonth } from '../../core/models/transaction.models';
+import { Transaction, TransactionRequest, TransactionType, countsInAnotherMonth, paymentDateFor } from '../../core/models/transaction.models';
 import { CategoryService } from '../../core/services/category.service';
 import { CreditCardService } from '../../core/services/credit-card.service';
 import { TransactionService } from '../../core/services/transaction.service';
@@ -139,13 +139,13 @@ const DESCRIPTION_MAX = 255;
           </div>
 
           <div class="field">
-            <label id="txDateLabel" for="txDate">Data</label>
+            <label id="txDateLabel" for="txDate">{{ dateLabel() }}</label>
             <nexo-date-picker inputId="txDate" ariaLabelledBy="txDateLabel txDate" [value]="date()" (valueChange)="setDate($event)" />
           </div>
 
-          @if (type() === 'INCOME') {
+          @if (choosesMonth()) {
             <fieldset class="field month-field">
-              <legend>Conta para o mês de</legend>
+              <legend>{{ type() === 'EXPENSE' ? 'Conta no teto de' : 'Conta para o mês de' }}</legend>
               <div class="month-options">
                 @for (option of monthOptions(); track option.previous) {
                   <label class="month-option">
@@ -270,7 +270,7 @@ const DESCRIPTION_MAX = 255;
                 <mat-icon aria-hidden="true">event_repeat</mat-icon>
                 <span>
                   Todo dia <strong>{{ repeatDay() }}</strong>{{ repeatDay() > 28 ? ' (ou o último dia, nos meses mais curtos)' : '' }}, a {{ type() === 'EXPENSE' ? 'pagar' : 'receber' }}.
-                  O app lança este mês e {{ type() === 'INCOME' && previousMonth() ? 'os dois próximos' : 'o próximo' }}; os seguintes entram quando o mês chegar.
+                  O app lança este mês e {{ choosesMonth() && previousMonth() ? 'os dois próximos' : 'o próximo' }}; os seguintes entram quando o mês chegar.
                   @if (editsRecurring) { Vale para as próximas ainda a {{ type() === 'EXPENSE' ? 'pagar' : 'receber' }}; as já pagas e as editadas à mão ficam como estão. }
                 </span>
               </p>
@@ -477,7 +477,7 @@ export class TransactionFormDialogComponent implements OnInit {
   readonly refundMode = signal(!!this.initial?.refund && this.initial?.refundOfId == null);
   readonly paid = signal(this.initial ? this.initial.status === 'PAID' : true);
   private paidTouched = false;
-  /** Entrada que conta no mês anterior ao da data (#168): o salário de janeiro paga dezembro. */
+  /** Conta no mês anterior ao da data: o salário de janeiro paga dezembro (#168); o wifi que vence em janeiro é de dezembro (#178). */
   readonly previousMonth = signal(this.initial
     ? countsInAnotherMonth(this.initial)
     : this.recurring?.countsForPreviousMonth ?? false);
@@ -512,9 +512,15 @@ export class TransactionFormDialogComponent implements OnInit {
     )
   );
 
+  /** Entradas e despesas fora do cartão: a pessoa escolhe o mês. No cartão, vale o da fatura. */
+  readonly choosesMonth = computed(() => this.type() === 'INCOME' || (!this.isCard() && !this.refundMode()));
+  /** Conta ainda não paga: a data é o vencimento (#178). */
+  readonly dateLabel = computed(() =>
+    this.type() === 'EXPENSE' && this.choosesMonth() && (this.repeat() || !this.paid()) ? 'Vencimento' : 'Data');
+
   readonly canRepeat = computed(() => !this.isEdit && !this.refundMode() && this.installments() === 1);
   readonly repeatDay = computed(() => Number(this.date().slice(8, 10)));
-  /** Mês em que a entrada conta: o da data ou o anterior. */
+  /** Mês em que conta: o da data ou o anterior. */
   private readonly planningMonth = computed(() => addMonths(this.date().slice(0, 7), this.previousMonth() ? -1 : 0));
   readonly monthOptions = computed(() => {
     const month = this.date().slice(0, 7);
@@ -526,6 +532,9 @@ export class TransactionFormDialogComponent implements OnInit {
   readonly previousMonthHint = computed(() => {
     const day = dayMonth(this.date());
     const month = monthName(this.planningMonth());
+    if (this.type() === 'EXPENSE') {
+      return this.repeat() ? `Ex.: o que vence em ${day} usa o teto de ${month}.` : `Usa o teto de ${month}, mesmo com a data em ${day}.`;
+    }
     return this.repeat()
       ? `Ex.: o que cai em ${day} conta para ${month}.`
       : `Entra no planejamento de ${month}, mesmo caindo em ${day}.`;
@@ -650,10 +659,10 @@ export class TransactionFormDialogComponent implements OnInit {
     this.paid.set(paid);
   }
 
-  /** Entrada nova com data futura ainda não foi recebida: assim o saldo da conta não muda antes do dia (#168). */
+  /** Data futura ainda não foi recebida (#168) nem paga (#178): assim o saldo da conta não muda antes da hora. */
   private suggestPaid(): void {
     if (this.isEdit || this.paidTouched) return;
-    this.paid.set(this.type() !== 'INCOME' || this.date() <= this.today);
+    this.paid.set(this.date() <= this.today);
   }
 
   pickCategory(value: string | number | null): void {
@@ -712,7 +721,7 @@ export class TransactionFormDialogComponent implements OnInit {
       description: capitalize(description),
       amount,
       referenceDate: this.date(),
-      paymentDate: status === 'PAID' ? this.date() : null,
+      paymentDate: status === 'PAID' ? this.paymentDate() : null,
       categoryId,
       subcategoryId: this.subcategoryId(),
       financialAccountId: this.accountId(),
@@ -720,7 +729,7 @@ export class TransactionFormDialogComponent implements OnInit {
       status,
       installments: card && !refund ? this.installments() : null,
       refund: refund || null,
-      ...(this.type() === 'INCOME' ? { planningMonth: this.planningMonth() } : {})
+      ...(this.choosesMonth() ? { planningMonth: this.planningMonth() } : {})
     };
 
     this.saving.set(true);
@@ -743,6 +752,13 @@ export class TransactionFormDialogComponent implements OnInit {
     });
   }
 
+  /** Já estava pago e a data não mudou: mantém o dia do pagamento. */
+  private paymentDate(): string {
+    const initial = this.initial;
+    return initial?.status === 'PAID' && initial.paymentDate && initial.referenceDate === this.date()
+      ? initial.paymentDate : paymentDateFor(this.date());
+  }
+
   /** Salva a repetição; o formulário fecha com { recurring } para a lista recarregar o mês. */
   private saveRecurring(amount: number, description: string, categoryId: number): void {
     const request: RecurringTransactionRequest = {
@@ -756,7 +772,7 @@ export class TransactionFormDialogComponent implements OnInit {
       dayOfMonth: this.repeatDay(),
       startMonth: this.editsRecurring ? null : this.date().slice(0, 7),
       endMonth: this.endMonth(),
-      countsForPreviousMonth: this.type() === 'INCOME' && this.previousMonth()
+      countsForPreviousMonth: this.choosesMonth() && this.previousMonth()
     };
     this.saving.set(true);
     const call = this.recurring

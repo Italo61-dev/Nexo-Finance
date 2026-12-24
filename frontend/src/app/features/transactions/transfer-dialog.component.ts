@@ -3,7 +3,7 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { FinancialAccount, accountTypeOption } from '../../core/models/account.models';
+import { FinancialAccount, accountTypeOption, availableBalance } from '../../core/models/account.models';
 import { AccountTransfer, AccountTransferRequest } from '../../core/models/transfer.models';
 import { TransferService } from '../../core/services/transfer.service';
 import { capitalize, formatCurrency, isoDate, parseMoney, formatMoneyInput } from '../../core/utils/date-format.util';
@@ -251,7 +251,7 @@ export class TransferDialogComponent implements OnInit {
       .map(a => ({
         value: a.id,
         label: a.name,
-        hint: a.balance != null ? formatCurrency(Number(a.balance)) : null,
+        hint: a.balance != null ? formatCurrency(availableBalance(a)) : null,
         icon: accountTypeOption(a.type).icon
       }));
   }

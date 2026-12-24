@@ -18,7 +18,7 @@
     <section class="balance-total" aria-label="Saldo total">
       <span class="balance-label"><mat-icon aria-hidden="true">account_balance_wallet</mat-icon>Você tem hoje</span>
       <strong [class.negative]="totalBalance() < 0">{{ money(totalBalance()) }}</strong>
-      <small>Soma das contas, sem os cartões</small>
+      <small>Soma das contas{{ totalSaved() > 0 ? ', com ' + money(totalSaved()) + ' em cofrinhos' : '' }}, sem os cartões</small>
     </section>
   }
 
@@ -130,8 +130,8 @@
               [label]="account.name"
               (action)="onAction(account, $event)"
             >
-              @if (cardOf(account) && account.active) {
-                <button type="button" class="row" (click)="openInvoices(account)" [attr.aria-label]="'Ver faturas de ' + account.name">
+              @if (canOpen(account)) {
+                <button type="button" class="row" (click)="openDetails(account)" [attr.aria-label]="(account.type === 'CREDIT_CARD' ? 'Ver faturas de ' : 'Ver cofrinhos de ') + account.name">
                 @if (bankLogo(account); as logo) {
                   <span class="avatar logo" [class.faded]="!account.active" aria-hidden="true">
                     <img [src]="logo" alt="">
@@ -151,6 +151,9 @@
                   <span class="row-meta" [class.warn]="account.type === 'CREDIT_CARD' && account.active && !cardOf(account)">{{ meta(account) }}</span>
                   @if (invoiceLine(account); as line) {
                     <span class="row-meta invoice-line" [attr.data-tone]="line.tone">{{ line.text }}</span>
+                  }
+                  @if (savedLine(account); as saved) {
+                    <span class="row-meta invoice-line">{{ saved }}</span>
                   }
                 </span>
                 @if (rowValue(account); as v) {
@@ -193,13 +196,27 @@
                 </div>
               }
             </nexo-swipe-row>
+            <!-- Cofrinhos da conta (#177) -->
+            @if (savedLine(account)) {
+              <ul class="pots" role="list" [attr.aria-label]="'Cofrinhos de ' + account.name">
+                @for (pot of account.pots; track pot.id) {
+                  <li>
+                    <button type="button" class="pot" (click)="openPots(account, pot.id)">
+                      <mat-icon aria-hidden="true">savings</mat-icon>
+                      <span>{{ pot.name }}</span>
+                      <strong>{{ money(pot.balance) }}</strong>
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
           </li>
         }
       </ul>
       <p class="hint">
         <mat-icon aria-hidden="true">swipe_left</mat-icon>
         @if (view() === 'ACTIVE') {
-          Deslize um item para a esquerda para editar, arquivar ou excluir.
+          Toque em uma conta para ver ou criar cofrinhos. Deslize para a esquerda para editar, arquivar ou excluir.
         } @else {
           Deslize para restaurar ou excluir de vez.
         }
