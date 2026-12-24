@@ -9,6 +9,8 @@ import { of, NEVER, throwError } from 'rxjs';
 import { CdkDragDrop } from '@angular/cdk/drag-drop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DayGroup, TransactionsComponent } from './transactions.component';
+import { CategoryFilter } from './category-filter';
+import { CategoryFilterDialogComponent, CategoryFilterDialogData } from './category-filter-dialog.component';
 import { TransactionFormDialogComponent, TransactionFormDialogData } from './transaction-form-dialog.component';
 import { TransferService } from '../../core/services/transfer.service';
 import { AccountTransfer } from '../../core/models/transfer.models';
@@ -321,22 +323,102 @@ describe('TransactionsComponent', () => {
       expect(text()).not.toContain('Aluguel');
     });
 
-    it('o chip da categoria tira o filtro', () => {
+    it('a pill da categoria tira o filtro', () => {
       const router = TestBed.inject(Router);
       spyOn(router, 'navigate').and.resolveTo(true);
-      (fixture.nativeElement.querySelector('.category-chip') as HTMLButtonElement).click();
+      (fixture.nativeElement.querySelector('.pill') as HTMLButtonElement).click();
       fixture.detectChanges();
-      expect(component.categoryFilter()).toBeNull();
+      expect(component.categoryFilters()).toEqual([]);
       expect(router.navigate).toHaveBeenCalledWith([], jasmine.objectContaining({ queryParams: { category: null } }));
       component.typeFilter.set('ALL');
       expect(component.visible().map(t => t.id).sort()).toEqual([1, 2, 6]);
     });
 
     it('ignora mês ou categoria inválidos', () => {
-      component.categoryFilter.set(null);
+      component.clearCategories();
       component.applyQueryParams(convertToParamMap({ month: '2026-13', category: 'abc' }));
       expect(component.month()).toBe('2026-11');
-      expect(component.categoryFilter()).toBeNull();
+      expect(component.categoryFilters()).toEqual([]);
+    });
+  });
+
+  describe('filtro por categoria e subcategoria (#167)', () => {
+    const market = tx(40, { amount: 100, categoryId: 4, categoryName: 'Alimentação', subcategoryId: 41, subcategoryName: 'Mercado' });
+    const refund = tx(41, { ...market, id: 41, amount: 30, refund: true });
+    const snack = tx(42, { amount: 20, categoryId: 4, categoryName: 'Alimentação' });
+    const fuel = tx(43, { amount: 60, categoryId: 5, categoryName: 'Transporte', subcategoryId: 51, subcategoryName: 'Combustível' });
+    const filter = (changes: Partial<CategoryFilter>): CategoryFilter =>
+      ({ categoryId: 4, categoryName: 'Alimentação', subcategory: 'ALL', subcategoryName: null, ...changes });
+    const onlyMarket = filter({ subcategory: 41, subcategoryName: 'Mercado' });
+    const transport = filter({ categoryId: 5, categoryName: 'Transporte' });
+
+    function choose(filters: CategoryFilter[] | undefined): void {
+      dialogSpy.open.and.returnValue({ afterClosed: () => of(filters) } as never);
+      component.openFilters();
+      fixture.detectChanges();
+    }
+
+    beforeEach(() => component.transactions.set([salary, market, refund, snack, fuel]));
+
+    it('combina categoria inteira e subcategoria, com total descontando estorno; os totais do mês não mudam', () => {
+      choose([onlyMarket, transport]);
+      expect(component.visible().map(t => t.id).sort()).toEqual([40, 41, 43]);
+      expect(component.visibleTotal()).toBe(-130);
+      expect(component.totalExpense()).toBe(150);
+      expect(text()).toContain('3 lançamentos');
+      expect(text()).toContain('Alimentação › Mercado');
+      expect(component.canReorder()).toBeFalse();
+    });
+
+    it('a categoria inteira inclui o que está sem subcategoria e soma com busca e tipo', () => {
+      choose([filter({})]);
+      expect(component.visible().map(t => t.id).sort()).toEqual([40, 41, 42]);
+      component.search.set('mercado');
+      expect(component.visible().map(t => t.id).sort()).toEqual([40, 41]);
+      component.typeFilter.set('INCOME');
+      expect(component.visible()).toEqual([]);
+    });
+
+    it('a janela recebe o mês, o tipo, a busca e os filtros atuais; fechar sem aplicar não muda nada', () => {
+      choose([onlyMarket]);
+      component.typeFilter.set('EXPENSE');
+      component.search.set('mercado');
+      choose(undefined);
+      const [type, config] = dialogSpy.open.calls.mostRecent().args;
+      const data = config!.data as CategoryFilterDialogData;
+      expect(type).toBe(CategoryFilterDialogComponent);
+      expect(data.caption).toBe('Dezembro de 2026 · só despesas · busca "mercado"');
+      expect(data.transactions.length).toBe(4);
+      expect(data.searched.length).toBe(2);
+      expect(data.selected).toEqual([onlyMarket]);
+      expect(component.categoryFilters()).toEqual([onlyMarket]);
+    });
+
+    it('tirar uma pill atualiza a lista e "Limpar" tira todas', () => {
+      choose([onlyMarket, transport]);
+      (fixture.nativeElement.querySelector('.pill') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(component.visible().map(t => t.id)).toEqual([43]);
+      (fixture.nativeElement.querySelector('.clear-pills') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(component.visible().length).toBe(5);
+      expect(fixture.nativeElement.querySelector('.pills')).toBeNull();
+    });
+
+    it('continua ligado e visível ao trocar para um mês sem a categoria', () => {
+      choose([transport]);
+      txSpy.getMonth.and.returnValue(of([rent]));
+      component.setMonth('2026-11');
+      fixture.detectChanges();
+      expect(component.visible()).toEqual([]);
+      expect(fixture.nativeElement.querySelector('.pill').textContent).toContain('Transporte');
+      expect(text()).toContain('Nada encontrado');
+    });
+
+    it('com muitos filtros mostra os primeiros e "+N"', () => {
+      choose([1, 2, 3, 4, 5, 6].map(id => filter({ categoryId: id, categoryName: `C${id}` })));
+      expect(fixture.nativeElement.querySelectorAll('.pill:not(.more)').length).toBe(4);
+      expect(fixture.nativeElement.querySelector('.pill.more').textContent).toContain('+2');
     });
   });
 });

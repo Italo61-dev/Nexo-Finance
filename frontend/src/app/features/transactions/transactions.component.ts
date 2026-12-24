@@ -28,6 +28,8 @@ import { OPEN_CATEGORIES, OPEN_TRANSFER, TransactionFormDialogComponent, Transac
 import { TransferDialogComponent, TransferDialogData } from './transfer-dialog.component';
 import { TransferService } from '../../core/services/transfer.service';
 import { AccountTransfer } from '../../core/models/transfer.models';
+import { CategoryFilter, filterLabel, matchesCategoryFilters, normalizeText } from './category-filter';
+import { CategoryFilterDialogComponent, CategoryFilterDialogData } from './category-filter-dialog.component';
 import { RecurringDialogComponent, RecurringDialogData } from './recurring-dialog.component';
 import { isRecurringSaved } from '../../core/models/recurring-transaction.models';
 
@@ -47,13 +49,16 @@ const TRANSFER_ACTIONS: SwipeAction[] = [
   { id: 'delete', label: 'Excluir', icon: 'delete', tone: 'danger' }
 ];
 
+/** Mais filtros do que isso viram "+N" (#167). */
+const MAX_PILLS = 4;
+
 const EDIT: SwipeAction = { id: 'edit', label: 'Editar', icon: 'edit', tone: 'primary' };
 const MARK_PAID: SwipeAction = { id: 'paid', label: 'Pago', icon: 'check_circle', tone: 'success' };
 const MARK_PENDING: SwipeAction = { id: 'pending', label: 'Pendente', icon: 'schedule', tone: 'warning' };
 const REFUND: SwipeAction = { id: 'refund', label: 'Estornar', icon: 'undo', tone: 'warning' };
 const REMOVE: SwipeAction = { id: 'delete', label: 'Excluir', icon: 'delete', tone: 'danger' };
 
-/** Lançamentos de um mês: totais, busca, filtro por tipo e lista agrupada por dia. */
+/** Lançamentos de um mês: totais, busca, filtros por tipo e categoria e lista agrupada por dia. */
 @Component({
   selector: 'app-transactions',
   standalone: true,
@@ -84,16 +89,17 @@ export class TransactionsComponent implements OnInit {
   readonly loadError = signal<string | null>(null);
   readonly search = signal('');
   readonly typeFilter = signal<TransactionTypeFilter>('ALL');
-  /** Categoria vinda do gráfico da tela inicial (#128): ?category=ID. */
-  readonly categoryFilter = signal<number | null>(null);
-  readonly categoryFilterName = computed(() => {
-    const id = this.categoryFilter();
-    if (id === null) return null;
-    return this.categories().find(c => c.id === id)?.name
-      ?? this.transactions().find(t => t.categoryId === id)?.categoryName
-      ?? 'Categoria';
-  });
-
+  private readonly chosenCategories = signal<CategoryFilter[]>([]);
+  /** Categorias e subcategorias filtradas (#167); as do link do gráfico (#128) ganham o nome quando os dados chegam. */
+  readonly categoryFilters = computed(() => this.chosenCategories().map(f => f.categoryName !== null ? f : {
+    ...f,
+    categoryName: this.categories().find(c => c.id === f.categoryId)?.name
+      ?? this.transactions().find(t => t.categoryId === f.categoryId)?.categoryName
+      ?? null
+  }));
+  readonly pills = computed(() => this.categoryFilters().slice(0, MAX_PILLS));
+  readonly hiddenPills = computed(() => this.categoryFilters().length - this.pills().length);
+  readonly filterLabel = filterLabel;
 
   /** Cancelados não aparecem nem contam. */
   private readonly valid = computed(() => this.transactions().filter(t => t.status !== 'CANCELED'));
@@ -103,27 +109,33 @@ export class TransactionsComponent implements OnInit {
   readonly totalExpense = computed(() => this.valid().filter(t => t.type === 'EXPENSE').reduce((total, t) => total + expenseValue(t), 0));
   readonly balance = computed(() => this.totalIncome() - this.totalExpense());
 
-  private readonly query = computed(() => this.normalize(this.search().trim()));
-  readonly hasActiveFilters = computed(() => !!this.query() || this.typeFilter() !== 'ALL' || this.categoryFilter() !== null);
+  private readonly query = computed(() => normalizeText(this.search().trim()));
+  readonly hasActiveFilters = computed(() => !!this.query() || this.typeFilter() !== 'ALL' || this.chosenCategories().length > 0);
 
-  readonly visible = computed(() => {
-    const query = this.query();
+  /** Mês e tipo escolhidos, sem a busca: é de onde a janela de filtros tira as categorias. */
+  private readonly ofType = computed(() => {
     const type = this.typeFilter();
-    const category = this.categoryFilter();
-    return this.valid().filter(t =>
-      (type === 'ALL' || t.type === type) &&
-      (category === null || t.categoryId === category) &&
-      (!query || [t.description, t.categoryName, t.subcategoryName, t.financialAccountName]
-        .some(text => text && this.normalize(text).includes(query)))
+    return this.valid().filter(t => type === 'ALL' || t.type === type);
+  });
+
+  private readonly searched = computed(() => {
+    const query = this.query();
+    return this.ofType().filter(t =>
+      !query || [t.description, t.categoryName, t.subcategoryName, t.financialAccountName]
+        .some(text => text && normalizeText(text).includes(query))
     );
   });
 
+  readonly visible = computed(() => this.searched().filter(t => matchesCategoryFilters(t, this.chosenCategories())));
+  /** Entradas menos saídas do que está filtrado, com estornos descontados. */
+  readonly visibleTotal = computed(() => this.net(this.visible()));
+
   /** Transferências aparecem só em "Todos" e entram na busca pelo nome das contas. */
   readonly visibleTransfers = computed(() => {
-    if (this.typeFilter() !== 'ALL' || this.categoryFilter() !== null) return [];
+    if (this.typeFilter() !== 'ALL' || this.chosenCategories().length > 0) return [];
     const query = this.query();
     return this.transfers().filter(t =>
-      !query || [t.description, t.fromAccountName, t.toAccountName, 'transferencia'].some(text => text && this.normalize(text).includes(query))
+      !query || [t.description, t.fromAccountName, t.toAccountName, 'transferencia'].some(text => text && normalizeText(text).includes(query))
     );
   });
 
@@ -141,7 +153,7 @@ export class TransactionsComponent implements OnInit {
       .map(([date, { items, transfers }]) => ({
         date,
         label: this.dayLabel(date),
-        total: items.reduce((sum, t) => sum + (t.type === 'INCOME' ? Number(t.amount) : -expenseValue(t)), 0),
+        total: this.net(items),
         items: [...items].sort(compareWithinDay),
         transfers: [...transfers].sort((a, b) => b.id - a.id)
       }));
@@ -175,7 +187,7 @@ export class TransactionsComponent implements OnInit {
     if (month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month)) this.month.set(month);
     const category = Number(params.get('category'));
     if (Number.isInteger(category) && category > 0) {
-      this.categoryFilter.set(category);
+      this.chosenCategories.set([{ categoryId: category, categoryName: null, subcategory: 'ALL', subcategoryName: null }]);
       this.typeFilter.set('EXPENSE');
     }
   }
@@ -213,12 +225,45 @@ export class TransactionsComponent implements OnInit {
   clearFilters(): void {
     this.search.set('');
     this.typeFilter.set('ALL');
-    this.clearCategory();
+    this.clearCategories();
   }
 
-  clearCategory(): void {
-    if (this.categoryFilter() === null) return;
-    this.categoryFilter.set(null);
+  clearCategories(): void {
+    if (this.chosenCategories().length > 0) this.setCategories([]);
+  }
+
+  removeCategory(filter: CategoryFilter): void {
+    this.setCategories(this.categoryFilters().filter(f => f !== filter));
+  }
+
+  openFilters(): void {
+    const type = this.typeFilter();
+    const search = this.search().trim();
+    const data: CategoryFilterDialogData = {
+      caption: [
+        monthLabel(this.month()),
+        ...(type === 'ALL' ? [] : [type === 'EXPENSE' ? 'só despesas' : 'só receitas']),
+        ...(search ? [`busca "${search}"`] : [])
+      ].join(' · '),
+      transactions: this.ofType(),
+      searched: this.searched(),
+      selected: this.categoryFilters()
+    };
+    this.dialog.open<CategoryFilterDialogComponent, CategoryFilterDialogData, CategoryFilter[]>(CategoryFilterDialogComponent, {
+      data,
+      width: '480px',
+      maxWidth: '100vw',
+      panelClass: 'nexo-sheet',
+      autoFocus: 'dialog',
+      ariaLabelledBy: 'categoryFilterTitle'
+    }).afterClosed().subscribe(filters => {
+      if (filters) this.setCategories(filters);
+    });
+  }
+
+  /** Mudou o filtro: tira do endereço a categoria do gráfico, para ela não voltar ao recarregar a página. */
+  private setCategories(filters: CategoryFilter[]): void {
+    this.chosenCategories.set(filters);
     this.router.navigate([], { relativeTo: this.route, queryParams: { category: null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
@@ -567,8 +612,8 @@ export class TransactionsComponent implements OnInit {
     return items.reduce((total, t) => total + Number(t.amount), 0);
   }
 
-  private normalize(value: string): string {
-    return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR');
+  private net(items: Transaction[]): number {
+    return items.reduce((total, t) => total + (t.type === 'INCOME' ? Number(t.amount) : -expenseValue(t)), 0);
   }
 
   private handleActionError(error: unknown): void {
