@@ -114,7 +114,8 @@ describe('TransactionFormDialogComponent', () => {
     component.save();
     expect(txSpy.create).toHaveBeenCalledWith({
       type: 'EXPENSE', description: 'Jantar', amount: 89.9, referenceDate: '2026-12-17', paymentDate: '2026-12-17',
-      categoryId: 1, subcategoryId: null, financialAccountId: 8, paymentMethod: null, status: 'PAID', installments: null, refund: null
+      categoryId: 1, subcategoryId: null, financialAccountId: 8, paymentMethod: null, status: 'PAID', installments: null, refund: null,
+      planningMonth: '2026-12'
     });
     expect(dialogRefSpy.close).toHaveBeenCalledWith(saved);
   });
@@ -339,14 +340,6 @@ describe('TransactionFormDialogComponent', () => {
       expect(component.paid()).toBeTrue();
     });
 
-    it('despesa não oferece a escolha nem envia o mês', () => {
-      setup({ type: 'EXPENSE' });
-      expect(labels()).toEqual([]);
-      fill();
-      component.save();
-      expect('planningMonth' in txSpy.create.calls.mostRecent().args[0]).toBeFalse();
-    });
-
     it('ao editar, vem com o mês salvo e o mantém', () => {
       setup({ transaction: income });
       expect(component.previousMonth()).toBeTrue();
@@ -362,6 +355,65 @@ describe('TransactionFormDialogComponent', () => {
       component.repeat.set(true);
       component.previousMonth.set(true);
       fixture.detectChanges();
+      expect(labels()).toEqual(['Mês anterior', 'Mesmo mês']);
+      component.save();
+      expect(recurringSpy.create).toHaveBeenCalledWith(jasmine.objectContaining({ countsForPreviousMonth: true }));
+    });
+  });
+
+  describe('boleto com vencimento em um mês e teto em outro (#178)', () => {
+    const wifi = {
+      id: 9, type: 'EXPENSE', description: 'Wifi', amount: 100, referenceDate: '2027-01-10', planningMonth: '2026-12',
+      categoryId: 1, status: 'PENDING', paymentMethod: null, paymentDate: null
+    } as Transaction;
+    const labels = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.month-option')).map(e => e.textContent!.trim());
+
+    it('data futura vem a pagar, vira "Vencimento" e pode usar o teto do mês anterior', () => {
+      setup({ type: 'EXPENSE' });
+      expect(component.dateLabel()).toBe('Data');
+      fill();
+      component.setDate('2027-01-10');
+      fixture.detectChanges();
+      expect(component.paid()).toBeFalse();
+      expect(text()).toContain('Vencimento');
+      expect(text()).toContain('Conta no teto de');
+      expect(labels()).toEqual(['Dezembro', 'Janeiro']);
+      component.previousMonth.set(true);
+      fixture.detectChanges();
+      expect(text()).toContain('Usa o teto de dezembro, mesmo com a data em 10/01.');
+      component.save();
+      expect(txSpy.create).toHaveBeenCalledWith(jasmine.objectContaining({
+        referenceDate: '2027-01-10', planningMonth: '2026-12', status: 'PENDING', paymentDate: null
+      }));
+    });
+
+    it('no cartão não oferece a escolha nem envia o mês', () => {
+      setup({ type: 'EXPENSE' });
+      fill();
+      component.previousMonth.set(true);
+      component.pickAccount('9');
+      fixture.detectChanges();
+      expect(labels()).toEqual([]);
+      component.save();
+      expect('planningMonth' in txSpy.create.calls.mostRecent().args[0]).toBeFalse();
+    });
+
+    it('ao editar, vem com o mês salvo; pagar antes do vencimento guarda o dia de hoje', () => {
+      setup({ transaction: wifi });
+      expect(component.previousMonth()).toBeTrue();
+      component.setDate('2099-01-10');
+      component.setPaid(true);
+      component.save();
+      expect(txSpy.update).toHaveBeenCalledWith(9, jasmine.objectContaining({ planningMonth: '2098-12', paymentDate: component.today }));
+    });
+
+    it('na repetição, salva "teto do mês anterior"', () => {
+      setup({ type: 'EXPENSE' });
+      fill();
+      component.repeat.set(true);
+      component.previousMonth.set(true);
+      fixture.detectChanges();
+      expect(component.dateLabel()).toBe('Vencimento');
       expect(labels()).toEqual(['Mês anterior', 'Mesmo mês']);
       component.save();
       expect(recurringSpy.create).toHaveBeenCalledWith(jasmine.objectContaining({ countsForPreviousMonth: true }));

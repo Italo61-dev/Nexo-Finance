@@ -275,7 +275,7 @@ class RecurringTransactionIntegrationTest {
     }
 
     @Test
-    @DisplayName("Ligar 'conta para o mês anterior' ao editar move as entradas a receber; em despesa a opção é ignorada")
+    @DisplayName("Ligar 'conta para o mês anterior' ao editar move as entradas a receber")
     void updateToPreviousMonth() throws Exception {
         long id = idOf(create(body("INCOME", "Salário", "5000.00", salary.getId(), null, 5, null, null)));
         mockMvc.perform(json(put("/api/v1/recurring-transactions/" + id), token1,
@@ -283,11 +283,56 @@ class RecurringTransactionIntegrationTest {
                 .andExpect(status().isOk());
         assertThat(occurrences("Salário")).hasSize(3).allSatisfy(r -> assertThat(r.get("planning_month"))
                 .isEqualTo(YearMonth.parse((String) r.get("recurrence_month")).minusMonths(1).toString()));
+    }
 
-        create(previousMonth(body("EXPENSE", "Aluguel", "1500.00", home.getId(), null, 5, null, null)))
+    @Test
+    @DisplayName("Conta a pagar no teto do mês anterior (#178): vencimento real, teto do mês anterior; no cartão a opção é ignorada")
+    void expenseCountsForPreviousMonth() throws Exception {
+        create(previousMonth(body("EXPENSE", "Wifi", "100.00", home.getId(), null, 10, next.toString(), null)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.countsForPreviousMonth").value(true));
+        List<Map<String, Object>> rows = occurrences("Wifi");
+        assertThat(rows).hasSize(2);
+        assertThat(rows.get(0).get("reference_date").toString()).isEqualTo(next.atDay(10).toString());
+        assertThat(rows.get(0).get("planning_month")).isEqualTo(current.toString());
+        assertThat(rows.get(1).get("planning_month")).isEqualTo(next.toString());
+
+        String card = mockMvc.perform(json(post("/api/v1/credit-cards"), token1,
+                        "{\"name\":\"Cartão 178\",\"bank\":\"NUBANK\",\"lastFourDigits\":\"1378\",\"creditLimit\":3000.00,\"dueDay\":10,\"closingDaysBeforeDue\":7}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        long cardId = Long.parseLong(card.replaceAll("(?s).*\"accountId\":(\\d+).*", "$1"));
+        create(previousMonth(body("EXPENSE", "Streaming 178", "39.90", home.getId(), cardId, 12, null, null)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.countsForPreviousMonth").value(false));
-        assertThat(occurrences("Aluguel").get(0).get("planning_month")).isEqualTo(current.toString());
+    }
+
+    @Test
+    @DisplayName("Boleto (#178): usa o teto do mês escolhido e trocar o mês recalcula os dois")
+    void billUsesChosenMonthBudget() throws Exception {
+        for (YearMonth month : List.of(current, next)) {
+            mockMvc.perform(json(post("/api/v1/budgets"), token1, "{\"categoryId\":" + home.getId()
+                    + ",\"referenceMonth\":\"" + month + "\",\"limitAmount\":100.00}"));
+        }
+        String bill = "{\"type\":\"EXPENSE\",\"description\":\"Boleto\",\"amount\":100.00,\"referenceDate\":\"" + next.atDay(10)
+                + "\",\"categoryId\":" + home.getId() + ",\"status\":\"PENDING\",\"planningMonth\":\"%s\"}";
+        String saved = mockMvc.perform(json(post("/api/v1/transactions"), token1, bill.formatted(current)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.referenceDate").value(next.atDay(10).toString()))
+                .andExpect(jsonPath("$.planningMonth").value(current.toString()))
+                .andReturn().getResponse().getContentAsString();
+        long id = Long.parseLong(saved.replaceAll("(?s)^\\{\"id\":(\\d+).*", "$1"));
+        assertThat(alertStatus(current)).isNotEqualTo("NORMAL");
+        assertThat(alertStatus(next)).isIn("NORMAL", null);
+
+        mockMvc.perform(json(put("/api/v1/transactions/" + id), token1, bill.formatted(next))).andExpect(status().isOk());
+        assertThat(alertStatus(current)).isEqualTo("NORMAL");
+        assertThat(alertStatus(next)).isNotEqualTo("NORMAL");
+    }
+
+    private String alertStatus(YearMonth month) {
+        return jdbc.queryForList("SELECT alert_status FROM category_alerts WHERE category_id = ? AND reference_month = ?",
+                String.class, home.getId(), month.toString()).stream().findFirst().orElse(null);
     }
 
     private static String previousMonth(String body) {

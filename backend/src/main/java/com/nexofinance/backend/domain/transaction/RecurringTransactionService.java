@@ -1,5 +1,6 @@
 package com.nexofinance.backend.domain.transaction;
 
+import com.nexofinance.backend.domain.account.AccountType;
 import com.nexofinance.backend.domain.card.InvoiceService;
 import com.nexofinance.backend.domain.transaction.dto.RecurringTransactionRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.RecurringTransactionResponseDTO;
@@ -26,7 +27,7 @@ import java.util.List;
  * seguinte ao atual, quando a pessoa usa o app ({@link #prepareForUser}). Um mês já criado nunca é
  * criado de novo, então uma ocorrência excluída continua excluída.</p>
  *
- * <p>Entradas que contam para o mês anterior (#168) são criadas um mês além: a que conta para o mês
+ * <p>As que contam para o mês anterior (#168, #178) são criadas um mês além: a que conta para o mês
  * seguinte só cai no outro.</p>
  */
 @Slf4j
@@ -84,7 +85,7 @@ public class RecurringTransactionService {
                 .dayOfMonth(request.dayOfMonth())
                 .startMonth(start)
                 .endMonth(end)
-                .countsForPreviousMonth(countsForPreviousMonth(request))
+                .countsForPreviousMonth(countsForPreviousMonth(request, links))
                 .build());
         generate(recurring);
         log.info("Repetição ID {} criada pelo usuário {} a partir de {}", recurring.getId(), user.getId(), start);
@@ -113,7 +114,7 @@ public class RecurringTransactionService {
         recurring.setPaymentMethod(links.paymentMethod());
         recurring.setDayOfMonth(request.dayOfMonth());
         recurring.setEndMonth(end);
-        recurring.setCountsForPreviousMonth(countsForPreviousMonth(request));
+        recurring.setCountsForPreviousMonth(countsForPreviousMonth(request, links));
         recurringRepository.saveAndFlush(recurring);
 
         for (Long occurrenceId : transactionRepository.findRecurringToSync(recurring.getId(), current.toString())) {
@@ -195,8 +196,10 @@ public class RecurringTransactionService {
         );
     }
 
-    private static boolean countsForPreviousMonth(RecurringTransactionRequestDTO request) {
-        return request.type() == TransactionType.INCOME && Boolean.TRUE.equals(request.countsForPreviousMonth());
+    /** Vale para entradas (#168) e contas a pagar (#178); no cartão, o mês é o da fatura. */
+    private static boolean countsForPreviousMonth(RecurringTransactionRequestDTO request, TransactionService.RecurringLinks links) {
+        boolean card = links.account() != null && links.account().getType() == AccountType.CREDIT_CARD;
+        return !card && Boolean.TRUE.equals(request.countsForPreviousMonth());
     }
 
     /** Próxima data a partir de hoje dentro do período da repetição. */

@@ -49,7 +49,7 @@ public record RecurringTransactionRequestDTO(
         @Pattern(regexp = "\\d{4}-(0[1-9]|1[0-2])", message = "O mês deve estar no formato AAAA-MM")
         String endMonth,
 
-        /** Conta no mês anterior ao da data (#168); vale só para receitas. */
+        /** Conta no mês anterior ao da data (#168, #178); não vale no cartão, que segue a fatura. */
         Boolean countsForPreviousMonth
 ) {
 }

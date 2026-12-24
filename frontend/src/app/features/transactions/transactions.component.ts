@@ -16,7 +16,7 @@ import { BudgetAlertStore, alertMessage } from '../../core/services/budget-alert
 import { DueAlertStore } from '../../core/services/due-alert.store';
 import { FinancialAccount } from '../../core/models/account.models';
 import { Category } from '../../core/models/category.models';
-import { Transaction, TransactionType, compareWithinDay, countsInAnotherMonth, expenseValue, installmentLabel, isRefund, isStandaloneRefund, refundLabel, refundableAmount, toTransactionRequest } from '../../core/models/transaction.models';
+import { Transaction, TransactionType, compareWithinDay, countsInAnotherMonth, expenseValue, paymentDateFor, installmentLabel, isRefund, isStandaloneRefund, refundLabel, refundableAmount, toTransactionRequest } from '../../core/models/transaction.models';
 import { dayMonth, formatCurrency, isoDate, longDay, monthLabel, monthName } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
@@ -357,9 +357,12 @@ export class TransactionsComponent implements OnInit {
         ? `Todo mês · fatura de ${monthName(transaction.planningMonth)}`
         : `Fatura de ${monthName(transaction.planningMonth)}`;
     }
-    // Entrada de outro mês (#168): mostra o dia em que o dinheiro cai.
+    // Conta em outro mês (#168, #178): mostra o dia em que o dinheiro cai ou a conta vence.
     if (countsInAnotherMonth(transaction)) {
-      const when = `${transaction.status === 'PENDING' ? 'Recebe' : 'Recebido'} em ${dayMonth(transaction.referenceDate)}`;
+      const isPending = transaction.status === 'PENDING';
+      const when = transaction.type === 'INCOME'
+        ? `${isPending ? 'Recebe' : 'Recebido'} em ${dayMonth(transaction.referenceDate)}`
+        : isPending ? `Vence em ${dayMonth(transaction.referenceDate)}` : `Pago em ${dayMonth(transaction.paymentDate ?? transaction.referenceDate)}`;
       return transaction.recurringTransactionId != null ? `Todo mês · ${when.toLocaleLowerCase('pt-BR')}` : when;
     }
     const pending = transaction.status === 'PENDING' ? (transaction.type === 'EXPENSE' ? 'A pagar' : 'A receber') : null;
@@ -474,11 +477,12 @@ export class TransactionsComponent implements OnInit {
         return;
       }
       const saved = result as Transaction;
-      this.applySaved(saved, !transaction);
+      this.applySaved(saved, transaction);
     });
   }
 
-  private applySaved(saved: Transaction, created: boolean): void {
+  private applySaved(saved: Transaction, previous?: Transaction): void {
+    const created = !previous;
     const inThisMonth = saved.planningMonth === this.month();
     this.transactions.update(list => {
       const others = list.filter(t => t.id !== saved.id);
@@ -493,12 +497,17 @@ export class TransactionsComponent implements OnInit {
         this.loadMonth();
       });
     }
-    if (saved.type === 'EXPENSE' && saved.status !== 'CANCELED') this.warnIfBudgetChanged(saved);
+    if (saved.type === 'EXPENSE' && saved.status !== 'CANCELED') this.warnIfBudgetChanged(saved, previous);
   }
 
   /** Se a despesa mudou a faixa do teto, avisa na hora (ex.: "Alimentação chegou a 85% do teto"). */
-  private warnIfBudgetChanged(saved: Transaction): void {
-    this.alertStore.checkChanges([{ categoryId: saved.categoryId, month: saved.planningMonth }]).subscribe(changed => {
+  private warnIfBudgetChanged(saved: Transaction, previous?: Transaction): void {
+    const contexts = [{ categoryId: saved.categoryId, month: saved.planningMonth }];
+    // Mudou de mês: o teto do mês antigo também muda (#178).
+    if (previous && previous.planningMonth !== saved.planningMonth) {
+      contexts.push({ categoryId: previous.categoryId, month: previous.planningMonth });
+    }
+    this.alertStore.checkChanges(contexts).subscribe(changed => {
       const alert = changed[0];
       if (!alert) return;
       const ref = this.snackBar.open(alertMessage(alert), 'Ver tetos', {
@@ -512,7 +521,7 @@ export class TransactionsComponent implements OnInit {
   }
 
   private setStatus(transaction: Transaction, status: 'PAID' | 'PENDING'): void {
-    const request = toTransactionRequest(transaction, { status, paymentDate: status === 'PAID' ? transaction.paymentDate ?? transaction.referenceDate : null });
+    const request = toTransactionRequest(transaction, { status, paymentDate: status === 'PAID' ? transaction.paymentDate ?? paymentDateFor(transaction.referenceDate) : null });
     this.transactionService.update(transaction.id, request).subscribe({
       next: saved => {
         this.transactions.update(list => list.map(t => (t.id === saved.id ? saved : t)));
