@@ -16,6 +16,7 @@ import {
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { parseMoney } from '../../core/utils/date-format.util';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
+import { MoneyInputDirective } from '../../shared/directives/money-input.directive';
 
 export const ACCOUNT_NAME_MAX_LENGTH = 100;
 export const INSTITUTION_MAX_LENGTH = 100;
@@ -56,6 +57,7 @@ const NAME_PLACEHOLDERS: Record<AccountType, string> = {
   selector: 'nexo-account-form-dialog',
   standalone: true,
   imports: [
+    MoneyInputDirective,
     CommonModule,
     ReactiveFormsModule,
     MatDialogModule,
@@ -157,7 +159,7 @@ const NAME_PLACEHOLDERS: Record<AccountType, string> = {
               <input
                 id="accountBalanceInput"
                 type="text"
-                inputmode="decimal"
+                nexoMoneyInput [allowNegative]="true"
                 class="form-input"
                 formControlName="currentBalance"
                 placeholder="R$ 0,00"

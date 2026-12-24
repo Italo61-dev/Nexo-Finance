@@ -126,7 +126,7 @@
             </label>
             <label class="field">
               <span>Limite (R$)</span>
-              <input type="text" class="input big" inputmode="decimal" placeholder="5.000" [value]="limitText()" (input)="onLimit($event)" autocomplete="off">
+              <input type="text" class="input big" nexoMoneyInput placeholder="0,00" [value]="limitText()" (input)="onLimit($event)" autocomplete="off">
             </label>
           </div>
           <p class="note">O limite é só informativo: o Nexo não bloqueia compras por causa dele.</p>

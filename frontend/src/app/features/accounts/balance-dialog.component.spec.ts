@@ -34,7 +34,7 @@ describe('BalanceDialogComponent', () => {
 
   it('vem com o saldo atual e salva o valor digitado', () => {
     setup(1500);
-    expect(component.amountText()).toBe('1500,00');
+    expect(component.amountText()).toBe('1.500,00');
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('hoje no app');
     component.amountText.set('900,00');
     component.save();

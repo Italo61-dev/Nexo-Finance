@@ -16,9 +16,10 @@ import { CreditCardService } from '../../core/services/credit-card.service';
 import { TransactionService } from '../../core/services/transaction.service';
 import { RecurringTransactionService } from '../../core/services/recurring-transaction.service';
 import { RecurringTransaction, RecurringTransactionRequest } from '../../core/models/recurring-transaction.models';
-import { addMonths, capitalize, dayMonth, formatCurrency, isoDate, monthLabel, monthName, parseMoney } from '../../core/utils/date-format.util';
+import { addMonths, capitalize, dayMonth, formatCurrency, isoDate, monthLabel, monthName, parseMoney, formatMoneyInput } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
+import { MoneyInputDirective } from '../../shared/directives/money-input.directive';
 
 /** Valor de cada parcela (a 1ª leva a sobra dos centavos; aqui, o valor das demais). */
 function installmentValue(total: number, count: number): number {
@@ -54,7 +55,7 @@ const DESCRIPTION_MAX = 255;
 @Component({
   selector: 'nexo-transaction-form-dialog',
   standalone: true,
-  imports: [MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, SelectComponent, DatePickerComponent],
+  imports: [MoneyInputDirective, MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, SelectComponent, DatePickerComponent],
   template: `
     <div class="sheet">
       <header class="sheet-header">
@@ -107,7 +108,7 @@ const DESCRIPTION_MAX = 255;
             <input
               #amountInput
               type="text"
-              inputmode="decimal"
+              nexoMoneyInput
               placeholder="0,00"
               autocomplete="off"
               [value]="amountText()"
@@ -427,8 +428,8 @@ export class TransactionFormDialogComponent implements OnInit {
   /** Parcela de compra parcelada: o formulário edita a compra inteira (total e data da compra). */
   readonly editsInstallments = this.initial?.installmentPurchaseId != null;
   readonly amountText = signal(this.initial
-    ? Number(this.editsInstallments ? this.initial.installmentTotalAmount : this.initial.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
-    : this.recurring ? Number(this.recurring.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '');
+    ? formatMoneyInput(this.editsInstallments ? this.initial.installmentTotalAmount : this.initial.amount)
+    : this.recurring ? formatMoneyInput(this.recurring.amount) : '');
   readonly description = signal(this.initial?.description ?? this.recurring?.description ?? '');
   readonly date = signal((this.editsInstallments ? this.initial?.installmentPurchaseDate : this.initial?.referenceDate)
     ?? this.recurring?.nextDate ?? this.today);
