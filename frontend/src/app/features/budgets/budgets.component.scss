@@ -26,7 +26,7 @@
     font-size: 18px;
     width: 18px;
     height: 18px;
-    color: var(--nexo-info);
+    color: var(--nexo-info-text);
   }
 }
 
@@ -40,17 +40,20 @@
 /* Cor da faixa: normal, atenção, no limite, estourado */
 [data-status] {
   --tone: var(--nexo-primary);
+  --tone-text: var(--nexo-primary-text);
   --tone-bg: var(--nexo-success-bg);
 }
 
 [data-status='WARNING'] {
   --tone: var(--nexo-warning);
+  --tone-text: var(--nexo-warning-text);
   --tone-bg: var(--nexo-warning-bg);
 }
 
 [data-status='LIMIT_REACHED'],
 [data-status='EXCEEDED'] {
   --tone: var(--nexo-danger);
+  --tone-text: var(--nexo-danger-text);
   --tone-bg: var(--nexo-danger-bg);
 }
 
@@ -111,7 +114,7 @@
   font-size: 28px;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: var(--tone);
+  color: var(--tone-text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -164,7 +167,7 @@
   font-size: 11px;
   font-weight: 700;
   border-radius: 999px;
-  color: var(--tone);
+  color: var(--tone-text);
   background: var(--tone-bg);
 }
 
@@ -192,7 +195,7 @@
 }
 
 [data-status='EXCEEDED'] .left {
-  color: var(--nexo-danger);
+  color: var(--nexo-danger-text);
 }
 
 /* Sem teto */
@@ -207,7 +210,7 @@
   font: inherit;
   font-size: 13px;
   font-weight: 700;
-  color: var(--nexo-primary);
+  color: var(--nexo-primary-text);
   background: var(--nexo-primary-glow);
   border: none;
   border-radius: 999px;

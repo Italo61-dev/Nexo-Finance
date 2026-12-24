@@ -70,7 +70,7 @@
   gap: 8px;
   font: inherit;
   font-weight: 600;
-  color: var(--nexo-primary);
+  color: var(--nexo-primary-text);
   background: transparent;
   border: none;
   cursor: pointer;
@@ -112,7 +112,7 @@
     font-size: 20px;
     width: 20px;
     height: 20px;
-    color: var(--nexo-primary);
+    color: var(--nexo-primary-text);
   }
 }
 
@@ -152,7 +152,7 @@ label.suggestion-row {
 
 .sr-check:checked + .check {
   color: #fff;
-  background: var(--nexo-primary);
+  background: var(--nexo-primary-fill);
   border-color: var(--nexo-primary);
 }
 
@@ -172,7 +172,7 @@ label.suggestion-row {
   font: inherit;
   font-size: 13px;
   font-weight: 700;
-  color: var(--nexo-primary);
+  color: var(--nexo-primary-text);
   background: var(--nexo-primary-glow);
   border: none;
   border-radius: 999px;

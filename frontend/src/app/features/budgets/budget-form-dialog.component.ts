@@ -166,7 +166,7 @@ const ALERT_PRESETS = [70, 80, 90, 100];
     .field label, .label { font-size: 0.85rem; font-weight: 600; color: var(--nexo-text-secondary); padding: 0; }
     .amount {
       display: flex; align-items: baseline; gap: 0.4rem; padding: 0.25rem 0 0.6rem;
-      border-bottom: 2px solid var(--nexo-primary); color: var(--nexo-primary);
+      border-bottom: 2px solid var(--nexo-primary); color: var(--nexo-primary-text);
     }
     .currency { font-size: 1.3rem; font-weight: 700; }
     .amount input {
@@ -174,19 +174,20 @@ const ALERT_PRESETS = [70, 80, 90, 100];
       font: inherit; font-size: 2.2rem; font-weight: 800; color: var(--nexo-text-primary); letter-spacing: -0.02em;
     }
     .amount input::placeholder { color: var(--nexo-text-muted); }
-    .field-error { margin: 0; font-size: 0.8rem; color: var(--nexo-danger); }
+    .field-error { margin: 0; font-size: 0.8rem; color: var(--nexo-danger-text); }
     .preview {
       --tone: var(--nexo-primary);
+      --tone-text: var(--nexo-primary-text);
       display: flex; flex-direction: column; gap: 0.5rem; padding: 0.8rem 0.9rem;
       border-radius: var(--nexo-radius-md); background: var(--nexo-surface-secondary);
     }
-    .preview[data-status='WARNING'] { --tone: var(--nexo-warning); }
-    .preview[data-status='LIMIT_REACHED'], .preview[data-status='EXCEEDED'] { --tone: var(--nexo-danger); }
+    .preview[data-status='WARNING'] { --tone: var(--nexo-warning); --tone-text: var(--nexo-warning-text); }
+    .preview[data-status='LIMIT_REACHED'], .preview[data-status='EXCEEDED'] { --tone: var(--nexo-danger); --tone-text: var(--nexo-danger-text); }
     .preview-line { display: flex; justify-content: space-between; font-size: 0.9rem; color: var(--nexo-text-secondary); }
     .preview-line strong { color: var(--nexo-text-primary); }
     .bar { height: 6px; border-radius: 999px; background: var(--nexo-border); overflow: hidden; }
     .bar span { display: block; height: 100%; border-radius: inherit; background: var(--tone); transition: width 0.2s; }
-    .preview-note { margin: 0; font-size: 0.8rem; color: var(--tone); font-weight: 600; }
+    .preview-note { margin: 0; font-size: 0.8rem; color: var(--tone-text); font-weight: 600; }
     .presets { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.5rem; }
     .preset {
       display: inline-flex; align-items: center; justify-content: center; gap: 2px; min-height: 42px; padding: 0 0.4rem;
@@ -194,7 +195,7 @@ const ALERT_PRESETS = [70, 80, 90, 100];
       background: var(--nexo-surface-secondary); border: 1px solid var(--nexo-border); border-radius: var(--nexo-radius-md);
       box-sizing: border-box; min-width: 0;
     }
-    .preset.active { color: var(--nexo-primary); border-color: var(--nexo-primary); background: var(--nexo-success-bg); }
+    .preset.active { color: var(--nexo-primary-text); border-color: var(--nexo-primary); background: var(--nexo-success-bg); }
     .preset:focus-visible, .preset:focus-within { outline: 2px solid var(--nexo-primary); outline-offset: 1px; }
     .custom input {
       width: 100%; min-width: 0; border: none; outline: none; background: transparent; text-align: right;
@@ -202,13 +203,13 @@ const ALERT_PRESETS = [70, 80, 90, 100];
     }
     .custom input::placeholder { color: var(--nexo-text-muted); text-align: center; }
     .recurring-note { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 0.8rem; color: var(--nexo-text-secondary); }
-    .recurring-note mat-icon { font-size: 18px; width: 18px; height: 18px; color: var(--nexo-primary); flex-shrink: 0; }
+    .recurring-note mat-icon { font-size: 18px; width: 18px; height: 18px; color: var(--nexo-primary-text); flex-shrink: 0; }
     .hint { margin: 0; font-size: 0.78rem; color: var(--nexo-text-muted); }
-    .save-error { margin: 0; padding: 0.7rem 0.9rem; border-radius: var(--nexo-radius-md); font-size: 0.88rem; color: var(--nexo-danger); background: var(--nexo-danger-bg); }
+    .save-error { margin: 0; padding: 0.7rem 0.9rem; border-radius: var(--nexo-radius-md); font-size: 0.88rem; color: var(--nexo-danger-text); background: var(--nexo-danger-bg); }
     .sheet-footer { display: flex; }
     .submit-btn {
       flex: 1; min-height: 50px; border-radius: var(--nexo-radius-md) !important; font-weight: 700;
-      background: var(--nexo-primary) !important; color: #fff !important;
+      background: var(--nexo-primary-fill) !important; color: #fff !important;
     }
     .submit-btn mat-spinner { display: inline-block; margin-right: 0.5rem; vertical-align: middle; }
 

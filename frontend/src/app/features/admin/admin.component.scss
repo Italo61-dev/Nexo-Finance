@@ -59,7 +59,7 @@ $c-danger-bg: var(--nexo-danger-bg);
     border-radius: 12px;
     font-weight: 600;
     padding: 0 1.25rem;
-    background-color: $c-primary;
+    background-color: var(--nexo-primary-fill);
     color: #fff;
     display: inline-flex;
     align-items: center;
@@ -67,7 +67,7 @@ $c-danger-bg: var(--nexo-danger-bg);
     transition: all 0.2s ease;
 
     &:hover:not(:disabled) {
-      background-color: var(--nexo-primary-hover);
+      background-color: var(--nexo-primary-fill-hover);
       box-shadow: 0 4px 12px rgba(0, 168, 89, 0.3);
     }
   }
@@ -133,10 +133,10 @@ $c-danger-bg: var(--nexo-danger-bg);
         flex-shrink: 0;
 
         mat-icon { font-size: 20px; width: 20px; height: 20px; }
-        &.bg-blue { background-color: var(--nexo-info-bg); color: var(--nexo-info); }
-        &.bg-green { background-color: $c-light; color: $c-primary; }
+        &.bg-blue { background-color: var(--nexo-info-bg); color: var(--nexo-info-text); }
+        &.bg-green { background-color: $c-light; color: var(--nexo-primary-text); }
         &.bg-purple { background-color: rgba(124, 58, 237, 0.12); color: #8B5CF6; }
-        &.bg-red { background-color: $c-danger-bg; color: $c-danger; }
+        &.bg-red { background-color: $c-danger-bg; color: var(--nexo-danger-text); }
       }
     }
 
@@ -147,9 +147,9 @@ $c-danger-bg: var(--nexo-danger-bg);
       color: $c-text;
       margin: 0.2rem 0;
 
-      &.text-green { color: $c-primary; }
+      &.text-green { color: var(--nexo-primary-text); }
       &.text-purple { color: #8B5CF6; }
-      &.text-red { color: $c-danger; }
+      &.text-red { color: var(--nexo-danger-text); }
     }
 
     .metric-desc {
@@ -231,7 +231,7 @@ $c-danger-bg: var(--nexo-danger-bg);
       align-items: center;
       justify-content: center;
       gap: 0.35rem;
-      background-color: $c-primary;
+      background-color: var(--nexo-primary-fill);
       color: #fff;
       flex-shrink: 0;
     }
@@ -306,7 +306,7 @@ $c-danger-bg: var(--nexo-danger-bg);
       height: 52px;
       border-radius: 50%;
       background-color: var(--nexo-surface-secondary);
-      color: $c-primary;
+      color: var(--nexo-primary-text);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -382,7 +382,7 @@ $c-danger-bg: var(--nexo-danger-bg);
     flex-shrink: 0;
 
     &.avatar-admin {
-      background: linear-gradient(135deg, $c-primary, $c-dark);
+      background: linear-gradient(135deg, var(--nexo-primary-fill), $c-dark);
       color: #fff;
     }
   }
@@ -515,14 +515,14 @@ $c-danger-bg: var(--nexo-danger-bg);
 
   &.status-active {
     background-color: $c-light;
-    color: $c-primary;
+    color: var(--nexo-primary-text);
     border: 1px solid rgba(0, 168, 89, 0.2);
     .status-dot { background-color: $c-primary; }
   }
 
   &.status-inactive {
     background-color: $c-danger-bg;
-    color: $c-danger;
+    color: var(--nexo-danger-text);
     border: 1px solid rgba(229, 57, 53, 0.2);
     .status-dot { background-color: $c-danger; }
   }
@@ -561,7 +561,7 @@ $c-danger-bg: var(--nexo-danger-bg);
     }
 
     &.btn-promote {
-      color: var(--nexo-primary);
+      color: var(--nexo-primary-text);
       border-color: rgba(0, 168, 89, 0.3);
       &:hover:not(:disabled) {
         background-color: var(--nexo-primary-light);
@@ -579,7 +579,7 @@ $c-danger-bg: var(--nexo-danger-bg);
     }
 
     &.btn-block {
-      color: var(--nexo-danger);
+      color: var(--nexo-danger-text);
       border-color: rgba(229, 57, 53, 0.3);
       &:hover:not(:disabled) {
         background-color: var(--nexo-danger-bg);
@@ -588,7 +588,7 @@ $c-danger-bg: var(--nexo-danger-bg);
     }
 
     &.btn-activate {
-      color: var(--nexo-primary);
+      color: var(--nexo-primary-text);
       border-color: rgba(0, 168, 89, 0.3);
       &:hover:not(:disabled) {
         background-color: var(--nexo-primary-light);

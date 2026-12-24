@@ -114,13 +114,13 @@ let nextId = 0;
     .trigger.placeholder .value { color: var(--nexo-text-muted); }
     .lead {
       display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex-shrink: 0;
-      border-radius: 9px; background: var(--nexo-primary-glow); color: var(--nexo-primary);
+      border-radius: 9px; background: var(--nexo-primary-glow); color: var(--nexo-primary-text);
     }
     .lead mat-icon { font-size: 18px; width: 18px; height: 18px; }
     .value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .hint { margin-left: 0.35rem; font-size: 0.82rem; color: var(--nexo-text-muted); }
     .chevron { color: var(--nexo-text-muted); transition: transform .2s ease; flex-shrink: 0; }
-    .open .chevron { transform: rotate(180deg); color: var(--nexo-primary); }
+    .open .chevron { transform: rotate(180deg); color: var(--nexo-primary-text); }
   `]
 })
 export class SelectComponent<T = string | number | null> {

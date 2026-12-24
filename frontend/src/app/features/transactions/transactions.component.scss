@@ -27,15 +27,15 @@
   }
 
   .income {
-    color: var(--nexo-primary);
+    color: var(--nexo-primary-text);
   }
 
   .expense {
-    color: var(--nexo-danger);
+    color: var(--nexo-danger-text);
   }
 
   .negative {
-    color: var(--nexo-danger);
+    color: var(--nexo-danger-text);
   }
 }
 
@@ -90,18 +90,18 @@
 /* Linha */
 .avatar.tx {
   &[data-kind='EXPENSE'] {
-    color: var(--nexo-danger);
+    color: var(--nexo-danger-text);
     background: var(--nexo-danger-bg);
   }
 
   &[data-kind='INCOME'],
   &[data-kind='REFUND'] {
-    color: var(--nexo-primary);
+    color: var(--nexo-primary-text);
     background: var(--nexo-success-bg);
   }
 
   &[data-kind='CARD'] {
-    color: var(--nexo-info);
+    color: var(--nexo-info-text);
     background: var(--nexo-info-bg);
   }
 }
@@ -123,7 +123,7 @@
   font-variant-numeric: tabular-nums;
 
   &.income {
-    color: var(--nexo-primary);
+    color: var(--nexo-primary-text);
   }
 }
 
@@ -132,17 +132,17 @@
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 999px;
-  color: var(--nexo-warning);
+  color: var(--nexo-warning-text);
   background: var(--nexo-warning-bg);
   white-space: nowrap;
 
   &.card {
-    color: var(--nexo-info);
+    color: var(--nexo-info-text);
     background: var(--nexo-info-bg);
   }
 
   &.refund {
-    color: var(--nexo-primary);
+    color: var(--nexo-primary-text);
     background: var(--nexo-success-bg);
   }
 }
@@ -205,7 +205,7 @@
     font-size: 18px;
     width: 18px;
     height: 18px;
-    color: var(--nexo-primary);
+    color: var(--nexo-primary-text);
   }
 
   &:hover {

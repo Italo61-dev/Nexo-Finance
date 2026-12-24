@@ -99,9 +99,9 @@ export interface RecurringDialogData {
     .icon-btn:hover { background: var(--nexo-surface-hover); color: var(--nexo-text-primary); }
     .icon-btn:focus-visible { outline: 2px solid var(--nexo-primary); outline-offset: 2px; }
     .state { display: flex; justify-content: center; padding: 1.5rem 0; }
-    .error { margin: 0; color: var(--nexo-danger); font-size: 0.9rem; }
+    .error { margin: 0; color: var(--nexo-danger-text); font-size: 0.9rem; }
     .empty { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; color: var(--nexo-text-secondary); font-size: 0.9rem; }
-    .empty mat-icon { color: var(--nexo-primary); }
+    .empty mat-icon { color: var(--nexo-primary-text); }
     .empty p { margin: 0; line-height: 1.45; }
     .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .item {
@@ -114,14 +114,14 @@ export interface RecurringDialogData {
     .item-meta { font-size: 0.8rem; color: var(--nexo-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .item-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
     .item-amount { font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .item-amount.income { color: var(--nexo-primary); }
+    .item-amount.income { color: var(--nexo-primary-text); }
     .actions, .confirm { display: flex; gap: 2px; align-items: center; }
     .confirm { gap: 6px; }
     .link-btn, .danger-btn {
       min-height: 32px; padding: 0 12px; border-radius: 999px; font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer;
     }
     .link-btn { border: 1px solid var(--nexo-border); background: transparent; color: var(--nexo-text-secondary); }
-    .danger-btn { border: none; background: var(--nexo-danger); color: #fff; }
+    .danger-btn { border: none; background: var(--nexo-danger-fill); color: #fff; }
     .danger-btn:disabled { opacity: 0.6; }
     .confirm-note { grid-column: 1 / -1; margin: 0; font-size: 0.8rem; color: var(--nexo-text-secondary); }
   `]

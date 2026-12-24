@@ -110,12 +110,12 @@ function toIso(date: Date): string {
     .trigger:focus-visible, .trigger.open { outline: none; border-color: var(--nexo-primary); box-shadow: 0 0 0 3px var(--nexo-primary-glow); }
     .lead {
       display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex-shrink: 0;
-      border-radius: 9px; background: var(--nexo-primary-glow); color: var(--nexo-primary);
+      border-radius: 9px; background: var(--nexo-primary-glow); color: var(--nexo-primary-text);
     }
     .lead mat-icon { font-size: 18px; width: 18px; height: 18px; }
     .value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .chevron { color: var(--nexo-text-muted); transition: transform .2s ease; }
-    .open .chevron { transform: rotate(180deg); color: var(--nexo-primary); }
+    .open .chevron { transform: rotate(180deg); color: var(--nexo-primary-text); }
   `]
 })
 export class DatePickerComponent {

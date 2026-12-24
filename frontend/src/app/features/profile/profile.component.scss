@@ -59,7 +59,7 @@
   height: 56px;
   font-size: 20px;
   font-weight: 800;
-  color: var(--nexo-primary);
+  color: var(--nexo-primary-text);
   background: var(--nexo-success-bg);
   border-radius: 50%;
 }
@@ -160,7 +160,7 @@
 .field-error {
   margin: 0;
   font-size: 13px;
-  color: var(--nexo-danger);
+  color: var(--nexo-danger-text);
 }
 
 .rules {
@@ -179,7 +179,7 @@
     color: var(--nexo-text-muted);
 
     &.ok {
-      color: var(--nexo-primary);
+      color: var(--nexo-primary-text);
     }
   }
 
@@ -229,7 +229,7 @@
   min-height: 48px;
   font-weight: 700;
   color: #fff !important;
-  background: var(--nexo-primary) !important;
+  background: var(--nexo-primary-fill) !important;
   border-radius: 999px !important;
 
   &:disabled {

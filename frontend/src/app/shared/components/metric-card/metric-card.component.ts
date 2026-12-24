@@ -92,7 +92,7 @@ export type TrendDirection = 'up' | 'down' | 'neutral';
       align-items: center;
       justify-content: center;
       background-color: var(--nexo-surface-secondary);
-      color: var(--nexo-primary);
+      color: var(--nexo-primary-text);
       transition: background-color var(--nexo-transition-fast), color var(--nexo-transition-fast);
     }
 
@@ -131,7 +131,7 @@ export type TrendDirection = 'up' | 'down' | 'neutral';
     /* Variantes Visuais de Destaque */
     .variant-primary .metric-icon-badge {
       background-color: var(--nexo-primary-light);
-      color: var(--nexo-primary);
+      color: var(--nexo-primary-text);
     }
 
     :host-context([data-theme="dark"]) .variant-primary .metric-icon-badge,
@@ -142,22 +142,22 @@ export type TrendDirection = 'up' | 'down' | 'neutral';
 
     .variant-success .metric-icon-badge {
       background-color: var(--nexo-success-bg);
-      color: var(--nexo-success);
+      color: var(--nexo-primary-text);
     }
 
     .variant-danger .metric-icon-badge {
       background-color: var(--nexo-danger-bg);
-      color: var(--nexo-danger);
+      color: var(--nexo-danger-text);
     }
 
     .variant-warning .metric-icon-badge {
       background-color: var(--nexo-warning-bg);
-      color: var(--nexo-warning);
+      color: var(--nexo-warning-text);
     }
 
     .variant-info .metric-icon-badge {
       background-color: var(--nexo-info-bg);
-      color: var(--nexo-info);
+      color: var(--nexo-info-text);
     }
   `]
 })

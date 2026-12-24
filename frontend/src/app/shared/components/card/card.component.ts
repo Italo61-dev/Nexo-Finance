@@ -129,7 +129,7 @@ export type CardPadding = 'none' | 'sm' | 'md' | 'lg';
       height: 40px;
       border-radius: var(--nexo-radius-md);
       background-color: var(--nexo-surface-secondary);
-      color: var(--nexo-primary);
+      color: var(--nexo-primary-text);
       display: flex;
       align-items: center;
       justify-content: center;

@@ -67,7 +67,7 @@
 .link {
   font-size: 14px;
   font-weight: 600;
-  color: var(--nexo-primary);
+  color: var(--nexo-primary-text);
   text-decoration: none;
   white-space: nowrap;
 
@@ -128,7 +128,7 @@
   padding: 10px 14px;
   font-size: 14px;
   font-weight: 600;
-  color: var(--nexo-primary);
+  color: var(--nexo-primary-text);
   border-top: 1px solid var(--nexo-border);
   background: color-mix(in srgb, var(--nexo-primary) 6%, transparent);
 
@@ -204,7 +204,7 @@
   }
 
   &:not(:disabled):hover {
-    color: var(--nexo-primary);
+    color: var(--nexo-primary-text);
     border-color: var(--nexo-primary);
   }
 }
@@ -259,11 +259,11 @@
   }
 
   .income {
-    color: var(--nexo-primary);
+    color: var(--nexo-primary-text);
   }
 
   .expense {
-    color: var(--nexo-danger);
+    color: var(--nexo-danger-text);
   }
 }
 
@@ -309,11 +309,11 @@
     width: 20px;
     height: 20px;
     font-size: 20px;
-    color: var(--nexo-warning);
+    color: var(--nexo-warning-text);
   }
 
   &.late > mat-icon:first-child {
-    color: var(--nexo-danger);
+    color: var(--nexo-danger-text);
   }
 
   > .due-chevron {
@@ -383,7 +383,7 @@
   }
 
   &.expense {
-    color: var(--nexo-danger);
+    color: var(--nexo-danger-text);
   }
 }
 
@@ -392,7 +392,7 @@
   margin-top: 4px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--nexo-primary);
+  color: var(--nexo-primary-text);
   text-decoration: none;
 
   &:hover {
@@ -430,7 +430,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--nexo-primary);
+  color: var(--nexo-primary-text);
   background: var(--nexo-success-bg);
 
   mat-icon {
@@ -440,12 +440,12 @@
   }
 
   &[data-type='CHECKING'] {
-    color: var(--nexo-info);
+    color: var(--nexo-info-text);
     background: var(--nexo-info-bg);
   }
 
   &[data-type='CREDIT_CARD'] {
-    color: var(--nexo-warning);
+    color: var(--nexo-warning-text);
     background: var(--nexo-warning-bg);
   }
 
@@ -501,7 +501,7 @@
 }
 
 .budget-summary[data-status='EXCEEDED'] .budget-answer strong {
-  color: var(--nexo-danger);
+  color: var(--nexo-danger-text);
 }
 
 .budget-basis {
@@ -523,16 +523,19 @@
 .budget,
 .budget-summary {
   --tone: var(--nexo-primary);
+  --tone-text: var(--nexo-primary-text);
   --tone-bg: var(--nexo-success-bg);
 
   &[data-status='WARNING'] {
     --tone: var(--nexo-warning);
+    --tone-text: var(--nexo-warning-text);
     --tone-bg: var(--nexo-warning-bg);
   }
 
   &[data-status='LIMIT_REACHED'],
   &[data-status='EXCEEDED'] {
     --tone: var(--nexo-danger);
+    --tone-text: var(--nexo-danger-text);
     --tone-bg: var(--nexo-danger-bg);
   }
 }
@@ -564,7 +567,7 @@
   font-size: 11px;
   font-weight: 700;
   border-radius: 999px;
-  color: var(--tone);
+  color: var(--tone-text);
   background: var(--tone-bg);
 }
 
@@ -578,7 +581,7 @@
 }
 
 [data-status='EXCEEDED'] .budget-left {
-  color: var(--nexo-danger);
+  color: var(--nexo-danger-text);
 }
 
 .budget-bar {
@@ -638,7 +641,7 @@
 
   &:hover .future-name,
   &:hover .future-chevron {
-    color: var(--nexo-primary);
+    color: var(--nexo-primary-text);
   }
 
   &:focus-visible {
@@ -683,7 +686,7 @@
   font: inherit;
   font-size: 14px;
   font-weight: 600;
-  color: var(--nexo-primary);
+  color: var(--nexo-primary-text);
   cursor: pointer;
 
   mat-icon {
@@ -760,7 +763,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--nexo-primary);
+  color: var(--nexo-primary-text);
   background: var(--nexo-success-bg);
 
   mat-icon {
@@ -779,7 +782,7 @@
   border-radius: var(--nexo-radius-md);
   font-weight: 600;
   color: #fff;
-  background: var(--nexo-primary);
+  background: var(--nexo-primary-fill);
   text-decoration: none;
 }
 
@@ -790,7 +793,7 @@
   flex-wrap: wrap;
 
   > mat-icon {
-    color: var(--nexo-danger);
+    color: var(--nexo-danger-text);
   }
 
   > div {

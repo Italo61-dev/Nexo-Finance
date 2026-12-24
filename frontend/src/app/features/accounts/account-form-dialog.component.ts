@@ -227,7 +227,7 @@ const NAME_PLACEHOLDERS: Record<AccountType, string> = {
     .type-icon {
       display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
       width: 42px; height: 42px; border-radius: var(--nexo-radius-md);
-      background: var(--nexo-success-bg); color: var(--nexo-primary);
+      background: var(--nexo-success-bg); color: var(--nexo-primary-text);
     }
     .type-icon[data-type="SAVINGS"] { background: rgba(59, 130, 246, 0.14); color: #3b82f6; }
     .type-icon[data-type="CREDIT_CARD"] { background: rgba(168, 85, 247, 0.14); color: #a855f7; }
@@ -238,12 +238,12 @@ const NAME_PLACEHOLDERS: Record<AccountType, string> = {
     .type-label { font-weight: 600; font-size: 0.98rem; }
     .type-description, .type-caption { font-size: 0.8rem; color: var(--nexo-text-muted); }
     .chevron { color: var(--nexo-text-muted); flex-shrink: 0; }
-    .type-row.current .chevron { color: var(--nexo-primary); }
+    .type-row.current .chevron { color: var(--nexo-primary-text); }
 
     /* Etapa 2: dados */
     .details { display: flex; flex-direction: column; gap: 1rem; }
     .type-summary { min-height: 56px; padding: 0.6rem 0.9rem; }
-    .change-link { font-size: 0.85rem; font-weight: 600; color: var(--nexo-primary); }
+    .change-link { font-size: 0.85rem; font-weight: 600; color: var(--nexo-primary-text); }
     .form-field { display: flex; flex-direction: column; gap: 0.4rem; }
     .form-field label { font-size: 0.85rem; font-weight: 600; color: var(--nexo-text-secondary); }
     .optional { font-weight: 400; color: var(--nexo-text-muted); }
@@ -256,11 +256,11 @@ const NAME_PLACEHOLDERS: Record<AccountType, string> = {
     .form-input:focus { outline: none; border-color: var(--nexo-primary); box-shadow: 0 0 0 3px var(--nexo-primary-glow); }
     .form-input[aria-invalid="true"] { border-color: var(--nexo-danger); }
     .field-hint { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.75rem; color: var(--nexo-text-muted); }
-    .field-error { min-height: 1rem; font-size: 0.8rem; color: var(--nexo-danger); }
+    .field-error { min-height: 1rem; font-size: 0.8rem; color: var(--nexo-danger-text); }
     .sheet-footer { display: flex; margin-top: 0.25rem; }
     .submit-btn {
       flex: 1; min-height: 48px; border-radius: var(--nexo-radius-md) !important;
-      background: var(--nexo-primary) !important; color: #fff !important; font-weight: 600;
+      background: var(--nexo-primary-fill) !important; color: #fff !important; font-weight: 600;
     }
     .submit-btn mat-spinner { display: inline-block; margin-right: 0.5rem; vertical-align: middle; }
 

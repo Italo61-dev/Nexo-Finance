@@ -119,13 +119,13 @@ export type ButtonType = 'button' | 'submit' | 'reset';
 
     /* Variantes */
     .variant-primary {
-      background-color: var(--nexo-primary);
+      background-color: var(--nexo-primary-fill);
       color: #FFFFFF;
       box-shadow: 0 4px 14px var(--nexo-primary-glow);
     }
 
     .variant-primary:hover:not(:disabled) {
-      background-color: var(--nexo-primary-hover);
+      background-color: var(--nexo-primary-fill-hover);
       box-shadow: 0 6px 20px rgba(0, 168, 89, 0.35);
     }
 
@@ -142,7 +142,7 @@ export type ButtonType = 'button' | 'submit' | 'reset';
 
     .variant-outline {
       background-color: transparent;
-      color: var(--nexo-primary);
+      color: var(--nexo-primary-text);
       border-color: var(--nexo-primary);
     }
 
@@ -162,12 +162,12 @@ export type ButtonType = 'button' | 'submit' | 'reset';
     }
 
     .variant-danger {
-      background-color: var(--nexo-danger);
+      background-color: var(--nexo-danger-fill);
       color: #FFFFFF;
     }
 
     .variant-danger:hover:not(:disabled) {
-      background-color: #D32F2F;
+      background-color: var(--nexo-danger-fill-hover);
     }
 
     .variant-ghost {
