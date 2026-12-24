@@ -162,7 +162,7 @@ export const DIALOG_UNAUTHORIZED = 'UNAUTHORIZED' as const;
     .form-input:focus { outline: none; border-color: var(--nexo-primary); box-shadow: 0 0 0 3px var(--nexo-primary-glow); }
     .form-input[aria-invalid="true"] { border-color: var(--nexo-danger); }
     .field-hint { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--nexo-text-muted); }
-    .field-error { min-height: 1rem; font-size: 0.8rem; color: var(--nexo-danger); }
+    .field-error { min-height: 1rem; font-size: 0.8rem; color: var(--nexo-danger-text); }
     .type-selector { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.4rem; }
     .type-option { cursor: pointer; }
     .type-option input { position: absolute; opacity: 0; pointer-events: none; }
@@ -174,11 +174,11 @@ export const DIALOG_UNAUTHORIZED = 'UNAUTHORIZED' as const;
       transition: all var(--nexo-transition-fast);
     }
     .type-option input:checked + .type-option-card {
-      border-color: var(--nexo-primary); color: var(--nexo-primary); background: var(--nexo-success-bg);
+      border-color: var(--nexo-primary); color: var(--nexo-primary-text); background: var(--nexo-success-bg);
     }
     .type-option input:focus-visible + .type-option-card { outline: 2px solid var(--nexo-primary); outline-offset: 2px; }
     .dialog-footer { display: flex; justify-content: flex-end; gap: 0.75rem; flex-wrap: wrap; }
-    .submit-btn { background: var(--nexo-primary) !important; color: #fff !important; }
+    .submit-btn { background: var(--nexo-primary-fill) !important; color: #fff !important; }
     .dialog-footer button[mat-stroked-button] { color: var(--nexo-text-primary); border-color: var(--nexo-border); }
     .submit-btn mat-spinner { display: inline-block; margin-right: 0.5rem; vertical-align: middle; }
   `]

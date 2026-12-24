@@ -95,17 +95,17 @@ export interface ConfirmDialogData {
 
       &.icon-primary {
         background-color: var(--nexo-primary-light);
-        color: var(--nexo-primary);
+        color: var(--nexo-primary-text);
       }
 
       &.icon-danger {
         background-color: var(--nexo-danger-bg);
-        color: var(--nexo-danger);
+        color: var(--nexo-danger-text);
       }
 
       &.icon-warning {
         background-color: var(--nexo-warning-bg);
-        color: var(--nexo-warning);
+        color: var(--nexo-warning-text);
       }
     }
 
@@ -166,26 +166,26 @@ export interface ConfirmDialogData {
         color: #ffffff;
 
         &.btn-primary {
-          background-color: var(--nexo-primary);
+          background-color: var(--nexo-primary-fill);
           box-shadow: 0 4px 12px var(--nexo-primary-glow);
           &:hover {
-            background-color: var(--nexo-primary-hover);
+            background-color: var(--nexo-primary-fill-hover);
           }
         }
 
         &.btn-danger {
-          background-color: var(--nexo-danger);
+          background-color: var(--nexo-danger-fill);
           box-shadow: 0 4px 12px rgba(229, 57, 53, 0.3);
           &:hover {
-            background-color: #d32f2f;
+            background-color: var(--nexo-danger-fill-hover);
           }
         }
 
         &.btn-warning {
-          background-color: var(--nexo-warning);
+          background-color: var(--nexo-warning-fill);
           box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
           &:hover {
-            background-color: #d97706;
+            background-color: var(--nexo-warning-fill-hover);
           }
         }
       }

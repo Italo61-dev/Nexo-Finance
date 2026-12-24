@@ -265,7 +265,7 @@ export interface InvoicesDialogData {
     .note mat-icon { font-size: 17px; width: 17px; height: 17px; flex-shrink: 0; margin-top: 1px; }
     .pay-btn {
       min-height: 44px; border-radius: 999px !important; font-weight: 700; font-size: 0.95rem;
-      background: var(--nexo-primary) !important; color: #fff !important;
+      background: var(--nexo-primary-fill) !important; color: #fff !important;
     }
     .pay-btn:disabled { opacity: 0.6; }
     .pay-btn mat-spinner { display: inline-block; margin-right: 0.5rem; vertical-align: middle; }
@@ -280,7 +280,7 @@ export interface InvoicesDialogData {
     .shortcut:hover:not(:disabled) { background: var(--nexo-surface-hover); }
     .shortcut:disabled { opacity: 0.4; cursor: default; }
     .shortcut:focus-visible { outline: 2px solid var(--nexo-primary); outline-offset: 2px; }
-    .shortcut-icon { display: flex; color: var(--nexo-primary); }
+    .shortcut-icon { display: flex; color: var(--nexo-primary-text); }
     .shortcut-icon mat-icon { font-size: 24px; width: 24px; height: 24px; }
 
     .pay-form {
@@ -294,16 +294,16 @@ export interface InvoicesDialogData {
       color: var(--nexo-text-secondary); background: var(--nexo-surface-secondary);
       border: 1px solid var(--nexo-border); border-radius: 999px;
     }
-    .chip.active { color: var(--nexo-primary); border-color: var(--nexo-primary); background: var(--nexo-success-bg); }
+    .chip.active { color: var(--nexo-primary-text); border-color: var(--nexo-primary); background: var(--nexo-success-bg); }
     .field { display: flex; flex-direction: column; gap: 0.4rem; }
     .label { font-size: 0.85rem; font-weight: 600; color: var(--nexo-text-secondary); }
-    .amount { display: flex; align-items: baseline; gap: 0.4rem; padding: 0.2rem 0 0.5rem; border-bottom: 2px solid var(--nexo-primary); color: var(--nexo-primary); }
+    .amount { display: flex; align-items: baseline; gap: 0.4rem; padding: 0.2rem 0 0.5rem; border-bottom: 2px solid var(--nexo-primary); color: var(--nexo-primary-text); }
     .currency { font-size: 1.1rem; font-weight: 700; }
     .amount input {
       flex: 1; min-width: 0; border: none; outline: none; background: transparent;
       font: inherit; font-size: 1.7rem; font-weight: 800; color: var(--nexo-text-primary);
     }
-    .field-error { margin: 0; font-size: 0.8rem; color: var(--nexo-danger); }
+    .field-error { margin: 0; font-size: 0.8rem; color: var(--nexo-danger-text); }
     .actions { display: flex; gap: 0.6rem; justify-content: flex-end; }
     .cancel-btn { min-height: 44px; border-radius: 999px !important; color: var(--nexo-text-secondary) !important; }
 
@@ -320,11 +320,11 @@ export interface InvoicesDialogData {
     .item-meta { font-size: 0.78rem; color: var(--nexo-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .item-side { display: flex; align-items: center; gap: 0.25rem; }
     .item-amount { font-weight: 700; font-size: 0.92rem; white-space: nowrap; }
-    .item-amount.paid { color: var(--nexo-primary); }
+    .item-amount.paid { color: var(--nexo-primary-text); }
     .item-end { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
     .item-tag {
       padding: 1px 8px; font-size: 0.7rem; font-weight: 700; border-radius: 999px;
-      color: var(--nexo-primary); background: var(--nexo-success-bg);
+      color: var(--nexo-primary-text); background: var(--nexo-success-bg);
     }
     .refund-btn {
       display: inline-flex; align-items: center; gap: 3px; padding: 3px 10px 3px 7px; margin-top: 2px;
@@ -336,7 +336,7 @@ export interface InvoicesDialogData {
     .refund-btn:focus-visible { outline: 2px solid var(--nexo-primary); outline-offset: 2px; }
     .all-link {
       display: inline-flex; align-items: center; gap: 2px; margin-top: 0.75rem; padding: 0;
-      font: inherit; font-size: 0.9rem; font-weight: 700; color: var(--nexo-primary);
+      font: inherit; font-size: 0.9rem; font-weight: 700; color: var(--nexo-primary-text);
       background: none; border: none; cursor: pointer;
     }
     .all-link mat-icon { font-size: 20px; width: 20px; height: 20px; }

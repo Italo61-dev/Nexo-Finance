@@ -18,7 +18,7 @@ colors:
   border-subtle: "#1C2723"
   text-primary: "#F2F7F4"
   text-secondary: "#A0B2AA"
-  text-muted: "#6B7D75"
+  text-muted: "#8A9C94"
   background-light: "#F7F9F8"
   surface-light: "#FFFFFF"
   surface-secondary-light: "#F0F4F2"
@@ -26,8 +26,21 @@ colors:
   border-light: "#E2E8E5"
   border-subtle-light: "#EDF2EF"
   text-primary-light: "#0F1F17"
-  text-secondary-light: "#5A6B63"
-  text-muted-light: "#8E9F97"
+  text-secondary-light: "#4A5B53"
+  text-muted-light: "#5E6F67"
+  primary-fill: "#008547"
+  primary-fill-hover: "#00743E"
+  danger-fill: "#D32F2F"
+  warning-fill: "#B45309"
+  info-fill: "#2563EB"
+  primary-text: "#33CC85"
+  danger-text: "#FF8A84"
+  warning-text: "#F59E0B"
+  info-text: "#6AA9FF"
+  primary-text-light: "#00663A"
+  danger-text-light: "#B3261E"
+  warning-text-light: "#8A4B00"
+  info-text-light: "#1D4ED8"
   chart-income: "#338CED"
   chart-expense: "#E76624"
 typography:
@@ -68,13 +81,13 @@ rounded:
   full: "9999px"
 components:
   button-primary:
-    backgroundColor: "{colors.primary}"
+    backgroundColor: "{colors.primary-fill}"
     textColor: "#FFFFFF"
     rounded: "{rounded.md}"
     padding: "0.65rem 1.25rem"
     height: "44px"
   button-primary-hover:
-    backgroundColor: "{colors.primary-hover}"
+    backgroundColor: "{colors.primary-fill-hover}"
   button-secondary:
     backgroundColor: "{colors.surface-secondary}"
     textColor: "{colors.text-primary}"
@@ -89,7 +102,7 @@ components:
     padding: "0.65rem 1.25rem"
     height: "44px"
   button-danger:
-    backgroundColor: "{colors.danger}"
+    backgroundColor: "{colors.danger-fill}"
     textColor: "#FFFFFF"
     rounded: "{rounded.md}"
     padding: "0.65rem 1.25rem"
@@ -100,7 +113,7 @@ components:
     padding: "0.65rem 1.25rem"
     height: "44px"
   fab:
-    backgroundColor: "{colors.primary}"
+    backgroundColor: "{colors.primary-fill}"
     textColor: "#FFFFFF"
     rounded: "18px"
     size: "58px"
@@ -110,7 +123,7 @@ components:
     padding: "0 14px"
     height: "34px"
   chip-active:
-    textColor: "{colors.primary}"
+    textColor: "{colors.primary-text}"
   search-field:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.text-primary}"
@@ -160,8 +173,10 @@ A calma vem da contenção. As telas evitam muitos cartões de números amontoad
 Verde esmeralda sobre um preto esverdeado, com cores de aviso usadas só quando significam algo. Os valores ficam em `frontend/src/styles.scss`, como variáveis `--nexo-*`.
 
 ### Primary
-- **Esmeralda Nexo** (#00A859): botão principal, item ativo, link, foco, receita e teto em situação normal.
-- **Esmeralda Clara** (#00BF65): botão principal com o mouse em cima.
+- **Esmeralda Nexo** (#00A859): marca, contorno de foco, barra do teto em situação normal e fundos suaves.
+- **Esmeralda Clara** (#00BF65): variação clara da marca.
+- **Verde Botão** (#008547; com o mouse em cima, #00743E): fundo de todo botão com texto branco.
+- **Verde Texto** (#33CC85 no escuro, #00663A no claro): link, item ativo e receita.
 - **Esmeralda Profunda** (#006B3C) e **Névoa Verde** (#E6F7EF): texto e fundo do item ativo no tema claro.
 - **Neon** (#1BF089): pequenos destaques no tema escuro, como o item ativo do menu lateral e o contorno do botão secundário.
 
@@ -169,6 +184,7 @@ Verde esmeralda sobre um preto esverdeado, com cores de aviso usadas só quando 
 - **Vermelho Alerta** (#E53935): despesa, erro, exclusão, vencido, teto atingido ou estourado.
 - **Âmbar Atenção** (#F59E0B): teto chegando perto, fatura fechada, conta pendente, arquivar.
 - **Azul Informação** (#3B82F6): recado neutro, conta corrente e ação de editar.
+- Em texto e ícone, use a versão `--nexo-*-text` do tema; em botão com texto branco, a versão `--nexo-*-fill`. As cores acima ficam para barras, pontos e fundos suaves.
 - Cada uma tem um fundo suave da própria cor a 12% (`--nexo-*-bg`), usado atrás de ícones e etiquetas.
 
 ### Tertiary
@@ -179,7 +195,7 @@ Verde esmeralda sobre um preto esverdeado, com cores de aviso usadas só quando 
 - **Grafite Verde** (#131A17): cartões, painéis e listas.
 - **Grafite Elevado** (#1A2420) e **Grafite Toque** (#22302A): superfície interna e estado com o mouse em cima.
 - **Linha** (#23302A) e **Linha Suave** (#1C2723): contorno de cartões e divisão entre linhas.
-- **Texto** (#F2F7F4), **Texto de Apoio** (#A0B2AA) e **Texto Discreto** (#6B7D75): três níveis de importância.
+- **Texto** (#F2F7F4), **Texto de Apoio** (#A0B2AA) e **Texto Discreto** (#8A9C94): três níveis de importância.
 - No tema claro, os mesmos papéis usam os valores terminados em `-light` no cabeçalho deste arquivo.
 
 ### Named Rules
@@ -252,7 +268,7 @@ Firmes e diretos, com resposta leve ao toque.
 - **Forma:** cantos de 12px; alturas de 36px, 44px e 52px. O botão "novo" no topo das listas é uma pílula.
 - **Principal:** fundo Esmeralda Nexo e texto branco, com brilho verde suave (`0 4px 14px`).
 - **Outros:** secundário (superfície elevada com contorno), contorno (neon no escuro, verde no claro), perigo (vermelho) e discreto (sem fundo).
-- **Estados:** com o mouse em cima, clareia; com foco, anel verde de 3px; ao apertar, encolhe para 98%; desativado, 55% de opacidade; carregando, um círculo girando no lugar do texto.
+- **Estados:** com o mouse em cima, o fundo escurece; com foco, anel verde de 3px; ao apertar, encolhe para 98%; desativado, 55% de opacidade; carregando, um círculo girando no lugar do texto.
 - **Flutuante:** 58px, cantos de 18px, só no celular.
 
 ### Chips
@@ -290,7 +306,7 @@ Mostra um cartão desenhado em pé (84px de largura), o valor grande (22px, peso
 - **Do** manter áreas de toque com pelo menos 44px em peças novas.
 - **Do** oferecer um caminho sem gesto para toda ação de deslizar.
 - **Do** respeitar quem prefere menos movimento (`prefers-reduced-motion`).
-- **Do** conferir o contraste: texto comum precisa de 4,5:1. Hoje, branco sobre #00A859 tem 3,1:1, e o Texto Discreto tem 4,1:1 no escuro e 2,8:1 no claro. Não repita essas combinações em texto pequeno novo.
+- **Do** conferir o contraste: texto comum precisa de 4,5:1. Para isso, use `--nexo-*-text` em texto e `--nexo-*-fill` atrás de texto branco, nunca a cor base.
 
 ### Don't:
 - **Don't** encher a tela de cartões de números. Um resumo e uma lista resolvem.

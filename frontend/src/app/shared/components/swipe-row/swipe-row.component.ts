@@ -153,10 +153,10 @@ const DIRECTION_LOCK_THRESHOLD = 8;
     }
     .swipe-action mat-icon { font-size: 22px; width: 22px; height: 22px; }
     .swipe-action:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
-    .tone-primary { background: var(--nexo-info); }
-    .tone-warning { background: var(--nexo-warning); }
-    .tone-danger { background: var(--nexo-danger); }
-    .tone-success { background: var(--nexo-primary); }
+    .tone-primary { background: var(--nexo-info-fill); }
+    .tone-warning { background: var(--nexo-warning-fill); }
+    .tone-danger { background: var(--nexo-danger-fill); }
+    .tone-success { background: var(--nexo-primary-fill); }
     .swipe-surface {
       position: relative;
       display: flex;
@@ -218,10 +218,10 @@ const DIRECTION_LOCK_THRESHOLD = 8;
       transition: background 0.14s ease, color 0.14s ease;
     }
     .inline-action mat-icon { font-size: 19px; width: 19px; height: 19px; }
-    .inline-action.tone-primary:hover { color: var(--nexo-info); background: var(--nexo-info-bg); }
-    .inline-action.tone-warning:hover { color: var(--nexo-warning); background: var(--nexo-warning-bg); }
-    .inline-action.tone-danger:hover { color: var(--nexo-danger); background: var(--nexo-danger-bg); }
-    .inline-action.tone-success:hover { color: var(--nexo-primary); background: var(--nexo-success-bg); }
+    .inline-action.tone-primary:hover { color: var(--nexo-info-text); background: var(--nexo-info-bg); }
+    .inline-action.tone-warning:hover { color: var(--nexo-warning-text); background: var(--nexo-warning-bg); }
+    .inline-action.tone-danger:hover { color: var(--nexo-danger-text); background: var(--nexo-danger-bg); }
+    .inline-action.tone-success:hover { color: var(--nexo-primary-text); background: var(--nexo-success-bg); }
     .inline-action:focus-visible { outline: 2px solid var(--nexo-primary); outline-offset: 1px; }
     /* Mouse: troca os três pontinhos pelas ações na linha */
     @media (hover: hover) and (pointer: fine) {

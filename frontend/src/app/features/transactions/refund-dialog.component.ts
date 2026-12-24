@@ -91,10 +91,10 @@ export interface RefundDialogData {
       color: var(--nexo-text-secondary); background: var(--nexo-surface-secondary);
       border: 1px solid var(--nexo-border); border-radius: 999px;
     }
-    .chip.active { color: var(--nexo-primary); border-color: var(--nexo-primary); background: var(--nexo-success-bg); }
+    .chip.active { color: var(--nexo-primary-text); border-color: var(--nexo-primary); background: var(--nexo-success-bg); }
     .field { display: flex; flex-direction: column; gap: 0.4rem; }
     .label { font-size: 0.85rem; font-weight: 600; color: var(--nexo-text-secondary); }
-    .amount { display: flex; align-items: baseline; gap: 0.4rem; padding: 0.2rem 0 0.5rem; border-bottom: 2px solid var(--nexo-primary); color: var(--nexo-primary); }
+    .amount { display: flex; align-items: baseline; gap: 0.4rem; padding: 0.2rem 0 0.5rem; border-bottom: 2px solid var(--nexo-primary); color: var(--nexo-primary-text); }
     .currency { font-size: 1.1rem; font-weight: 700; }
     .amount input {
       flex: 1; min-width: 0; border: none; outline: none; background: transparent;
@@ -102,11 +102,11 @@ export interface RefundDialogData {
     }
     .note { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 0.8rem; color: var(--nexo-text-muted); line-height: 1.4; }
     .note mat-icon { font-size: 17px; width: 17px; height: 17px; flex-shrink: 0; margin-top: 1px; }
-    .field-error { margin: 0; font-size: 0.8rem; color: var(--nexo-danger); }
+    .field-error { margin: 0; font-size: 0.8rem; color: var(--nexo-danger-text); }
     .actions { display: flex; gap: 0.6rem; justify-content: flex-end; }
     .cancel-btn, .save-btn { min-height: 46px; border-radius: 999px !important; font-weight: 700; }
     .cancel-btn { color: var(--nexo-text-secondary) !important; }
-    .save-btn { background: var(--nexo-primary) !important; color: #fff !important; }
+    .save-btn { background: var(--nexo-primary-fill) !important; color: #fff !important; }
     .save-btn:disabled { opacity: 0.6; }
     .save-btn mat-spinner { display: inline-block; margin-right: 0.5rem; vertical-align: middle; }
   `]

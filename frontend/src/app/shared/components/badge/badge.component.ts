@@ -92,13 +92,13 @@ export type BadgeSize = 'sm' | 'md' | 'lg';
 
     .variant-success {
       background-color: var(--nexo-success-bg);
-      color: var(--nexo-success);
+      color: var(--nexo-primary-text);
       border: 1px solid rgba(0, 168, 89, 0.2);
     }
 
     .variant-danger {
       background-color: var(--nexo-danger-bg);
-      color: var(--nexo-danger);
+      color: var(--nexo-danger-text);
       border: 1px solid rgba(229, 57, 53, 0.25);
     }
 
@@ -115,7 +115,7 @@ export type BadgeSize = 'sm' | 'md' | 'lg';
 
     .variant-info {
       background-color: var(--nexo-info-bg);
-      color: var(--nexo-info);
+      color: var(--nexo-info-text);
       border: 1px solid rgba(59, 130, 246, 0.25);
     }
 
