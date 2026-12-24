@@ -124,22 +124,22 @@ describe('HomeComponent', () => {
     expect(el.textContent).toContain('Ver fatura');
   });
 
-  it('mostra quanto tem hoje, o saldo de cada conta e avisa quando não há cartão (#126)', () => {
+  it('separa o dinheiro do dia a dia do guardado, mostra o saldo de cada conta e avisa quando não há cartão (#126)', () => {
     setup([
       { ...account(1, 'Conta', 'CHECKING'), balance: 1200.5 },
       { ...account(2, 'Poupança', 'SAVINGS'), balance: 3000 },
       { ...account(3, 'Salário', 'CHECKING'), balance: -200 }
     ], []);
-    expect(component.totalBalance()).toBeCloseTo(4000.5, 2);
+    expect(component.walletGroups()).toEqual([{ label: 'Dia a dia', amount: 1000.5 }, { label: 'Guardado', amount: 3000 }]);
     expect(component.walletItems().map(i => i.name)).toEqual(['Poupança', 'Conta', 'Salário']);
-    expect(text()).toContain('Você tem hoje');
+    expect(text()).toContain('sem descontar o que falta pagar');
     expect(text()).toContain('Nenhum cartão de crédito');
   });
 
   it('na carteira, o cartão mostra o limite disponível e não entra no total (#126)', () => {
     setup([{ ...account(1, 'Conta', 'CHECKING'), balance: 500 }, account(2, 'Roxinho', 'CREDIT_CARD')],
       [{ ...card(2, 'Roxinho', '2027-01-03', '2027-01-11'), availableLimit: 1800 }]);
-    expect(component.totalBalance()).toBe(500);
+    expect(component.walletGroups()).toEqual([{ label: 'Dia a dia', amount: 500 }]);
     const roxinho = component.walletItems().find(i => i.name === 'Roxinho')!;
     expect(roxinho.value).toBe(1800);
     expect(roxinho.caption).toBe('disponível');
@@ -163,7 +163,7 @@ describe('HomeComponent', () => {
     expect(component.monthIncome()).toBe(5000);
     expect(component.monthExpense()).toBe(1500.5);
     expect(component.monthBalance()).toBe(3499.5);
-    expect(text()).toContain('1 conta a pagar neste mês');
+    expect(text()).toContain('1 conta a pagar');
   });
 
   it('mostra os tetos mais perto do limite e quanto ainda pode gastar', () => {
@@ -182,6 +182,42 @@ describe('HomeComponent', () => {
     expect(content).toContain('Ainda pode gastar R$ 270,00');
     expect(content).toContain('Passou R$ 60,00');
     expect(content).toContain('Estourado');
+  });
+
+  it('começa por quanto ainda pode gastar e deixa os gráficos no fim', () => {
+    report = { month: '2026-12', totalExpense: 0, categories: [], months: emptyMonths };
+    setup([account(1, 'Conta', 'CHECKING')], []);
+    const titles = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('h2')).map(h => h.textContent?.trim());
+    expect(titles).toEqual(['Tetos do mês', 'Dezembro', 'Próximas faturas', 'Próximos meses', 'Sua carteira', 'Gastos por categoria', 'Últimos 6 meses']);
+  });
+
+  it('se os tetos não carregam, avisa e busca de novo, sem dizer que não há tetos', () => {
+    setup([account(1, 'Conta', 'CHECKING')], []);
+    budgetSpy.getSummary.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+    component.load();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(text()).toContain('Não deu para carregar seus tetos');
+    expect(text()).not.toContain('Definir tetos');
+
+    budgetSpy.getSummary.and.returnValue(of({ categories: [] } as unknown as MonthlyPlanningSummary));
+    el.querySelector<HTMLButtonElement>('.budgets .ghost-btn')!.click();
+    fixture.detectChanges();
+    expect(text()).not.toContain('Não deu para carregar seus tetos');
+    expect(text()).toContain('Definir tetos');
+    expect(accountSpy.getAccounts).toHaveBeenCalledTimes(2);
+  });
+
+  it('mostra as faturas que vencem no mês junto das contas a pagar', () => {
+    const invoice = (dueDate: string, remainingAmount: number, status: 'OPEN' | 'CLOSED' | 'PAID') =>
+      ({ dueDate, closingDate: '2026-12-10', remainingAmount, totalAmount: remainingAmount, status, overdue: false }) as CreditCard['nextInvoice'];
+    setup([account(1, 'Roxinho', 'CREDIT_CARD'), account(2, 'Viagem', 'CREDIT_CARD'), account(3, 'Casa', 'CREDIT_CARD')], [
+      { ...card(1, 'Roxinho', '2026-12-10', '2026-12-20'), nextInvoice: invoice('2026-12-20', 642.3, 'CLOSED') },
+      { ...card(2, 'Viagem', '2027-01-03', '2027-01-11'), nextInvoice: invoice('2027-01-11', 900, 'OPEN') },
+      { ...card(3, 'Casa', '2026-12-10', '2026-12-20'), nextInvoice: invoice('2026-12-20', 0, 'PAID') }
+    ]);
+    expect(component.dueInvoices()).toEqual(jasmine.objectContaining({ count: 1, amount: 642.3, when: 'vence em 20/12', late: false }));
+    expect(text().replace(/\s+/g, ' ')).toContain('1 fatura a pagar vence em 20/12 R$ 642,30');
   });
 
   it('sem tetos, convida a definir', () => {
