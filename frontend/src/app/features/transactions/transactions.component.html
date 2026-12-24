@@ -37,28 +37,45 @@
 
   <!-- Busca e filtro -->
   <div class="tools">
-    <label class="search">
-      <mat-icon aria-hidden="true">search</mat-icon>
-      <input
-        type="search"
-        placeholder="Buscar lançamento"
-        aria-label="Buscar lançamento"
-        [value]="search()"
-        (input)="onSearch($event)"
-      >
-    </label>
+    <div class="search-row">
+      <label class="search">
+        <mat-icon aria-hidden="true">search</mat-icon>
+        <input
+          type="search"
+          placeholder="Buscar lançamento"
+          aria-label="Buscar lançamento"
+          [value]="search()"
+          (input)="onSearch($event)"
+        >
+      </label>
+      <button type="button" class="filter-btn" [class.active]="categoryFilters().length > 0" [disabled]="loading() || !!loadError()" (click)="openFilters()"
+              [attr.aria-label]="categoryFilters().length ? 'Filtrar por categoria, ' + categoryFilters().length + (categoryFilters().length === 1 ? ' filtro ligado' : ' filtros ligados') : 'Filtrar por categoria'">
+        <mat-icon aria-hidden="true">tune</mat-icon>
+        Filtrar
+        @if (categoryFilters().length > 0) { <span class="filter-count">{{ categoryFilters().length }}</span> }
+      </button>
+    </div>
     <div class="chips" role="group" aria-label="Filtrar por tipo">
-      @if (categoryFilterName(); as name) {
-        <button type="button" class="chip active category-chip" (click)="clearCategory()" [attr.aria-label]="'Tirar filtro da categoria ' + name">
-          {{ name }}
-          <mat-icon aria-hidden="true">close</mat-icon>
-        </button>
-      }
       <button type="button" class="chip" [class.active]="typeFilter() === 'ALL'" [attr.aria-pressed]="typeFilter() === 'ALL'" (click)="typeFilter.set('ALL')">Todos</button>
       <button type="button" class="chip" [class.active]="typeFilter() === 'EXPENSE'" [attr.aria-pressed]="typeFilter() === 'EXPENSE'" (click)="typeFilter.set('EXPENSE')">Despesas</button>
       <button type="button" class="chip" [class.active]="typeFilter() === 'INCOME'" [attr.aria-pressed]="typeFilter() === 'INCOME'" (click)="typeFilter.set('INCOME')">Receitas</button>
     </div>
   </div>
+
+  @if (categoryFilters().length > 0) {
+    <div class="pills" role="group" aria-label="Categorias filtradas">
+      @for (filter of pills(); track filter.categoryId + '-' + filter.subcategory) {
+        <button type="button" class="pill" (click)="removeCategory(filter)" [attr.aria-label]="'Tirar filtro ' + filterLabel(filter)" [title]="filterLabel(filter)">
+          <span class="pill-text">{{ filterLabel(filter) }}</span>
+          <mat-icon aria-hidden="true">close</mat-icon>
+        </button>
+      }
+      @if (hiddenPills() > 0) {
+        <button type="button" class="pill more" [disabled]="loading() || !!loadError()" (click)="openFilters()" [attr.aria-label]="'Ver mais ' + hiddenPills() + ' filtros'">+{{ hiddenPills() }}</button>
+      }
+      <button type="button" class="clear-pills" (click)="clearCategories()" aria-label="Limpar categorias filtradas">Limpar</button>
+    </div>
+  }
 
   <main class="content" id="panel-transactions">
     @if (loading()) {
@@ -77,7 +94,7 @@
     } @else if (groups().length === 0) {
       <div class="list-card empty-card">
         @if (hasActiveFilters()) {
-          <nexo-empty-state icon="search_off" title="Nada encontrado" description="Nenhum lançamento deste mês corresponde à busca.">
+          <nexo-empty-state icon="search_off" title="Nada encontrado" description="Nenhum lançamento deste mês corresponde aos filtros.">
             <button mat-stroked-button type="button" (click)="clearFilters()">Limpar filtros</button>
           </nexo-empty-state>
         } @else {
@@ -95,6 +112,12 @@
         }
       </div>
     } @else {
+      @if (hasActiveFilters() && visible().length > 0) {
+        <p class="filtered" role="status">
+          <span>{{ visible().length }} {{ visible().length === 1 ? 'lançamento' : 'lançamentos' }}@if (visibleTransfers().length > 0) { e {{ visibleTransfers().length }} {{ visibleTransfers().length === 1 ? 'transferência' : 'transferências' }}}</span>
+          <strong>{{ visibleTotal() < 0 ? '−' : '+' }} {{ money(visibleTotal() < 0 ? -visibleTotal() : visibleTotal()) }}</strong>
+        </p>
+      }
       @for (group of groups(); track group.date; let firstGroup = $first) {
         <section class="day" [attr.aria-label]="group.label">
           <h2 class="day-title">
