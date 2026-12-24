@@ -97,15 +97,16 @@ class InstallmentIntegrationTest {
     }
 
     @Test
-    @DisplayName("Compra de hoje em 10x: a lista mostra as 10 faturas, até a da última parcela (#157)")
+    @DisplayName("Compra de hoje em 10x: a lista mostra as 10 faturas e termina na da última parcela (#157)")
     void listShowsEveryInstallmentInvoice() throws Exception {
-        invoices().andExpect(jsonPath("$[?(@.upcoming == true)]", org.hamcrest.Matchers.hasSize(2)));
+        invoices().andExpect(jsonPath("$[?(@.upcoming == true)]", org.hamcrest.Matchers.hasSize(0)));
 
         String today = LocalDate.now(ZoneId.of("America/Sao_Paulo")).toString();
         installments(today, "1000.00", 10).andExpect(status().isCreated());
 
         invoices()
                 .andExpect(jsonPath("$[?(@.totalAmount == 100.0)]", org.hamcrest.Matchers.hasSize(10)))
+                .andExpect(jsonPath("$[?(@.upcoming == true && @.totalAmount == 0.0)]", org.hamcrest.Matchers.hasSize(0)))
                 .andExpect(jsonPath("$[-1].totalAmount").value(100.00));
     }
 
