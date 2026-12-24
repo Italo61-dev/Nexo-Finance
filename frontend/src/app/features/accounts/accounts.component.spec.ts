@@ -295,4 +295,15 @@ describe('AccountsComponent', () => {
     expect(el.querySelector('.top .new-btn')).toBeNull();
     expect(el.querySelector('.empty-card .invite-btn')).not.toBeNull();
   });
+
+  it('conta com cofrinhos mostra o disponível, o guardado e cada cofrinho (#177)', () => {
+    const base = component.accounts().find(a => a.name === 'Nubank')!;
+    component.accounts.set([{ ...base, balance: 1000, pots: [{ id: 1, name: 'Viagem', balance: 300 }, { id: 2, name: 'IPVA', balance: 200 }] }]);
+    fixture.detectChanges();
+    expect(component.rowValue(component.accounts()[0])).toEqual(jasmine.objectContaining({ caption: 'disponível', negative: false }));
+    expect(component.savedLine(component.accounts()[0])).toContain('em 2 cofrinhos');
+    expect(component.totalBalance()).toBe(1000);
+    expect(component.totalSaved()).toBe(500);
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('.pot').length).toBe(2);
+  });
 });

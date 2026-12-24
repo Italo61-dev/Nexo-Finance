@@ -57,3 +57,5 @@ databaseChangeLog:
       file: db/changelog/migrations/028-add-sort-position-to-categories.yaml
   - include:
       file: db/changelog/migrations/029-add-previous-month-to-recurring.yaml
+  - include:
+      file: db/changelog/migrations/030-create-tables-account-pots.yaml

@@ -165,3 +165,56 @@
     opacity: 0;
   }
 }
+
+/* Cofrinhos (#177): logo abaixo da conta, alinhados ao nome */
+.pots {
+  list-style: none;
+  margin: 0;
+  padding: 0 16px 8px 68px;
+}
+
+.pot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  color: var(--nexo-text-secondary);
+  background: transparent;
+  border: none;
+  border-top: 1px solid var(--nexo-border-subtle);
+  cursor: pointer;
+
+  mat-icon {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+    color: var(--nexo-primary-text);
+  }
+
+  span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  strong {
+    flex-shrink: 0;
+    color: var(--nexo-text-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &:hover span {
+    color: var(--nexo-text-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--nexo-primary);
+    outline-offset: 2px;
+  }
+}
