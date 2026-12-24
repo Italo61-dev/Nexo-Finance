@@ -2,7 +2,7 @@ import { DueAlertStore } from '../../core/services/due-alert.store';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { InvoicesDialogComponent } from './invoices-dialog.component';
 import { CreditCardService } from '../../core/services/credit-card.service';
@@ -209,7 +209,7 @@ describe('InvoicesDialogComponent', () => {
   });
 
   it('"Novo lançamento" abre o formulário já no cartão e recarrega a fatura ao salvar', () => {
-    dialogSpy.open.and.returnValue({ afterClosed: () => of({ id: 50, refund: true }) } as never);
+    dialogSpy.open.and.returnValue({ beforeClosed: () => of(undefined), afterClosed: () => of({ id: 50, refund: true }) } as never);
     const calls = cardSpy.getInvoices.calls.count();
     component.openNewTransaction();
     const data = dialogSpy.open.calls.mostRecent().args[1]!.data as { cardAccountId: number };
@@ -246,7 +246,7 @@ describe('InvoicesDialogComponent', () => {
   });
 
   it('editar pela fatura abre o formulário com a compra e recarrega a fatura ao salvar (#158)', () => {
-    dialogSpy.open.and.returnValue({ afterClosed: () => of({ id: 9 }) } as never);
+    dialogSpy.open.and.returnValue({ beforeClosed: () => of(undefined), afterClosed: () => of({ id: 9 }) } as never);
     const calls = cardSpy.getInvoices.calls.count();
     const purchase = { id: 9, description: 'Mercado', amount: 200, referenceDate: '2026-11-02', categoryName: 'Alimentação' };
     component.openEdit(purchase);
@@ -277,17 +277,20 @@ describe('InvoicesDialogComponent', () => {
     expect(dialogRef.close).not.toHaveBeenCalled();
   });
 
-  it('ação no detalhe volta para a fatura e faz a ação (#158)', () => {
+  it('ação no detalhe abre o formulário por cima do detalhe e, ao fechar, volta para a fatura (#158)', () => {
     const purchase = { id: 9, description: 'Mercado', amount: 200, referenceDate: '2026-11-02' };
-    spyOn(component, 'openEdit');
+    const closing = new Subject<void>();
+    dialogSpy.open.and.returnValue({ beforeClosed: () => closing, afterClosed: () => of(undefined) } as never);
     component.openDetail(purchase);
-    component.chooseFromDetail(purchase, 'edit');
+    component.chooseFromDetail(purchase, 'refund');
+    expect(component.viewing()).toEqual(purchase);
+    closing.next();
     expect(component.viewing()).toBeNull();
-    expect(component.openEdit).toHaveBeenCalledWith(purchase);
+    expect(dialogRef.removePanelClass).toHaveBeenCalledWith('nexo-covered');
   });
 
   it('o formulário toma o lugar da fatura e ela volta quando ele fecha (#158)', () => {
-    dialogSpy.open.and.returnValue({ afterClosed: () => of(undefined) } as never);
+    dialogSpy.open.and.returnValue({ beforeClosed: () => of(undefined), afterClosed: () => of(undefined) } as never);
     component.openEdit({ id: 9, description: 'Mercado', amount: 200, referenceDate: '2026-11-02' });
     expect(dialogRef.addPanelClass).toHaveBeenCalledWith('nexo-covered');
     expect(dialogSpy.open.calls.mostRecent().args[1]!.backdropClass).toBe('nexo-backdrop-clear');

@@ -564,6 +564,8 @@ export class InvoicesDialogComponent {
   openDetail(purchase: InvoicePurchase): void {
     const surface = this.scrollContainer();
     this.listScroll = surface?.scrollTop ?? 0;
+    // A janela mantém a altura da fatura ao trocar para o detalhe: sem pulo de tamanho na troca (#158).
+    if (surface) surface.style.minHeight = `${surface.offsetHeight}px`;
     this.viewing.set(purchase);
     if (surface) surface.scrollTop = 0;
   }
@@ -571,28 +573,39 @@ export class InvoicesDialogComponent {
   /** A seta volta do detalhe para a fatura, no mesmo ponto da lista; na fatura, fecha. */
   back(): void {
     if (!this.viewing()) return this.close();
-    this.viewing.set(null);
-    const surface = this.scrollContainer();
-    if (surface) setTimeout(() => (surface.scrollTop = this.listScroll));
+    this.showList();
   }
 
-  chooseFromDetail(purchase: InvoicePurchase, action: string): void {
+  private showList(): void {
     this.viewing.set(null);
+    const surface = this.scrollContainer();
+    if (!surface) return;
+    surface.style.minHeight = '';
+    setTimeout(() => (surface.scrollTop = this.listScroll));
+  }
+
+  /** Editar e estornar abrem por cima do detalhe; ao fechar, volta para a fatura. */
+  chooseFromDetail(purchase: InvoicePurchase, action: string): void {
+    if (action === 'delete-refund') this.showList();
     this.onPurchaseAction(purchase, action);
   }
 
   private scrollContainer(): HTMLElement | null {
-    return this.host.nativeElement.closest('.mat-mdc-dialog-surface');
+    return this.host.nativeElement.querySelector<HTMLElement>('.sheet');
   }
 
   /**
    * Formulários abertos daqui tomam o lugar da fatura em vez de ficar empilhados (#158):
-   * a fatura some enquanto o formulário está aberto e volta quando ele fecha.
+   * a fatura some aos poucos enquanto o formulário está aberto e volta quando ele fecha.
    */
   private openOver<T, R = unknown>(component: ComponentType<T>, config: MatDialogConfig): MatDialogRef<T, R> {
     this.dialogRef.addPanelClass('nexo-covered');
     const ref = this.dialog.open<T, unknown, R>(component, { ...config, backdropClass: 'nexo-backdrop-clear' });
-    ref.afterClosed().subscribe(() => this.dialogRef.removePanelClass('nexo-covered'));
+    // A fatura volta enquanto o formulário sai (uma aparece e a outra some juntas): sem piscar.
+    ref.beforeClosed().subscribe(() => {
+      if (this.viewing()) this.showList();
+      this.dialogRef.removePanelClass('nexo-covered');
+    });
     return ref;
   }
 

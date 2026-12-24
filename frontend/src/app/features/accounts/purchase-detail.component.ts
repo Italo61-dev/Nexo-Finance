@@ -76,8 +76,8 @@ import { SwipeAction } from '../../shared/components/swipe-row/swipe-row.compone
     </section>
   `,
   styles: [`
-    :host { display: block; animation: enter 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
-    @keyframes enter { from { opacity: 0; transform: translateX(16px); } }
+    :host { display: block; animation: enter 0.18s ease-out; }
+    @keyframes enter { from { opacity: 0; transform: translateX(8px); } }
     @media (prefers-reduced-motion: reduce) { :host { animation: none; } }
     .detail { display: flex; flex-direction: column; gap: 1.1rem; }
     .title-row { display: flex; align-items: center; gap: 0.75rem; }
