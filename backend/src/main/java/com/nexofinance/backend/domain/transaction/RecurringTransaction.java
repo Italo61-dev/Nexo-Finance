@@ -94,7 +94,7 @@ public class RecurringTransaction {
     @Column(name = "GENERATED_UNTIL", length = 7)
     private String generatedUntil;
 
-    /** Entrada que conta no mês anterior ao da data (#168): o salário de janeiro paga dezembro. */
+    /** Conta no mês anterior ao da data: o salário de janeiro paga dezembro (#168); a conta que vence em janeiro usa o teto de dezembro (#178). */
     @Builder.Default
     @Column(name = "COUNTS_FOR_PREVIOUS_MONTH", nullable = false)
     private boolean countsForPreviousMonth = false;
