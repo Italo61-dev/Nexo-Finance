@@ -31,6 +31,9 @@ class FinancialAccountServiceTest {
     private FinancialAccountRepository financialAccountRepository;
 
     @Mock
+    private com.nexofinance.backend.domain.pot.AccountPotRepository potRepository;
+
+    @Mock
     private com.nexofinance.backend.domain.card.CreditCardRepository creditCardRepository;
 
     @InjectMocks

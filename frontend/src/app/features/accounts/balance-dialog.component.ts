@@ -3,7 +3,7 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { FinancialAccount } from '../../core/models/account.models';
+import { FinancialAccount, availableBalance, savedBalance } from '../../core/models/account.models';
 import { AccountService } from '../../core/services/account.service';
 import { formatCurrency, parseMoney, formatMoneyInput } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
@@ -32,7 +32,7 @@ export interface BalanceDialogData {
       </header>
 
       <div class="field">
-        <span class="label" id="balanceAmountLabel">Quanto tem na conta hoje?</span>
+        <span class="label" id="balanceAmountLabel">{{ saved > 0 ? 'Quanto tem na conta hoje, fora os cofrinhos?' : 'Quanto tem na conta hoje?' }}</span>
         <label class="amount" [class.negative]="negative()">
           <span class="currency">{{ negative() ? '−R$' : 'R$' }}</span>
           <input #amountInput type="text" nexoMoneyInput placeholder="0,00" autocomplete="off" aria-labelledby="balanceAmountLabel"
@@ -113,7 +113,9 @@ export class BalanceDialogComponent implements OnInit {
   private readonly amountInput = viewChild<ElementRef<HTMLInputElement>>('amountInput');
 
   readonly account = this.data.account;
-  readonly current = Number(this.account.balance ?? 0);
+  /** O saldo da conta inclui os cofrinhos (#177); aqui a pessoa informa só o disponível. */
+  readonly saved = savedBalance(this.account);
+  readonly current = availableBalance(this.account);
 
   readonly amountText = signal(formatMoneyInput(Math.abs(this.current)));
   readonly negative = signal(this.current < 0);
@@ -137,7 +139,7 @@ export class BalanceDialogComponent implements OnInit {
     if (amount === null || this.saving()) return;
     this.saving.set(true);
     this.saveError.set(null);
-    this.accountService.adjustBalance(this.account.id, amount).subscribe({
+    this.accountService.adjustBalance(this.account.id, Math.round((amount + this.saved) * 100) / 100).subscribe({
       next: account => this.dialogRef.close(account),
       error: error => {
         this.saving.set(false);

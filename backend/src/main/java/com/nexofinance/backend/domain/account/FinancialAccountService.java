@@ -6,6 +6,8 @@ import com.nexofinance.backend.domain.account.dto.FinancialAccountResponseDTO;
 import com.nexofinance.backend.domain.account.exception.FinancialAccountAlreadyExistsException;
 import com.nexofinance.backend.domain.account.exception.FinancialAccountInUseException;
 import com.nexofinance.backend.domain.account.exception.FinancialAccountNotFoundException;
+import com.nexofinance.backend.domain.pot.AccountPotRepository;
+import com.nexofinance.backend.domain.pot.dto.PotResponseDTO;
 import com.nexofinance.backend.domain.user.User;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -23,6 +26,7 @@ public class FinancialAccountService {
     private final FinancialAccountRepository financialAccountRepository;
     private final CreditCardRepository creditCardRepository;
     private final com.nexofinance.backend.domain.card.InvoiceService invoiceService;
+    private final AccountPotRepository potRepository;
 
     @Transactional(readOnly = true)
     public List<FinancialAccountResponseDTO> listAccounts(Long userId, boolean includeInactiveAccounts) {
@@ -30,7 +34,12 @@ public class FinancialAccountService {
                 ? financialAccountRepository.findAllByUserIdOrderByName(userId)
                 : financialAccountRepository.findActiveByUserIdOrderByName(userId);
         java.util.Map<Long, java.math.BigDecimal> movements = movements(userId);
-        return accounts.stream().map(account -> FinancialAccountResponseDTO.fromEntity(account, movements.get(account.getId()))).toList();
+        java.util.Map<Long, List<PotResponseDTO>> pots = potRepository.findAllOfUser(userId).stream()
+                .collect(Collectors.groupingBy(pot -> pot.getAccount().getId(), Collectors.mapping(PotResponseDTO::from, Collectors.toList())));
+        return accounts.stream()
+                .map(account -> FinancialAccountResponseDTO.fromEntity(account, movements.get(account.getId()),
+                        pots.getOrDefault(account.getId(), List.of())))
+                .toList();
     }
 
     @Transactional(readOnly = true)
@@ -54,11 +63,15 @@ public class FinancialAccountService {
         account.setInitialBalance(currentBalance.setScale(2, java.math.RoundingMode.HALF_UP).subtract(movement));
         FinancialAccount saved = financialAccountRepository.saveAndFlush(account);
         log.info("Saldo da conta ID {} ajustado pelo usuário {}", id, userId);
-        return FinancialAccountResponseDTO.fromEntity(saved, movement);
+        return FinancialAccountResponseDTO.fromEntity(saved, movement, pots(id));
     }
 
     private FinancialAccountResponseDTO withBalance(FinancialAccount account) {
-        return FinancialAccountResponseDTO.fromEntity(account, movements(account.getUser().getId()).get(account.getId()));
+        return FinancialAccountResponseDTO.fromEntity(account, movements(account.getUser().getId()).get(account.getId()), pots(account.getId()));
+    }
+
+    private List<PotResponseDTO> pots(Long accountId) {
+        return potRepository.findAllOfAccount(accountId).stream().map(PotResponseDTO::from).toList();
     }
 
     private java.util.Map<Long, java.math.BigDecimal> movements(Long userId) {
@@ -86,7 +99,7 @@ public class FinancialAccountService {
                 .build();
         FinancialAccount saved = financialAccountRepository.save(account);
         log.info("Conta financeira ID {} criada para usuário {}", saved.getId(), user.getId());
-        return FinancialAccountResponseDTO.fromEntity(saved, java.math.BigDecimal.ZERO);
+        return FinancialAccountResponseDTO.fromEntity(saved, java.math.BigDecimal.ZERO, List.of());
     }
 
     @Transactional
@@ -100,6 +113,10 @@ public class FinancialAccountService {
 
         if (account.getType() != request.type() && creditCardRepository.existsByAccount_Id(id)) {
             throw new IllegalArgumentException("Esta conta tem dados de cartão de crédito e não pode mudar de tipo.");
+        }
+
+        if (request.type() == AccountType.CREDIT_CARD && potRepository.existsByAccount_Id(id)) {
+            throw new IllegalArgumentException("Esta conta tem cofrinhos e não pode virar cartão de crédito.");
         }
 
         account.setName(name);
@@ -135,6 +152,11 @@ public class FinancialAccountService {
         if (financialAccountRepository.isReferencedByTransactions(id)) {
             throw new FinancialAccountInUseException(
                     "Esta conta já foi usada em lançamentos e não pode ser excluída. Arquive-a para preservar o histórico.");
+        }
+
+        if (potRepository.existsByAccount_Id(id)) {
+            throw new FinancialAccountInUseException(
+                    "Esta conta tem cofrinhos e não pode ser excluída. Exclua os cofrinhos antes ou arquive a conta.");
         }
 
         try {

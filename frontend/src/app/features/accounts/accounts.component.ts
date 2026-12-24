@@ -17,7 +17,9 @@ import {
   AccountType,
   FinancialAccount,
   FinancialAccountRequest,
-  accountTypeOption
+  accountTypeOption,
+  availableBalance,
+  savedBalance
 } from '../../core/models/account.models';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
@@ -27,6 +29,7 @@ import { SwipeAction, SwipeRowComponent } from '../../shared/components/swipe-ro
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
 import { AccountFormDialogComponent, AccountFormDialogData, isOpenCardWizardResult } from './account-form-dialog.component';
 import { BalanceDialogComponent, BalanceDialogData } from './balance-dialog.component';
+import { PotsDialogComponent, PotsDialogData } from './pots-dialog.component';
 import { InvoicesDialogComponent, InvoicesDialogData } from './invoices-dialog.component';
 import { CARD_WIZARD_BACK, CardWizardDialogComponent, CardWizardDialogData } from './card-wizard-dialog.component';
 
@@ -130,6 +133,8 @@ export class AccountsComponent implements OnInit {
   readonly totalBalance = computed(() =>
     this.activeAccounts().filter(a => a.type !== 'CREDIT_CARD').reduce((sum, a) => sum + Number(a.balance ?? 0), 0)
   );
+  /** Parte do total que está em cofrinhos (#177). */
+  readonly totalSaved = computed(() => this.activeAccounts().reduce((sum, a) => sum + savedBalance(a), 0));
   readonly hasBalanceAccounts = computed(() => this.activeAccounts().some(a => a.type !== 'CREDIT_CARD'));
 
   readonly hasActiveFilters = computed(() => !!this.query() || this.typeFilter() !== 'ALL');
@@ -234,6 +239,35 @@ export class AccountsComponent implements OnInit {
     });
   }
 
+  /** Tocar na linha: faturas do cartão ou cofrinhos da conta. */
+  canOpen(account: FinancialAccount): boolean {
+    return account.active && (account.type !== 'CREDIT_CARD' || !!this.cardOf(account));
+  }
+
+  openDetails(account: FinancialAccount): void {
+    if (account.type === 'CREDIT_CARD') this.openInvoices(account);
+    else this.openPots(account);
+  }
+
+  /** "R$ 500,00 em 2 cofrinhos" */
+  savedLine(account: FinancialAccount): string | null {
+    const count = account.active ? account.pots?.length ?? 0 : 0;
+    return count ? `${formatCurrency(savedBalance(account))} em ${count} ${count === 1 ? 'cofrinho' : 'cofrinhos'}` : null;
+  }
+
+  openPots(account: FinancialAccount, potId?: number): void {
+    this.dialog.open(PotsDialogComponent, {
+      data: { account, potId, onChange: updated => this.upsert(updated) } satisfies PotsDialogData,
+      width: '480px',
+      maxWidth: '100vw',
+      panelClass: 'nexo-sheet',
+      autoFocus: 'dialog',
+      ariaLabelledBy: 'potsTitle'
+    }).afterClosed().subscribe(result => {
+      if (result === DIALOG_UNAUTHORIZED) this.redirectToLogin();
+    });
+  }
+
   /** Valor à direita da linha: saldo da conta, ou limite disponível do cartão. */
   rowValue(account: FinancialAccount): { text: string; caption: string; negative: boolean } | null {
     if (!account.active) return null;
@@ -244,8 +278,9 @@ export class AccountsComponent implements OnInit {
       return { text: formatCurrency(available), caption: 'disponível', negative: available < 0 };
     }
     if (account.type === 'CREDIT_CARD' || account.balance == null) return null;
-    const balance = Number(account.balance);
-    return { text: formatCurrency(balance), caption: 'saldo', negative: balance < 0 };
+    // Com cofrinhos (#177), o valor da linha é o que dá para usar; o guardado aparece logo abaixo.
+    const balance = availableBalance(account);
+    return { text: formatCurrency(balance), caption: account.pots?.length ? 'disponível' : 'saldo', negative: balance < 0 };
   }
 
   actionsFor(account: FinancialAccount): SwipeAction[] {
@@ -270,7 +305,7 @@ export class AccountsComponent implements OnInit {
       if (!result || typeof result !== 'object') return;
       const updated = result as FinancialAccount;
       this.upsert(updated);
-      this.notify(`Saldo de "${updated.name}" ajustado para ${formatCurrency(Number(updated.balance ?? 0))}.`);
+      this.notify(`Saldo de "${updated.name}" ajustado para ${formatCurrency(availableBalance(updated))}.`);
     });
   }
 
