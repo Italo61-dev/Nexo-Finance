@@ -102,7 +102,7 @@ function niceStep(max: number): number {
     .table-toggle:focus-visible { outline: 2px solid var(--nexo-primary); outline-offset: 2px; }
 
     .chart { padding-left: 40px; }
-    .plot { position: relative; height: 170px; }
+    .plot { position: relative; height: var(--plot-height, 170px); }
     .grid-line { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--chart-grid); }
     .grid-line.base { border-top-color: var(--chart-axis); }
     .tick {

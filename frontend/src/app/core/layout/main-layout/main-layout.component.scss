@@ -387,11 +387,16 @@
     bottom: 0;
     width: 260px !important;
     transform: translateX(-100%);
-    box-shadow: 0 0 24px rgba(0, 0, 0, 0.5);
+    /* Fechado, sai também do teclado e do leitor de tela; some só depois de deslizar */
+    visibility: hidden;
+    transition: transform var(--nexo-transition-normal), visibility 0s linear 0.25s;
   }
 
   .layout-sidebar.mobile-open {
     transform: translateX(0);
+    visibility: visible;
+    transition: transform var(--nexo-transition-normal);
+    box-shadow: 0 0 24px rgba(0, 0, 0, 0.5);
   }
 
   .mobile-backdrop {
