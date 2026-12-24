@@ -195,10 +195,11 @@ export class RecurringDialogComponent implements OnInit {
     });
   }
 
-  /** "Todo dia 5 · próxima 05/jan · até março de 2027" */
+  /** "Todo dia 5 · próxima 05/01 · conta para o mês anterior · até março de 2027" */
   schedule(item: RecurringTransaction): string {
     const parts = [`Todo dia ${item.dayOfMonth}`];
     if (item.nextDate) parts.push(`próxima ${dayMonth(item.nextDate)}`);
+    if (item.countsForPreviousMonth) parts.push('conta para o mês anterior');
     if (item.endMonth) parts.push(`até ${monthLabel(item.endMonth).toLocaleLowerCase('pt-BR')}`);
     return parts.join(' · ');
   }

@@ -15,8 +15,8 @@ import { BudgetAlertStore, alertMessage } from '../../core/services/budget-alert
 import { DueAlertStore } from '../../core/services/due-alert.store';
 import { FinancialAccount } from '../../core/models/account.models';
 import { Category } from '../../core/models/category.models';
-import { Transaction, TransactionType, compareWithinDay, expenseValue, installmentLabel, isRefund, isStandaloneRefund, refundLabel, refundableAmount, toTransactionRequest } from '../../core/models/transaction.models';
-import { formatCurrency, isoDate, longDay, monthLabel, monthName } from '../../core/utils/date-format.util';
+import { Transaction, TransactionType, compareWithinDay, countsInAnotherMonth, expenseValue, installmentLabel, isRefund, isStandaloneRefund, refundLabel, refundableAmount, toTransactionRequest } from '../../core/models/transaction.models';
+import { dayMonth, formatCurrency, isoDate, longDay, monthLabel, monthName } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
 import { SkeletonLoaderComponent } from '../../shared/components/skeleton-loader/skeleton-loader.component';
@@ -304,6 +304,11 @@ export class TransactionsComponent implements OnInit {
       return transaction.recurringTransactionId != null
         ? `Todo mês · fatura de ${monthName(transaction.planningMonth)}`
         : `Fatura de ${monthName(transaction.planningMonth)}`;
+    }
+    // Entrada de outro mês (#168): mostra o dia em que o dinheiro cai.
+    if (countsInAnotherMonth(transaction)) {
+      const when = `${transaction.status === 'PENDING' ? 'Recebe' : 'Recebido'} em ${dayMonth(transaction.referenceDate)}`;
+      return transaction.recurringTransactionId != null ? `Todo mês · ${when.toLocaleLowerCase('pt-BR')}` : when;
     }
     const pending = transaction.status === 'PENDING' ? (transaction.type === 'EXPENSE' ? 'A pagar' : 'A receber') : null;
     if (transaction.recurringTransactionId != null) return pending ? `Todo mês · ${pending.toLocaleLowerCase('pt-BR')}` : 'Todo mês';

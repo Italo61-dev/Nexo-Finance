@@ -244,6 +244,56 @@ class RecurringTransactionIntegrationTest {
         assertThat(occurrences("Aluguel")).hasSize(2);
     }
 
+    @Test
+    @DisplayName("Entrada que conta para o mês anterior (#168): data real, mês anterior, e o próximo mês já vem com a dele")
+    void incomeCountsForPreviousMonth() throws Exception {
+        long id = idOf(create(previousMonth(body("INCOME", "Salário", "5000.00", salary.getId(), null, 5, next.toString(), null)))
+                .andExpect(jsonPath("$.countsForPreviousMonth").value(true)));
+
+        List<Map<String, Object>> rows = occurrences("Salário");
+        assertThat(rows).hasSize(2);
+        assertThat(rows.get(0).get("reference_date").toString()).isEqualTo(next.atDay(5).toString());
+        assertThat(rows.get(0).get("recurrence_month")).isEqualTo(next.toString());
+        assertThat(rows.get(0).get("planning_month")).isEqualTo(current.toString());
+        assertThat(rows.get(1).get("reference_date").toString()).isEqualTo(next.plusMonths(1).atDay(5).toString());
+        assertThat(rows.get(1).get("planning_month")).isEqualTo(next.toString());
+
+        recurringService.prepareForUser(user1.getId());
+        assertThat(occurrences("Salário")).hasSize(2);
+
+        // Passou o tempo: falta só o mês extra, e preparar cria.
+        jdbc.update("DELETE FROM transactions WHERE id = ?", rows.get(1).get("id"));
+        jdbc.update("UPDATE recurring_transactions SET generated_until = ? WHERE id = ?", next.toString(), id);
+        recurringService.prepareForUser(user1.getId());
+        assertThat(occurrences("Salário")).hasSize(2);
+
+        // Desligar a opção devolve cada entrada ao mês da data.
+        mockMvc.perform(json(put("/api/v1/recurring-transactions/" + id), token1, body("INCOME", "Salário", "5000.00", salary.getId(), null, 5, null, null)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.countsForPreviousMonth").value(false));
+        assertThat(occurrences("Salário")).allSatisfy(r -> assertThat(r.get("planning_month")).isEqualTo(r.get("recurrence_month")));
+    }
+
+    @Test
+    @DisplayName("Ligar 'conta para o mês anterior' ao editar move as entradas a receber; em despesa a opção é ignorada")
+    void updateToPreviousMonth() throws Exception {
+        long id = idOf(create(body("INCOME", "Salário", "5000.00", salary.getId(), null, 5, null, null)));
+        mockMvc.perform(json(put("/api/v1/recurring-transactions/" + id), token1,
+                        previousMonth(body("INCOME", "Salário", "5000.00", salary.getId(), null, 5, null, null))))
+                .andExpect(status().isOk());
+        assertThat(occurrences("Salário")).hasSize(3).allSatisfy(r -> assertThat(r.get("planning_month"))
+                .isEqualTo(YearMonth.parse((String) r.get("recurrence_month")).minusMonths(1).toString()));
+
+        create(previousMonth(body("EXPENSE", "Aluguel", "1500.00", home.getId(), null, 5, null, null)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.countsForPreviousMonth").value(false));
+        assertThat(occurrences("Aluguel").get(0).get("planning_month")).isEqualTo(current.toString());
+    }
+
+    private static String previousMonth(String body) {
+        return body.substring(0, body.length() - 1) + ",\"countsForPreviousMonth\":true}";
+    }
+
     private ResultActions create(String body) throws Exception {
         return mockMvc.perform(json(post("/api/v1/recurring-transactions"), token1, body));
     }

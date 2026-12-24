@@ -25,6 +25,9 @@ import java.util.List;
  * (teto do mês, fatura do cartão, alertas). As ocorrências são criadas aos poucos, só até o mês
  * seguinte ao atual, quando a pessoa usa o app ({@link #prepareForUser}). Um mês já criado nunca é
  * criado de novo, então uma ocorrência excluída continua excluída.</p>
+ *
+ * <p>Entradas que contam para o mês anterior (#168) são criadas um mês além: a que conta para o mês
+ * seguinte só cai no outro.</p>
  */
 @Slf4j
 @Service
@@ -81,8 +84,9 @@ public class RecurringTransactionService {
                 .dayOfMonth(request.dayOfMonth())
                 .startMonth(start)
                 .endMonth(end)
+                .countsForPreviousMonth(countsForPreviousMonth(request))
                 .build());
-        generate(recurring, horizon());
+        generate(recurring);
         log.info("Repetição ID {} criada pelo usuário {} a partir de {}", recurring.getId(), user.getId(), start);
         return RecurringTransactionResponseDTO.from(recurring, nextDate(recurring, today()));
     }
@@ -109,6 +113,7 @@ public class RecurringTransactionService {
         recurring.setPaymentMethod(links.paymentMethod());
         recurring.setDayOfMonth(request.dayOfMonth());
         recurring.setEndMonth(end);
+        recurring.setCountsForPreviousMonth(countsForPreviousMonth(request));
         recurringRepository.saveAndFlush(recurring);
 
         for (Long occurrenceId : transactionRepository.findRecurringToSync(recurring.getId(), current.toString())) {
@@ -119,7 +124,7 @@ public class RecurringTransactionService {
                 transactionService.updateRecurringOccurrence(occurrenceId, occurrenceRequest(recurring, month), userId);
             }
         }
-        generate(recurring, horizon());
+        generate(recurring);
         log.info("Repetição ID {} atualizada pelo usuário {}", id, userId);
         return RecurringTransactionResponseDTO.from(recurring, nextDate(recurring, today()));
     }
@@ -142,19 +147,20 @@ public class RecurringTransactionService {
      * transação: se uma falhar (ex.: a categoria foi arquivada), as outras seguem e ela tenta de novo depois.
      */
     public void prepareForUser(Long userId) {
-        String horizon = horizon().toString();
-        for (Long id : recurringRepository.findDueIds(userId, horizon)) {
+        YearMonth horizon = horizon();
+        for (Long id : recurringRepository.findDueIds(userId, horizon.toString(), horizon.plusMonths(1).toString())) {
             try {
                 isolatedTransaction.executeWithoutResult(status -> recurringRepository.findForUpdate(id)
                         .filter(RecurringTransaction::isActive)
-                        .ifPresent(r -> generate(r, YearMonth.parse(horizon))));
+                        .ifPresent(this::generate));
             } catch (RuntimeException ex) {
                 log.warn("Não foi possível criar as ocorrências da repetição ID {}: {}", id, ex.getMessage());
             }
         }
     }
 
-    private void generate(RecurringTransaction recurring, YearMonth horizon) {
+    private void generate(RecurringTransaction recurring) {
+        YearMonth horizon = recurring.isCountsForPreviousMonth() ? horizon().plusMonths(1) : horizon();
         YearMonth month = recurring.getGeneratedUntil() == null
                 ? YearMonth.parse(recurring.getStartMonth())
                 : YearMonth.parse(recurring.getGeneratedUntil()).plusMonths(1);
@@ -185,8 +191,12 @@ public class RecurringTransactionService {
                 r.getFinancialAccount() != null ? r.getFinancialAccount().getId() : null,
                 r.getPaymentMethod(),
                 TransactionStatus.PENDING,
-                month.toString()
+                r.planningMonthFor(month).toString()
         );
+    }
+
+    private static boolean countsForPreviousMonth(RecurringTransactionRequestDTO request) {
+        return request.type() == TransactionType.INCOME && Boolean.TRUE.equals(request.countsForPreviousMonth());
     }
 
     /** Próxima data a partir de hoje dentro do período da repetição. */

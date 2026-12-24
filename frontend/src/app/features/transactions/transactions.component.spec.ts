@@ -148,6 +148,16 @@ describe('TransactionsComponent', () => {
     expect(component.actionsFor(light).map(a => a.id)).toEqual(['edit', 'paid', 'delete']);
   });
 
+  it('entrada que conta em outro mês mostra o dia em que cai e não perde o mês ao marcar como paga (#168)', () => {
+    const early = tx(6, { type: 'INCOME', description: 'Salário', referenceDate: '2027-01-05', planningMonth: '2026-12', status: 'PENDING' });
+    expect(component.badge(early)).toBe('Recebe em 05/01');
+    expect(component.badge({ ...early, status: 'PAID' })).toBe('Recebido em 05/01');
+    expect(component.badge({ ...early, recurringTransactionId: 3 })).toBe('Todo mês · recebe em 05/01');
+    txSpy.update.and.returnValue(of({ ...early, status: 'PAID' }));
+    component.onAction(early, 'paid');
+    expect(txSpy.update).toHaveBeenCalledWith(6, jasmine.objectContaining({ status: 'PAID', planningMonth: '2026-12' }));
+  });
+
   it('filtra por tipo e busca sem acento', () => {
     component.typeFilter.set('INCOME');
     expect(component.visible().map(t => t.description)).toEqual(['Salário']);

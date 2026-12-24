@@ -23,7 +23,9 @@ public record RecurringTransactionResponseDTO(
         String startMonth,
         String endMonth,
         /** Próxima data em que o lançamento acontece; nulo quando a repetição já terminou. */
-        LocalDate nextDate
+        LocalDate nextDate,
+        /** Conta no mês anterior ao da data (#168). */
+        boolean countsForPreviousMonth
 ) {
     public static RecurringTransactionResponseDTO from(RecurringTransaction r, LocalDate nextDate) {
         return new RecurringTransactionResponseDTO(
@@ -41,7 +43,8 @@ public record RecurringTransactionResponseDTO(
                 r.getDayOfMonth(),
                 r.getStartMonth(),
                 r.getEndMonth(),
-                nextDate
+                nextDate,
+                r.isCountsForPreviousMonth()
         );
     }
 }

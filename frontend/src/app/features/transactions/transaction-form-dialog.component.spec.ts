@@ -302,4 +302,69 @@ describe('TransactionFormDialogComponent', () => {
       }));
     });
   });
+
+  describe('mês em que a entrada conta (#168)', () => {
+    const income = { id: 4, type: 'INCOME', description: 'Salário', amount: 5000, referenceDate: '2027-01-05', planningMonth: '2026-12', categoryId: 2, status: 'PENDING' } as Transaction;
+    const labels = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.month-option')).map(e => e.textContent!.trim());
+
+    it('vem no mês da data; escolher o anterior vale também na virada do ano e acompanha a data', () => {
+      setup({ type: 'INCOME' });
+      component.amountText.set('5.000,00');
+      component.description.set('salário');
+      component.pickCategory('2');
+      component.setDate('2027-01-05');
+      fixture.detectChanges();
+      expect(labels()).toEqual(['Dezembro', 'Janeiro']);
+      component.save();
+      expect(txSpy.create).toHaveBeenCalledWith(jasmine.objectContaining({ referenceDate: '2027-01-05', planningMonth: '2027-01' }));
+
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('.month-option input')!.click();
+      fixture.detectChanges();
+      expect(text()).toContain('Entra no planejamento de dezembro, mesmo caindo em 05/01.');
+      component.save();
+      expect(txSpy.create).toHaveBeenCalledWith(jasmine.objectContaining({ referenceDate: '2027-01-05', planningMonth: '2026-12' }));
+
+      component.setDate('2027-02-05');
+      component.save();
+      expect(txSpy.create).toHaveBeenCalledWith(jasmine.objectContaining({ referenceDate: '2027-02-05', planningMonth: '2027-01' }));
+    });
+
+    it('entrada com data futura vem como ainda não recebida, sem desfazer a escolha da pessoa', () => {
+      setup({ type: 'INCOME' });
+      expect(component.paid()).toBeTrue();
+      component.setDate('2027-01-05');
+      expect(component.paid()).toBeFalse();
+      component.setPaid(true);
+      component.setDate('2027-01-06');
+      expect(component.paid()).toBeTrue();
+    });
+
+    it('despesa não oferece a escolha nem envia o mês', () => {
+      setup({ type: 'EXPENSE' });
+      expect(labels()).toEqual([]);
+      fill();
+      component.save();
+      expect('planningMonth' in txSpy.create.calls.mostRecent().args[0]).toBeFalse();
+    });
+
+    it('ao editar, vem com o mês salvo e o mantém', () => {
+      setup({ transaction: income });
+      expect(component.previousMonth()).toBeTrue();
+      component.save();
+      expect(txSpy.update).toHaveBeenCalledWith(4, jasmine.objectContaining({ planningMonth: '2026-12' }));
+    });
+
+    it('na repetição, salva "mês anterior"', () => {
+      setup({ type: 'INCOME' });
+      component.amountText.set('5.000,00');
+      component.description.set('salário');
+      component.pickCategory('2');
+      component.repeat.set(true);
+      component.previousMonth.set(true);
+      fixture.detectChanges();
+      expect(labels()).toEqual(['Mês anterior', 'Mesmo mês']);
+      component.save();
+      expect(recurringSpy.create).toHaveBeenCalledWith(jasmine.objectContaining({ countsForPreviousMonth: true }));
+    });
+  });
 });

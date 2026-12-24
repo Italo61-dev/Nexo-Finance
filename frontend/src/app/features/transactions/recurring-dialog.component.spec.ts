@@ -55,6 +55,7 @@ describe('RecurringDialogComponent', () => {
     expect(text()).toContain('Aluguel');
     expect(component.schedule(rent)).toContain('Todo dia 5');
     expect(component.schedule(rent)).toContain('até março de 2027');
+    expect(component.schedule({ ...rent, countsForPreviousMonth: true })).toContain('conta para o mês anterior');
   });
 
   it('encerrar pede confirmação, tira da lista e avisa a tela ao fechar', () => {

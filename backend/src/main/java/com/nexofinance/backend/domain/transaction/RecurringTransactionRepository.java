@@ -18,15 +18,20 @@ public interface RecurringTransactionRepository extends JpaRepository<RecurringT
     @EntityGraph(attributePaths = {"category", "subcategory", "financialAccount", "user"})
     Optional<RecurringTransaction> findByIdAndUserId(Long id, Long userId);
 
-    /** Repetições ativas que ainda têm meses a criar até {@code horizon}. */
+    /**
+     * Repetições ativas que ainda têm meses a criar até {@code horizon}; as que contam para o mês anterior
+     * vão até {@code previousMonthHorizon} (#168).
+     */
     @Query("""
             SELECT r.id FROM RecurringTransaction r
             WHERE r.user.id = :userId AND r.active = true
-              AND r.startMonth <= :horizon
-              AND (r.generatedUntil IS NULL OR r.generatedUntil < :horizon)
+              AND r.startMonth <= (CASE WHEN r.countsForPreviousMonth = true THEN :previousMonthHorizon ELSE :horizon END)
+              AND (r.generatedUntil IS NULL
+                   OR r.generatedUntil < (CASE WHEN r.countsForPreviousMonth = true THEN :previousMonthHorizon ELSE :horizon END))
               AND (r.endMonth IS NULL OR r.generatedUntil IS NULL OR r.generatedUntil < r.endMonth)
             """)
-    List<Long> findDueIds(@Param("userId") Long userId, @Param("horizon") String horizon);
+    List<Long> findDueIds(@Param("userId") Long userId, @Param("horizon") String horizon,
+                          @Param("previousMonthHorizon") String previousMonthHorizon);
 
     /** Trava a repetição para que dois pedidos ao mesmo tempo não criem o mesmo mês. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
