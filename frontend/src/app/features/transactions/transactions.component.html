@@ -95,16 +95,16 @@
         }
       </div>
     } @else {
-      @for (group of groups(); track group.date) {
+      @for (group of groups(); track group.date; let firstGroup = $first) {
         <section class="day" [attr.aria-label]="group.label">
           <h2 class="day-title">
             <span>{{ group.label }}</span>
             <span class="day-total" [class.negative]="group.total < 0">{{ group.total < 0 ? '−' : '+' }} {{ money(group.total < 0 ? -group.total : group.total) }}</span>
           </h2>
           <ul class="list-card" role="list">
-            @for (transaction of group.items; track transaction.id) {
+            @for (transaction of group.items; track transaction.id; let firstItem = $first) {
               <li class="list-item">
-                <nexo-swipe-row [actions]="actionsFor(transaction)" [label]="transaction.description" (action)="onAction(transaction, $event)">
+                <nexo-swipe-row [actions]="actionsFor(transaction)" [label]="transaction.description" [hint]="firstGroup && firstItem" (action)="onAction(transaction, $event)">
                   <div class="row static">
                     <span class="avatar tx" [attr.data-kind]="isRefund(transaction) ? 'REFUND' : isCardPurchase(transaction) ? 'CARD' : transaction.type" aria-hidden="true">
                       <mat-icon>{{ isRefund(transaction) ? 'undo' : isCardPurchase(transaction) ? 'credit_card' : transaction.type === 'EXPENSE' ? 'south_east' : 'north_east' }}</mat-icon>

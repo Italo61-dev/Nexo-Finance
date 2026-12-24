@@ -328,6 +328,35 @@ body.dark-theme .mat-mdc-form-field,
   overflow: hidden;
 }
 
+/* Fundo escuro atrás das janelas: a tela de trás fica apagada para a janela se destacar. */
+.cdk-overlay-dark-backdrop {
+  background: rgba(0, 0, 0, 0.62);
+}
+
+/* Uma janela por vez (#158): a janela de baixo some aos poucos enquanto um formulário aberto por ela
+   está na tela, e volta do mesmo jeito; o fundo escuro não dobra. */
+.cdk-overlay-pane:has(> .mat-mdc-dialog-container) {
+  transition: opacity 150ms ease, visibility 0s;
+}
+
+.nexo-covered {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 150ms ease, visibility 0s 150ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cdk-overlay-pane:has(> .mat-mdc-dialog-container),
+  .nexo-covered {
+    transition: none !important;
+  }
+}
+
+.nexo-backdrop-clear {
+  background: transparent !important;
+}
+
 @media (max-width: 600px) {
   .cdk-global-overlay-wrapper:has(> .nexo-sheet) {
     align-items: flex-end !important;
