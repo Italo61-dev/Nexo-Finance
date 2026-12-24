@@ -11,6 +11,7 @@ import { dayMonth, formatCurrency, monthLabel } from '../../core/utils/date-form
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
 import { TransactionFormDialogComponent, TransactionFormDialogData } from './transaction-form-dialog.component';
+import { openOver } from '../../shared/dialogs/open-over';
 
 export interface RecurringDialogData {
   categories: Category[];
@@ -160,7 +161,8 @@ export class RecurringDialogComponent implements OnInit {
 
   edit(item: RecurringTransaction): void {
     const data: TransactionFormDialogData = { recurring: item, categories: this.data.categories, accounts: this.data.accounts };
-    this.dialog.open(TransactionFormDialogComponent, {
+    // Uma janela por vez: o formulário toma o lugar da lista enquanto está aberto.
+    openOver(this.dialog, this.dialogRef, TransactionFormDialogComponent, {
       data,
       width: '480px',
       maxWidth: '100vw',
