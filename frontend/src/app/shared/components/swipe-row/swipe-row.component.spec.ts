@@ -1,5 +1,5 @@
 import { Component, signal } from '@angular/core';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { SwipeAction, SwipeRowComponent, SwipeRowCoordinator } from './swipe-row.component';
 
@@ -130,4 +130,64 @@ describe('SwipeRowComponent', () => {
     expect(fixture.nativeElement.querySelector('.inline-action')).toBeNull();
     expect(rows()[0].classList).not.toContain('is-open');
   });
+
+  it('deslizar até abrir marca a dica como vista', () => {
+    const coordinator = TestBed.inject(SwipeRowCoordinator);
+    spyOn(coordinator, 'markSwiped');
+    drag(surfaces()[0], -40);
+    expect(coordinator.markSwiped).not.toHaveBeenCalled();
+    drag(surfaces()[0], -120);
+    expect(coordinator.markSwiped).toHaveBeenCalled();
+  });
+});
+
+@Component({
+  standalone: true,
+  imports: [SwipeRowComponent],
+  template: `
+    <nexo-swipe-row [actions]="actions" label="Mercado" [hint]="true"><span>Mercado</span></nexo-swipe-row>
+    <nexo-swipe-row [actions]="actions" label="Farmácia"><span>Farmácia</span></nexo-swipe-row>
+  `
+})
+class HintHostComponent {
+  readonly actions = ACTIONS;
+}
+
+describe('SwipeRowComponent: dica de deslizar', () => {
+  function setup(shouldHint: boolean): ComponentFixture<HintHostComponent> {
+    TestBed.configureTestingModule({ imports: [HintHostComponent], providers: [provideNoopAnimations()] });
+    const coordinator = TestBed.inject(SwipeRowCoordinator);
+    coordinator.openRowId.set(null);
+    spyOn(coordinator, 'shouldHint').and.returnValue(shouldHint);
+    const fixture = TestBed.createComponent(HintHostComponent);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  const transforms = (fixture: ComponentFixture<HintHostComponent>) =>
+    Array.from<HTMLElement>(fixture.nativeElement.querySelectorAll('.swipe-surface')).map(el => el.style.transform);
+
+  it('a linha com dica anda um pouco, mostra a ação e volta; as outras ficam paradas', fakeAsync(() => {
+    const fixture = setup(true);
+    tick(700);
+    fixture.detectChanges();
+    expect(transforms(fixture)[0]).toContain('-64px');
+    expect(transforms(fixture)[1]).toContain('translate3d(0px');
+    expect(fixture.nativeElement.querySelector('.swipe-row').classList).toContain('is-peeking');
+
+    tick(800);
+    fixture.detectChanges();
+    expect(transforms(fixture)[0]).toContain('translate3d(0px');
+    tick(500);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.swipe-row').classList).not.toContain('is-peeking');
+  }));
+
+  it('depois que a pessoa já deslizou (ou no computador), não mostra a dica', fakeAsync(() => {
+    const fixture = setup(false);
+    tick(2000);
+    fixture.detectChanges();
+    expect(transforms(fixture)[0]).toContain('translate3d(0px');
+    expect(fixture.nativeElement.querySelector('.is-peeking')).toBeNull();
+  }));
 });

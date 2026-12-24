@@ -25,6 +25,8 @@ export interface SwipeAction {
   tone: SwipeActionTone;
 }
 
+const HINT_DONE_KEY = 'nexo_swipe_hint_done';
+
 /** Garante que apenas uma linha fique aberta por vez na tela. */
 @Injectable({ providedIn: 'root' })
 export class SwipeRowCoordinator {
@@ -34,9 +36,34 @@ export class SwipeRowCoordinator {
   nextId(): number {
     return ++this.sequence;
   }
+
+  /**
+   * Dica de deslizar: só em tela de toque, sem "reduzir movimento",
+   * e até a pessoa deslizar uma linha pela primeira vez.
+   */
+  shouldHint(): boolean {
+    if (typeof window === 'undefined' || !window.matchMedia) return false;
+    if (!window.matchMedia('(hover: none) and (pointer: coarse)').matches) return false;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    try {
+      return localStorage.getItem(HINT_DONE_KEY) !== '1';
+    } catch {
+      return false;
+    }
+  }
+
+  markSwiped(): void {
+    try {
+      localStorage.setItem(HINT_DONE_KEY, '1');
+    } catch {
+      // Sem localStorage, a dica só volta a aparecer.
+    }
+  }
 }
 
 const ACTION_WIDTH = 76;
+/** Quanto a linha anda na dica: o bastante para ver a primeira ação. */
+const HINT_OFFSET = 64;
 const DIRECTION_LOCK_THRESHOLD = 8;
 
 /**
@@ -48,7 +75,7 @@ const DIRECTION_LOCK_THRESHOLD = 8;
   standalone: true,
   imports: [MatIconModule, MatMenuModule, MatTooltipModule],
   template: `
-    <div class="swipe-row" [class.is-open]="isOpen()" [class.is-dragging]="dragging()">
+    <div class="swipe-row" [class.is-open]="isOpen()" [class.is-dragging]="dragging()" [class.is-peeking]="peeking()">
       @if (actions().length && !disabled()) {
         <div class="swipe-actions" [style.width.px]="actionsWidth()" [attr.aria-hidden]="!isOpen()">
           @for (action of actions(); track action.id) {
@@ -133,7 +160,8 @@ const DIRECTION_LOCK_THRESHOLD = 8;
       transition: visibility 0s linear 0.22s;
     }
     .is-open .swipe-actions,
-    .is-dragging .swipe-actions {
+    .is-dragging .swipe-actions,
+    .is-peeking .swipe-actions {
       visibility: visible;
       transition: none;
     }
@@ -168,6 +196,7 @@ const DIRECTION_LOCK_THRESHOLD = 8;
       will-change: transform;
     }
     .is-dragging .swipe-surface { transition: none; }
+    .is-peeking .swipe-surface { transition: transform 0.45s cubic-bezier(0.3, 0.7, 0.2, 1); }
     .swipe-content { flex: 1; min-width: 0; }
     .more-btn {
       flex-shrink: 0;
@@ -256,6 +285,8 @@ export class SwipeRowComponent implements AfterViewInit, OnDestroy {
   readonly disabled = input(false);
   /** Nome do item, usado nos rótulos acessíveis. */
   readonly label = input('item');
+  /** Mostra a dica de deslizar nesta linha (use na primeira da lista). */
+  readonly hint = input(false);
   readonly action = output<string>();
 
   private readonly coordinator = inject(SwipeRowCoordinator);
@@ -264,6 +295,8 @@ export class SwipeRowComponent implements AfterViewInit, OnDestroy {
 
   readonly offset = signal(0);
   readonly dragging = signal(false);
+  readonly peeking = signal(false);
+  private hintTimers: ReturnType<typeof setTimeout>[] = [];
   readonly actionsWidth = computed(() => this.actions().length * ACTION_WIDTH);
   readonly isOpen = computed(() => this.coordinator.openRowId() === this.rowId);
 
@@ -287,6 +320,7 @@ export class SwipeRowComponent implements AfterViewInit, OnDestroy {
 
   constructor() {
     effect(() => {
+      if (this.peeking()) return;
       if (!this.isOpen() && !this.dragging()) {
         this.offset.set(0);
       } else if (this.isOpen() && !this.dragging()) {
@@ -297,15 +331,42 @@ export class SwipeRowComponent implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     this.surface().nativeElement.addEventListener('click', this.clickGuard, true);
+    if (this.hint() && this.actions().length && !this.disabled() && this.coordinator.shouldHint()) {
+      this.playHint();
+    }
   }
 
   ngOnDestroy(): void {
+    this.stopHint();
     this.surface().nativeElement.removeEventListener('click', this.clickGuard, true);
     if (this.isOpen()) this.coordinator.openRowId.set(null);
   }
 
+  /** A linha anda um pouco para a esquerda, mostra a primeira ação e volta. */
+  private playHint(): void {
+    const width = Math.min(HINT_OFFSET, this.actionsWidth());
+    this.hintTimers = [
+      setTimeout(() => {
+        this.peeking.set(true);
+        this.offset.set(-width);
+      }, 700),
+      setTimeout(() => this.offset.set(0), 1500),
+      setTimeout(() => this.peeking.set(false), 2000)
+    ];
+  }
+
+  private stopHint(): void {
+    this.hintTimers.forEach(clearTimeout);
+    this.hintTimers = [];
+    if (this.peeking()) {
+      this.peeking.set(false);
+      this.offset.set(this.isOpen() ? -this.actionsWidth() : 0);
+    }
+  }
+
   onPointerDown(event: PointerEvent): void {
     if (this.disabled() || !this.actions().length || event.button > 0) return;
+    this.stopHint();
     this.pointerId = event.pointerId;
     this.startX = event.clientX;
     this.startY = event.clientY;
@@ -346,6 +407,7 @@ export class SwipeRowComponent implements AfterViewInit, OnDestroy {
     this.dragging.set(false);
     const shouldOpen = this.offset() < -this.actionsWidth() / 2;
     if (shouldOpen) {
+      this.coordinator.markSwiped();
       this.open();
     } else {
       this.close();

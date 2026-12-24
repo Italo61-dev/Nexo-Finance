@@ -328,6 +328,16 @@ body.dark-theme .mat-mdc-form-field,
   overflow: hidden;
 }
 
+/* Uma janela por vez (#158): a janela de baixo some enquanto um formulário aberto por ela está na tela,
+   e o fundo escuro não dobra. */
+.nexo-covered {
+  visibility: hidden;
+}
+
+.nexo-backdrop-clear {
+  background: transparent !important;
+}
+
 @media (max-width: 600px) {
   .cdk-global-overlay-wrapper:has(> .nexo-sheet) {
     align-items: flex-end !important;
