@@ -106,6 +106,7 @@ const DIRECTION_LOCK_THRESHOLD = 8;
 
         @if (actions().length && !disabled()) {
           <!-- Computador: ações direto na linha, aparecem ao passar o mouse -->
+          @if (hoverActions()) {
           <div class="inline-actions" role="group" [attr.aria-label]="'Ações de ' + label()">
             @for (action of actions(); track action.id) {
               <button
@@ -121,6 +122,7 @@ const DIRECTION_LOCK_THRESHOLD = 8;
               </button>
             }
           </div>
+          }
           <button
             type="button"
             class="more-btn"
@@ -285,6 +287,11 @@ export class SwipeRowComponent implements AfterViewInit, OnDestroy {
   readonly disabled = input(false);
   /** Nome do item, usado nos rótulos acessíveis. */
   readonly label = input('item');
+  /**
+   * No computador, mostra as ações por cima da linha ao passar o mouse. Desligue em listas estreitas
+   * em que tocar na linha já abre as ações (ex.: detalhe da compra na fatura).
+   */
+  readonly hoverActions = input(true);
   /** Mostra a dica de deslizar nesta linha (use na primeira da lista). */
   readonly hint = input(false);
   readonly action = output<string>();

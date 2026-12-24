@@ -24,6 +24,15 @@ class HostComponent {
   clicks = 0;
 }
 
+@Component({
+  standalone: true,
+  imports: [SwipeRowComponent],
+  template: `<nexo-swipe-row [actions]="actions" label="Mercado" [hoverActions]="false"><span>Mercado</span></nexo-swipe-row>`
+})
+class NoHoverHostComponent {
+  readonly actions = ACTIONS;
+}
+
 describe('SwipeRowComponent', () => {
   let fixture: ComponentFixture<HostComponent>;
   let host: HostComponent;
@@ -119,6 +128,16 @@ describe('SwipeRowComponent', () => {
     expect(inline.length).toBe(host.actions().length);
     inline[inline.length - 1].click();
     expect(host.last).toBe(host.actions()[host.actions().length - 1].id);
+  });
+
+  it('com hoverActions desligado, não põe as ações por cima da linha, mas ainda desliza', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ imports: [NoHoverHostComponent], providers: [provideNoopAnimations()] });
+    const other = TestBed.createComponent(NoHoverHostComponent);
+    other.detectChanges();
+    const el = other.nativeElement as HTMLElement;
+    expect(el.querySelector('.inline-actions')).toBeNull();
+    expect(el.querySelectorAll('.swipe-action').length).toBe(2);
   });
 
   it('sem ações não mostra botões nem permite deslizar', () => {

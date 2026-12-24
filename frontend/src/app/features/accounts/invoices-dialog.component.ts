@@ -193,7 +193,7 @@ const REMOVE_REFUND_ACTION: SwipeAction = { id: 'delete-refund', label: 'Excluir
                   @let refund = isRefund(purchase);
                   @let tag = refundTag(purchase);
                   <li class="list-item">
-                    <nexo-swipe-row [actions]="actionsFor(purchase)" [label]="purchase.description" [hint]="first"
+                    <nexo-swipe-row [actions]="actionsFor(purchase)" [label]="purchase.description" [hint]="first" [hoverActions]="false"
                                     [disabled]="saving()" (action)="onPurchaseAction(purchase, $event)">
                       <button type="button" class="item item-btn" (click)="openDetail(purchase)"
                               [attr.aria-label]="'Ver detalhes de ' + purchase.description">
@@ -210,6 +210,7 @@ const REMOVE_REFUND_ACTION: SwipeAction = { id: 'delete-refund', label: 'Excluir
                           @if (tag) { <span class="item-tag">{{ tag }}</span> }
                           @else if (!refund) { <span class="item-meta">{{ installment(purchase) }}</span> }
                         </span>
+                        <mat-icon class="item-chevron" aria-hidden="true">chevron_right</mat-icon>
                       </button>
                     </nexo-swipe-row>
                   </li>
@@ -330,6 +331,12 @@ const REMOVE_REFUND_ACTION: SwipeAction = { id: 'delete-refund', label: 'Excluir
       font: inherit; text-align: left; cursor: pointer;
     }
     .item-btn:hover { background: var(--nexo-surface-hover); }
+    /* Computador: a setinha mostra que a compra abre o detalhe (com Editar e Estornar). */
+    .item-chevron { display: none; align-self: center; flex-shrink: 0; margin-left: -0.35rem; color: var(--nexo-text-muted); }
+    @media (hover: hover) and (pointer: fine) {
+      .item-chevron { display: inline-block; }
+      .item-btn:hover .item-chevron { color: var(--nexo-text-primary); }
+    }
     .item-btn:focus-visible { outline: 2px solid var(--nexo-primary); outline-offset: -2px; }
     .item-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
     .item-title { font-size: 0.92rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -238,7 +238,11 @@ describe('InvoicesDialogComponent', () => {
     fixture.detectChanges();
     const rows = (fixture.nativeElement as HTMLElement).querySelectorAll('nexo-swipe-row');
     expect(rows.length).toBe(2);
-    expect(rows[0].querySelector('[aria-label="Editar Mercado"]')).not.toBeNull();
+    const swipeLabels = Array.from(rows[0].querySelectorAll('.swipe-action')).map(b => b.textContent!.trim());
+    expect(swipeLabels).toEqual(['editEditar', 'undoEstornar']);
+    // No computador, sem ícones por cima do valor: a setinha indica que a compra abre o detalhe.
+    expect(rows[0].querySelector('.inline-actions')).toBeNull();
+    expect(rows[0].querySelector('.item-chevron')).not.toBeNull();
   });
 
   it('editar pela fatura abre o formulário com a compra e recarrega a fatura ao salvar (#158)', () => {
