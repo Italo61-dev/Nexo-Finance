@@ -1,7 +1,12 @@
 <div class="home">
   <header class="hero">
-    <p class="hero-date">{{ todayLabel() }}</p>
-    <h1>Início</h1>
+    <div>
+      <p class="hero-date">{{ todayLabel() }}</p>
+      <h1>Início</h1>
+    </div>
+    @if (!isEmpty() && !loadError()) {
+      <nexo-month-switch [month]="month()" (monthChange)="setMonth($event)" />
+    }
   </header>
 
   @if (loading()) {
@@ -31,11 +36,11 @@
   } @else {
     <div class="grid">
       <!-- Tetos: a resposta principal da tela -->
-      <section class="panel budgets" aria-labelledby="budgetsTitle">
+      <section class="panel budgets" [class.busy]="monthLoading()" [attr.aria-busy]="monthLoading()" aria-labelledby="budgetsTitle">
         <div class="panel-head">
           <h2 id="budgetsTitle">Tetos do mês</h2>
           @if (budgetCount() > 0) {
-            <a routerLink="/budgets" class="link">Ver todos</a>
+            <a routerLink="/budgets" [queryParams]="{ month: month() }" class="link">Ver todos</a>
           }
         </div>
 
@@ -50,14 +55,14 @@
         } @else if (budgetCount() === 0) {
           <div class="inline-empty">
             <mat-icon>savings</mat-icon>
-            <p>Defina quanto quer gastar por categoria e receba um aviso antes de passar do limite.</p>
-            <a routerLink="/budgets" class="link">Definir tetos</a>
+            <p>Nenhum teto em {{ monthTitle().toLowerCase() }}. Defina quanto quer gastar por categoria e receba um aviso antes de passar do limite.</p>
+            <a routerLink="/budgets" [queryParams]="{ month: month() }" class="link">Definir tetos</a>
           </div>
         } @else {
           <div class="budget-overview">
           <div class="budget-summary" [attr.data-status]="budgetTone()">
             <p class="budget-answer">
-              <span>{{ budgetRemaining() < 0 ? 'Você passou do planejado em' : 'Ainda pode gastar' }}</span>&ngsp;<strong>{{ money(budgetRemaining() < 0 ? -budgetRemaining() : budgetRemaining()) }}</strong>
+              <span>{{ budgetRemaining() < 0 ? 'Você passou do planejado em' : isPastMonth() ? 'Sobrou do planejado' : 'Ainda pode gastar' }}</span>&ngsp;<strong>{{ money(budgetRemaining() < 0 ? -budgetRemaining() : budgetRemaining()) }}</strong>
             </p>
             <div class="budget-bar big" role="progressbar" aria-label="Uso de todos os tetos do mês"
                  [attr.aria-valuenow]="budgetTotalWidth()" aria-valuemin="0" aria-valuemax="100">
@@ -88,11 +93,18 @@
       </section>
 
       <!-- Mês -->
-      <section class="panel month" aria-labelledby="monthTitle">
+      <section class="panel month" [class.busy]="monthLoading()" [attr.aria-busy]="monthLoading()" aria-labelledby="monthTitle">
         <div class="panel-head">
-          <h2 id="monthTitle">{{ monthTitle }}</h2>
-          <a routerLink="/transactions" class="link">Ver lançamentos</a>
+          <h2 id="monthTitle">{{ monthTitle() }}</h2>
+          <a routerLink="/transactions" [queryParams]="{ month: month() }" class="link">Ver lançamentos</a>
         </div>
+        @if (monthFailed()) {
+          <div class="inline-empty" role="alert">
+            <mat-icon aria-hidden="true">cloud_off</mat-icon>
+            <p>Não deu para carregar os lançamentos de {{ monthTitle().toLowerCase() }}.</p>
+            <button type="button" class="ghost-btn" (click)="loadMonth()">Tentar de novo</button>
+          </div>
+        } @else {
         <div class="month-grid">
           <div class="figure">
             <span class="figure-label">Entradas</span>
@@ -108,8 +120,9 @@
           </div>
         </div>
         <p class="month-note">Entradas menos saídas do mês, contando o que ainda não foi pago.</p>
+        }
         @if (pendingBills(); as bills) {
-          <a class="due-row" routerLink="/transactions" [class.late]="bills.late">
+          <a class="due-row" routerLink="/transactions" [queryParams]="{ month: month() }" [class.late]="bills.late">
             <mat-icon aria-hidden="true">schedule</mat-icon>
             <span class="due-text">
               <span>{{ bills.count }} {{ bills.count === 1 ? 'conta a pagar' : 'contas a pagar' }}</span>&ngsp;<small>{{ bills.when }}</small>
@@ -257,7 +270,7 @@
 
       @if (report(); as rep) {
         <!-- Gastos por categoria (#128) -->
-        <section class="panel spending" aria-labelledby="spendingTitle">
+        <section class="panel spending" [class.busy]="monthLoading()" [attr.aria-busy]="monthLoading()" aria-labelledby="spendingTitle">
           <div class="panel-head">
             <h2 id="spendingTitle">Gastos por categoria</h2>
             @if (rep.categories.length > 0) {
@@ -267,18 +280,18 @@
           @if (rep.categories.length === 0) {
             <div class="inline-empty">
               <mat-icon>bar_chart</mat-icon>
-              <p>Nenhum gasto em {{ monthTitle.toLowerCase() }} ainda. Quando lançar despesas, você vê aqui onde o dinheiro está indo.</p>
+              <p>Nenhum gasto em {{ monthTitle().toLowerCase() }}{{ isPastMonth() ? '' : ' ainda' }}. Quando lançar despesas, você vê aqui onde o dinheiro está indo.</p>
             </div>
           } @else {
-            <nexo-category-bars [categories]="rep.categories" (pick)="openCategory($event)" [ariaLabel]="'Gastos de ' + monthTitle.toLowerCase() + ' por categoria'" />
+            <nexo-category-bars [categories]="rep.categories" (pick)="openCategory($event)" [ariaLabel]="'Gastos de ' + monthTitle().toLowerCase() + ' por categoria'" />
             <p class="chart-hint">Toque numa categoria para ver os lançamentos.</p>
           }
         </section>
 
         <!-- Últimos 6 meses (#128) -->
-        <section class="panel trend" aria-labelledby="trendTitle">
+        <section class="panel trend" [class.busy]="monthLoading()" [attr.aria-busy]="monthLoading()" aria-labelledby="trendTitle">
           <div class="panel-head">
-            <h2 id="trendTitle">Últimos 6 meses</h2>
+            <h2 id="trendTitle">{{ isCurrentMonth() ? 'Últimos 6 meses' : '6 meses até ' + monthTitle().toLowerCase() }}</h2>
           </div>
           @if (hasHistory()) {
             <nexo-month-columns [months]="rep.months" />
