@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatDialog } from '@angular/material/dialog';
-import { catchError, forkJoin, of } from 'rxjs';
+import { Observable, Subscription, catchError, forkJoin, of, throwError } from 'rxjs';
 import { AccountService } from '../../core/services/account.service';
 import { CreditCardService } from '../../core/services/credit-card.service';
 import { TransactionService } from '../../core/services/transaction.service';
@@ -16,6 +16,7 @@ import { capitalize, dayMonth, formatCurrency, formatMoney, isoDate, monthLabel,
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { CategoryBarsComponent } from '../../shared/components/charts/category-bars.component';
 import { MonthColumnsComponent } from '../../shared/components/charts/month-columns.component';
+import { MonthSwitchComponent } from '../../shared/components/month-switch/month-switch.component';
 import { ReportService } from '../../core/services/report.service';
 import { ReportOverview } from '../../core/models/report.models';
 import { InvoiceTileComponent } from '../../shared/components/invoice-tile/invoice-tile.component';
@@ -41,6 +42,13 @@ export interface UpcomingInvoice {
   tone: 'open' | 'closed' | 'overdue' | 'paid';
 }
 
+/** Dados que mudam com o mês escolhido (#169); null no que não carregou. */
+interface MonthData {
+  transactions: Transaction[] | null;
+  budgets: MonthlyPlanningSummary | null;
+  report: ReportOverview | null;
+}
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const WALLET_GROUPS: readonly { label: string; types: readonly AccountType[] }[] = [
@@ -53,7 +61,7 @@ const WALLET_GROUPS: readonly { label: string; types: readonly AccountType[] }[]
 @Component({
   selector: 'app-home',
   standalone: true,
-  imports: [MatIconModule, RouterLink, InvoiceTileComponent, CategoryBarsComponent, MonthColumnsComponent],
+  imports: [MatIconModule, RouterLink, InvoiceTileComponent, CategoryBarsComponent, MonthColumnsComponent, MonthSwitchComponent],
   templateUrl: './home.component.html',
   styleUrl: './home.component.scss'
 })
@@ -66,6 +74,17 @@ export class HomeComponent {
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
   private readonly dialog = inject(MatDialog);
+
+  /** Mês escolhido nas setas (#169); abre sempre no atual. */
+  readonly month = signal(isoDate(0).slice(0, 7));
+  /** Mês dos dados na tela: só muda quando os novos chegam, para o título nunca ficar com números de outro mês. */
+  readonly shownMonth = signal(this.month());
+  readonly monthLoading = signal(false);
+  readonly monthFailed = signal(false);
+  readonly isCurrentMonth = computed(() => this.shownMonth() === isoDate(0).slice(0, 7));
+  readonly isPastMonth = computed(() => this.shownMonth() < isoDate(0).slice(0, 7));
+  private request?: Subscription;
+  private budgetsRequest?: Subscription;
 
   readonly loading = signal(true);
   readonly loadError = signal<string | null>(null);
@@ -107,7 +126,7 @@ export class HomeComponent {
   /** Falha ao buscar os tetos: não pode parecer que a pessoa não tem nenhum. */
   readonly budgetsFailed = signal(false);
   readonly budgetsLoading = signal(false);
-  readonly monthTitle = capitalize(monthName(isoDate(0)));
+  readonly monthTitle = computed(() => capitalize(monthName(this.shownMonth())));
 
   readonly today = signal(this.startOfToday());
   readonly todayLabel = computed(() =>
@@ -183,8 +202,9 @@ export class HomeComponent {
     return { count: bills.length, amount: bills.reduce((sum, t) => sum + expenseValue(t), 0), ...this.dueWhen(bills[0].referenceDate, bills.length) };
   });
 
-  /** Faturas que vencem até o fim do mês (ou já venceram) e ainda têm valor a pagar. */
+  /** Faturas que vencem até o fim do mês (ou já venceram) e ainda têm valor a pagar; só no mês atual (#169). */
   readonly dueInvoices = computed(() => {
+    if (!this.isCurrentMonth()) return null;
     const month = isoDate(0).slice(0, 7);
     const due = this.cards()
       .flatMap(card => (card.active && card.nextInvoice ? [{ card, invoice: card.nextInvoice }] : []))
@@ -209,34 +229,77 @@ export class HomeComponent {
     this.load();
   }
 
+  /** Troca o mês: só os painéis do mês recarregam, e a resposta de um mês já deixado para trás é ignorada. */
+  setMonth(month: string): void {
+    this.month.set(month);
+    if (this.loading()) return this.load();
+    this.loadMonth();
+  }
+
+  loadMonth(): void {
+    this.cancelRequests();
+    this.monthLoading.set(true);
+    const month = this.month();
+    this.request = this.monthData(month, true).subscribe({
+      next: data => this.showMonth(month, data),
+      error: () => this.toLogin()
+    });
+  }
+
+  private monthData(month: string, keepGoing: boolean): Observable<MonthData> {
+    const transactions: Observable<Transaction[] | null> = this.transactionService.getMonth(month);
+    return forkJoin({
+      transactions: keepGoing
+        ? transactions.pipe(catchError(error => isUnauthorized(error) ? throwError(() => error) : of(null)))
+        : transactions,
+      budgets: this.budgetService.getSummary(month).pipe(catchError(() => of(null))),
+      report: this.reportService.getOverview(month).pipe(catchError(() => of(null)))
+    });
+  }
+
+  private showMonth(month: string, { transactions, budgets, report }: MonthData): void {
+    this.shownMonth.set(month);
+    this.transactions.set(transactions ?? []);
+    this.monthFailed.set(!transactions);
+    this.budgetSummary.set(budgets);
+    this.budgetsFailed.set(!budgets);
+    this.report.set(report);
+    this.monthLoading.set(false);
+  }
+
+  private cancelRequests(): void {
+    this.request?.unsubscribe();
+    this.budgetsRequest?.unsubscribe();
+    this.budgetsLoading.set(false);
+    this.monthLoading.set(false);
+  }
+
+  private toLogin(): void {
+    this.authService.logout();
+    this.router.navigate(['/login']);
+  }
+
   load(): void {
+    this.cancelRequests();
+    const month = this.month();
     this.loading.set(true);
     this.loadError.set(null);
-    forkJoin({
+    this.request = forkJoin({
       accounts: this.accountService.getAccounts(),
       cards: this.creditCardService.getCards(),
-      transactions: this.transactionService.getMonth(isoDate(0).slice(0, 7)),
-      budgets: this.budgetService.getSummary(isoDate(0).slice(0, 7)).pipe(catchError(() => of(null))),
-      commitments: this.budgetService.getCommitments(this.commitmentMonths).pipe(catchError(() => of(null))),
-      report: this.reportService.getOverview(isoDate(0).slice(0, 7)).pipe(catchError(() => of(null)))
+      monthData: this.monthData(month, false),
+      commitments: this.budgetService.getCommitments(this.commitmentMonths).pipe(catchError(() => of(null)))
     }).subscribe({
-      next: ({ accounts, cards, transactions, budgets, commitments, report }) => {
-        this.report.set(report);
-        this.budgetSummary.set(budgets);
-        this.budgetsFailed.set(!budgets);
+      next: ({ accounts, cards, monthData, commitments }) => {
         this.commitments.set(commitments);
         this.accounts.set(accounts);
         this.cards.set(cards);
-        this.transactions.set(transactions);
+        this.showMonth(month, monthData);
         this.loading.set(false);
       },
       error: error => {
         this.loading.set(false);
-        if (isUnauthorized(error)) {
-          this.authService.logout();
-          this.router.navigate(['/login']);
-          return;
-        }
+        if (isUnauthorized(error)) return this.toLogin();
         this.loadError.set(resolveHttpErrorMessage(error, 'Não foi possível carregar o resumo.'));
       }
     });
@@ -245,7 +308,7 @@ export class HomeComponent {
   /** Busca só os tetos de novo, sem recarregar a tela inteira. */
   retryBudgets(): void {
     this.budgetsLoading.set(true);
-    this.budgetService.getSummary(isoDate(0).slice(0, 7)).pipe(catchError(() => of(null))).subscribe(budgets => {
+    this.budgetsRequest = this.budgetService.getSummary(this.month()).pipe(catchError(() => of(null))).subscribe(budgets => {
       this.budgetsLoading.set(false);
       this.budgetSummary.set(budgets);
       this.budgetsFailed.set(!budgets);
@@ -254,7 +317,7 @@ export class HomeComponent {
 
   /** Gráfico de categorias: abre os lançamentos do mês só daquela categoria. */
   openCategory(categoryId: number): void {
-    this.router.navigate(['/transactions'], { queryParams: { month: this.report()?.month ?? isoDate(0).slice(0, 7), category: categoryId } });
+    this.router.navigate(['/transactions'], { queryParams: { month: this.report()?.month ?? this.month(), category: categoryId } });
   }
 
   /** "Janeiro de 2027" */
@@ -294,11 +357,7 @@ export class HomeComponent {
       autoFocus: 'dialog',
       ariaLabelledBy: 'invoicesTitle'
     }).afterClosed().subscribe(result => {
-      if (result === DIALOG_UNAUTHORIZED) {
-        this.authService.logout();
-        this.router.navigate(['/login']);
-        return;
-      }
+      if (result === DIALOG_UNAUTHORIZED) return this.toLogin();
       if (result) this.load();
     });
   }
