@@ -55,3 +55,5 @@ databaseChangeLog:
       file: db/changelog/migrations/027-add-day-position-to-transactions.yaml
   - include:
       file: db/changelog/migrations/028-add-sort-position-to-categories.yaml
+  - include:
+      file: db/changelog/migrations/029-add-previous-month-to-recurring.yaml

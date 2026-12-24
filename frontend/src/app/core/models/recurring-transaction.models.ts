@@ -18,6 +18,8 @@ export interface RecurringTransaction {
   endMonth: string | null;
   /** Próxima data em que acontece; nulo se já terminou. */
   nextDate: string | null;
+  /** Conta no mês anterior ao da data (#168): o salário de janeiro paga dezembro. */
+  countsForPreviousMonth?: boolean;
 }
 
 export interface RecurringTransactionRequest {
@@ -31,6 +33,7 @@ export interface RecurringTransactionRequest {
   dayOfMonth: number;
   startMonth?: string | null;
   endMonth?: string | null;
+  countsForPreviousMonth?: boolean;
 }
 
 /** Resultado do formulário quando salva uma repetição em vez de um lançamento. */
