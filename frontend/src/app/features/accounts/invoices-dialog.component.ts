@@ -20,7 +20,7 @@ import { AccountService } from '../../core/services/account.service';
 import { OPEN_CATEGORIES, TransactionFormDialogComponent, TransactionFormDialogData } from '../transactions/transaction-form-dialog.component';
 import { forkJoin } from 'rxjs';
 import { RefundDialogComponent, RefundDialogData } from '../transactions/refund-dialog.component';
-import { dayMonth, formatCurrency, isoDate, monthLabel, parseMoney } from '../../core/utils/date-format.util';
+import { dayMonth, formatCurrency, isoDate, monthLabel, parseMoney, formatMoneyInput } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { SelectComponent, SelectOption } from '../../shared/components/select/select.component';
 import { FinancialAccount, accountTypeOption } from '../../core/models/account.models';
@@ -30,6 +30,7 @@ import { SwipeAction, SwipeRowComponent } from '../../shared/components/swipe-ro
 import { PurchaseDetailComponent } from './purchase-detail.component';
 import { Router } from '@angular/router';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
+import { MoneyInputDirective } from '../../shared/directives/money-input.directive';
 
 export interface InvoicesDialogData {
   card: CreditCard;
@@ -45,7 +46,7 @@ const REMOVE_REFUND_ACTION: SwipeAction = { id: 'delete-refund', label: 'Excluir
 @Component({
   selector: 'nexo-invoices-dialog',
   standalone: true,
-  imports: [MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, DatePickerComponent, InvoiceTileComponent, SelectComponent, SwipeRowComponent, PurchaseDetailComponent],
+  imports: [MoneyInputDirective, MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, DatePickerComponent, InvoiceTileComponent, SelectComponent, SwipeRowComponent, PurchaseDetailComponent],
   template: `
     <section class="sheet" aria-labelledby="invoicesTitle">
       <header class="sheet-header">
@@ -106,7 +107,7 @@ const REMOVE_REFUND_ACTION: SwipeAction = { id: 'delete-refund', label: 'Excluir
               <span class="label" id="payAmountLabel">Valor pago</span>
               <label class="amount">
                 <span class="currency">R$</span>
-                <input type="text" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-labelledby="payAmountLabel"
+                <input type="text" nexoMoneyInput placeholder="0,00" autocomplete="off" aria-labelledby="payAmountLabel"
                        [value]="amountText()" (input)="amountText.set(value($event))" [attr.aria-invalid]="!!amountError()">
               </label>
               @if (amountError()) { <p class="field-error" role="alert">{{ amountError() }}</p> }
@@ -463,7 +464,7 @@ export class InvoicesDialogComponent {
 
   setFullAmount(): void {
     const remaining = Number(this.selected()?.remainingAmount ?? 0);
-    this.amountText.set(remaining.toFixed(2).replace('.', ','));
+    this.amountText.set(formatMoneyInput(remaining));
   }
 
   isFullAmount(): boolean {
