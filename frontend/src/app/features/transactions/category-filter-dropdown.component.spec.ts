@@ -1,12 +1,12 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { Transaction } from '../../core/models/transaction.models';
 import { CategoryFilter } from './category-filter';
-import { CategoryFilterDialogComponent, CategoryFilterDialogData } from './category-filter-dialog.component';
+import { CategoryFilterDropdownComponent, CategoryFilterDropdownData } from './category-filter-dropdown.component';
 
-describe('CategoryFilterDialogComponent (#167)', () => {
-  let fixture: ComponentFixture<CategoryFilterDialogComponent>;
-  let ref: jasmine.SpyObj<MatDialogRef<CategoryFilterDialogComponent>>;
+describe('CategoryFilterDropdownComponent (#167)', () => {
+  let fixture: ComponentFixture<CategoryFilterDropdownComponent>;
+  let emitted: CategoryFilter[][];
+  let closed: number;
   const tx = (id: number, changes: Partial<Transaction>) => ({
     id, type: 'EXPENSE', amount: 10, categoryId: 1, categoryName: 'Alimentação', subcategoryId: null, subcategoryName: null, ...changes
   }) as Transaction;
@@ -19,14 +19,17 @@ describe('CategoryFilterDialogComponent (#167)', () => {
     tx(6, { amount: 5000, type: 'INCOME', categoryId: 3, categoryName: 'Salário' })
   ];
 
-  function create(selected: CategoryFilter[] = []): CategoryFilterDialogComponent {
-    ref = jasmine.createSpyObj('MatDialogRef', ['close']);
-    const data: CategoryFilterDialogData = { caption: 'Dezembro de 2026', transactions: list, searched: list, selected };
+  function create(selected: CategoryFilter[] = []): CategoryFilterDropdownComponent {
+    emitted = [];
+    closed = 0;
+    const data: CategoryFilterDropdownData = { caption: 'Dezembro de 2026', transactions: list, searched: list, selected };
     TestBed.configureTestingModule({
-      imports: [CategoryFilterDialogComponent],
-      providers: [{ provide: MAT_DIALOG_DATA, useValue: data }, { provide: MatDialogRef, useValue: ref }]
+      imports: [CategoryFilterDropdownComponent]
     });
-    fixture = TestBed.createComponent(CategoryFilterDialogComponent);
+    fixture = TestBed.createComponent(CategoryFilterDropdownComponent);
+    fixture.componentRef.setInput('data', data);
+    fixture.componentInstance.selectedChange.subscribe(filters => emitted.push(filters));
+    fixture.componentInstance.closed.subscribe(() => closed++);
     fixture.detectChanges();
     return fixture.componentInstance;
   }
@@ -46,15 +49,15 @@ describe('CategoryFilterDialogComponent (#167)', () => {
   it('lista as categorias da maior para a menor, com estorno descontado', () => {
     const component = create();
     expect(names()).toEqual(['Casa', 'Alimentação', 'Salário']);
-    const food = component.options.find(o => o.id === 1)!;
+    const food = component.options().find(o => o.id === 1)!;
     expect(food.total).toBe(80);
     expect(food.subcategories.map(s => [s.name, s.total])).toEqual([['Mercado', 60], ['Sem subcategoria', 15], ['Padaria', 5]]);
-    expect(component.options.find(o => o.id === 2)!.subcategories).toEqual([]);
+    expect(component.options().find(o => o.id === 2)!.subcategories).toEqual([]);
   });
 
   it('marcar a categoria inclui todas as subcategorias; desmarcar uma deixa as outras', () => {
     const component = create();
-    component.toggleOpen(component.options.find(o => o.id === 1)!);
+    component.toggleOpen(component.options().find(o => o.id === 1)!);
     fixture.detectChanges();
     check('Alimentação');
     expect(applyText()).toBe('Ver 4 lançamentos');
@@ -88,14 +91,15 @@ describe('CategoryFilterDialogComponent (#167)', () => {
     expect(applyText()).toBe('Ver 6 lançamentos');
   });
 
-  it('só aplica pelo botão; fechar não devolve nada', () => {
-    const component = create();
+  it('cada escolha vale na hora; "Ver" só fecha e "Limpar" tira tudo', () => {
+    create();
     check('Casa');
-    component.close();
-    expect(ref.close).toHaveBeenCalledWith();
-    fixture.nativeElement.querySelector('.apply-btn').click();
-    expect(ref.close.calls.mostRecent().args[0]).toEqual([{ categoryId: 2, categoryName: 'Casa', subcategory: 'ALL', subcategoryName: null }]);
+    expect(emitted).toEqual([[{ categoryId: 2, categoryName: 'Casa', subcategory: 'ALL', subcategoryName: null }]]);
     fixture.nativeElement.querySelector('.clear-btn').click();
-    expect(component.selected()).toEqual([]);
+    expect(emitted.at(-1)).toEqual([]);
+    expect(closed).toBe(0);
+    fixture.nativeElement.querySelector('.apply-btn').click();
+    expect(closed).toBe(1);
+    expect(emitted.length).toBe(2);
   });
 });

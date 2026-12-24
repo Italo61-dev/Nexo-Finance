@@ -48,12 +48,31 @@
           (input)="onSearch($event)"
         >
       </label>
-      <button type="button" class="filter-btn" [class.active]="categoryFilters().length > 0" [disabled]="loading() || !!loadError()" (click)="openFilters()"
+      <button type="button" class="filter-btn" #filterButton cdkOverlayOrigin #filterOrigin="cdkOverlayOrigin" aria-haspopup="dialog" [attr.aria-expanded]="!!filterData()" [class.active]="categoryFilters().length > 0" [disabled]="loading() || !!loadError()" (click)="openFilters(filterButton)"
               [attr.aria-label]="categoryFilters().length ? 'Filtrar por categoria, ' + categoryFilters().length + (categoryFilters().length === 1 ? ' filtro ligado' : ' filtros ligados') : 'Filtrar por categoria'">
         <mat-icon aria-hidden="true">tune</mat-icon>
         Filtrar
         @if (categoryFilters().length > 0) { <span class="filter-count">{{ categoryFilters().length }}</span> }
       </button>
+      <!-- O fundo invisível fecha ao clicar fora ou de novo no botão -->
+      <ng-template cdkConnectedOverlay
+                   [cdkConnectedOverlayOrigin]="filterOrigin"
+                   [cdkConnectedOverlayOpen]="!!filterData()"
+                   [cdkConnectedOverlayPositions]="filterPositions"
+                   cdkConnectedOverlayWidth="min(420px, calc(100vw - 24px))"
+                   [cdkConnectedOverlayMinHeight]="240"
+                   [cdkConnectedOverlayViewportMargin]="12"
+                   cdkConnectedOverlayFlexibleDimensions
+                   cdkConnectedOverlayPush
+                   cdkConnectedOverlayLockPosition
+                   cdkConnectedOverlayHasBackdrop
+                   cdkConnectedOverlayBackdropClass="cdk-overlay-transparent-backdrop"
+                   (backdropClick)="closeFilters()"
+                   (detach)="closeFilters()">
+        @if (filterData(); as data) {
+          <nexo-category-filter-dropdown [data]="data" (selectedChange)="setCategories($event)" (closed)="closeFilters()" />
+        }
+      </ng-template>
     </div>
     <div class="chips" role="group" aria-label="Filtrar por tipo">
       <button type="button" class="chip" [class.active]="typeFilter() === 'ALL'" [attr.aria-pressed]="typeFilter() === 'ALL'" (click)="typeFilter.set('ALL')">Todos</button>
@@ -71,13 +90,14 @@
         </button>
       }
       @if (hiddenPills() > 0) {
-        <button type="button" class="pill more" [disabled]="loading() || !!loadError()" (click)="openFilters()" [attr.aria-label]="'Ver mais ' + hiddenPills() + ' filtros'">+{{ hiddenPills() }}</button>
+        <button type="button" class="pill more" [disabled]="loading() || !!loadError()" (click)="openFilters(filterButton)" [attr.aria-label]="'Ver mais ' + hiddenPills() + ' filtros'">+{{ hiddenPills() }}</button>
       }
       <button type="button" class="clear-pills" (click)="clearCategories()" aria-label="Limpar categorias filtradas">Limpar</button>
     </div>
   }
 
-  <main class="content" id="panel-transactions">
+  <!-- Com o filtro aberto a página não encolhe, para o botão não sair do lugar -->
+  <main class="content" id="panel-transactions" [class.filtering]="!!filterData()">
     @if (loading()) {
       <div class="list-card skeleton-card" aria-busy="true" aria-label="Carregando lançamentos">
         <nexo-skeleton-loader variant="rectangular" height="52px" [count]="5"></nexo-skeleton-loader>

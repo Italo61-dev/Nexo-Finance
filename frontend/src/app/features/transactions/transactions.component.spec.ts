@@ -10,7 +10,7 @@ import { CdkDragDrop } from '@angular/cdk/drag-drop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { DayGroup, TransactionsComponent } from './transactions.component';
 import { CategoryFilter } from './category-filter';
-import { CategoryFilterDialogComponent, CategoryFilterDialogData } from './category-filter-dialog.component';
+import { CategoryFilterDropdownData } from './category-filter-dropdown.component';
 import { TransactionFormDialogComponent, TransactionFormDialogData } from './transaction-form-dialog.component';
 import { TransferService } from '../../core/services/transfer.service';
 import { AccountTransfer } from '../../core/models/transfer.models';
@@ -352,9 +352,11 @@ describe('TransactionsComponent', () => {
     const onlyMarket = filter({ subcategory: 41, subcategoryName: 'Mercado' });
     const transport = filter({ categoryId: 5, categoryName: 'Transporte' });
 
-    function choose(filters: CategoryFilter[] | undefined): void {
-      dialogSpy.open.and.returnValue({ afterClosed: () => of(filters) } as never);
-      component.openFilters();
+    const panel = () => document.querySelector('nexo-category-filter-dropdown');
+    const filterButton = () => fixture.nativeElement.querySelector('.filter-btn') as HTMLButtonElement;
+
+    function choose(filters: CategoryFilter[]): void {
+      component.setCategories(filters);
       fixture.detectChanges();
     }
 
@@ -379,19 +381,37 @@ describe('TransactionsComponent', () => {
       expect(component.visible()).toEqual([]);
     });
 
-    it('a janela recebe o mês, o tipo, a busca e os filtros atuais; fechar sem aplicar não muda nada', () => {
+    it('o dropdown recebe o mês, o tipo, a busca e os filtros atuais', () => {
       choose([onlyMarket]);
       component.typeFilter.set('EXPENSE');
       component.search.set('mercado');
-      choose(undefined);
-      const [type, config] = dialogSpy.open.calls.mostRecent().args;
-      const data = config!.data as CategoryFilterDialogData;
-      expect(type).toBe(CategoryFilterDialogComponent);
+      component.openFilters();
+      const data = component.filterData() as CategoryFilterDropdownData;
       expect(data.caption).toBe('Dezembro de 2026 · só despesas · busca "mercado"');
       expect(data.transactions.length).toBe(4);
       expect(data.searched.length).toBe(2);
       expect(data.selected).toEqual([onlyMarket]);
-      expect(component.categoryFilters()).toEqual([onlyMarket]);
+    });
+
+    it('abre no botão, filtra na hora e fecha ao clicar fora ou com Esc, mantendo a escolha', () => {
+      filterButton().click();
+      fixture.detectChanges();
+      expect(panel()).not.toBeNull();
+      expect(filterButton().getAttribute('aria-expanded')).toBe('true');
+      (panel()!.querySelector('.check input') as HTMLInputElement).click();
+      fixture.detectChanges();
+      expect(component.categoryFilters().length).toBe(1);
+      (document.querySelector('.cdk-overlay-backdrop') as HTMLElement).click();
+      fixture.detectChanges();
+      expect(panel()).toBeNull();
+      expect(component.categoryFilters().length).toBe(1);
+
+      filterButton().click();
+      fixture.detectChanges();
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true } as KeyboardEventInit));
+      fixture.detectChanges();
+      expect(panel()).toBeNull();
+      expect(component.filterData()).toBeNull();
     });
 
     it('tirar uma pill atualiza a lista e "Limpar" tira todas', () => {

@@ -1,6 +1,7 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, ParamMap, Router } from '@angular/router';
+import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition } from '@angular/cdk/overlay';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
@@ -29,7 +30,7 @@ import { TransferDialogComponent, TransferDialogData } from './transfer-dialog.c
 import { TransferService } from '../../core/services/transfer.service';
 import { AccountTransfer } from '../../core/models/transfer.models';
 import { CategoryFilter, filterLabel, matchesCategoryFilters, normalizeText } from './category-filter';
-import { CategoryFilterDialogComponent, CategoryFilterDialogData } from './category-filter-dialog.component';
+import { CategoryFilterDropdownComponent, CategoryFilterDropdownData } from './category-filter-dropdown.component';
 import { RecurringDialogComponent, RecurringDialogData } from './recurring-dialog.component';
 import { isRecurringSaved } from '../../core/models/recurring-transaction.models';
 
@@ -51,6 +52,8 @@ const TRANSFER_ACTIONS: SwipeAction[] = [
 
 /** Mais filtros do que isso viram "+N" (#167). */
 const MAX_PILLS = 4;
+/** Altura, em pixels, para o dropdown de filtros mostrar a lista com folga. */
+const FILTER_ROOM = 400;
 
 const EDIT: SwipeAction = { id: 'edit', label: 'Editar', icon: 'edit', tone: 'primary' };
 const MARK_PAID: SwipeAction = { id: 'paid', label: 'Pago', icon: 'check_circle', tone: 'success' };
@@ -62,7 +65,7 @@ const REMOVE: SwipeAction = { id: 'delete', label: 'Excluir', icon: 'delete', to
 @Component({
   selector: 'app-transactions',
   standalone: true,
-  imports: [MatIconModule, MatButtonModule, MatSnackBarModule, MatDialogModule, EmptyStateComponent, SkeletonLoaderComponent, SwipeRowComponent, MonthSwitchComponent, CdkDropList, CdkDrag, CdkDragHandle, CdkDragPlaceholder],
+  imports: [CdkOverlayOrigin, CdkConnectedOverlay, CategoryFilterDropdownComponent, MatIconModule, MatButtonModule, MatSnackBarModule, MatDialogModule, EmptyStateComponent, SkeletonLoaderComponent, SwipeRowComponent, MonthSwitchComponent, CdkDropList, CdkDrag, CdkDragHandle, CdkDragPlaceholder],
   templateUrl: './transactions.component.html',
   styleUrl: './transactions.component.scss'
 })
@@ -100,6 +103,12 @@ export class TransactionsComponent implements OnInit {
   readonly pills = computed(() => this.categoryFilters().slice(0, MAX_PILLS));
   readonly hiddenPills = computed(() => this.categoryFilters().length - this.pills().length);
   readonly filterLabel = filterLabel;
+  /** Dados do dropdown de filtros enquanto está aberto; nulo = fechado. */
+  readonly filterData = signal<CategoryFilterDropdownData | null>(null);
+  /** Sempre abaixo do botão, alinhado à direita. */
+  readonly filterPositions: ConnectedPosition[] = [
+    { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 8 }
+  ];
 
   /** Cancelados não aparecem nem contam. */
   private readonly valid = computed(() => this.transactions().filter(t => t.status !== 'CANCELED'));
@@ -112,7 +121,7 @@ export class TransactionsComponent implements OnInit {
   private readonly query = computed(() => normalizeText(this.search().trim()));
   readonly hasActiveFilters = computed(() => !!this.query() || this.typeFilter() !== 'ALL' || this.chosenCategories().length > 0);
 
-  /** Mês e tipo escolhidos, sem a busca: é de onde a janela de filtros tira as categorias. */
+  /** Mês e tipo escolhidos, sem a busca: é de onde o dropdown de filtros tira as categorias. */
   private readonly ofType = computed(() => {
     const type = this.typeFilter();
     return this.valid().filter(t => type === 'ALL' || t.type === type);
@@ -236,10 +245,14 @@ export class TransactionsComponent implements OnInit {
     this.setCategories(this.categoryFilters().filter(f => f !== filter));
   }
 
-  openFilters(): void {
+  /** Com pouco espaço embaixo do botão (celular), sobe a tela para o dropdown caber. */
+  openFilters(button?: HTMLElement): void {
+    if (button && window.innerHeight - button.getBoundingClientRect().bottom < FILTER_ROOM) {
+      button.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
     const type = this.typeFilter();
     const search = this.search().trim();
-    const data: CategoryFilterDialogData = {
+    this.filterData.set({
       caption: [
         monthLabel(this.month()),
         ...(type === 'ALL' ? [] : [type === 'EXPENSE' ? 'só despesas' : 'só receitas']),
@@ -248,21 +261,15 @@ export class TransactionsComponent implements OnInit {
       transactions: this.ofType(),
       searched: this.searched(),
       selected: this.categoryFilters()
-    };
-    this.dialog.open<CategoryFilterDialogComponent, CategoryFilterDialogData, CategoryFilter[]>(CategoryFilterDialogComponent, {
-      data,
-      width: '480px',
-      maxWidth: '100vw',
-      panelClass: 'nexo-sheet',
-      autoFocus: 'dialog',
-      ariaLabelledBy: 'categoryFilterTitle'
-    }).afterClosed().subscribe(filters => {
-      if (filters) this.setCategories(filters);
     });
   }
 
+  closeFilters(): void {
+    this.filterData.set(null);
+  }
+
   /** Mudou o filtro: tira do endereço a categoria do gráfico, para ela não voltar ao recarregar a página. */
-  private setCategories(filters: CategoryFilter[]): void {
+  setCategories(filters: CategoryFilter[]): void {
     this.chosenCategories.set(filters);
     this.router.navigate([], { relativeTo: this.route, queryParams: { category: null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
