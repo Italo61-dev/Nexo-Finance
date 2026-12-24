@@ -31,6 +31,7 @@ import { PurchaseDetailComponent } from './purchase-detail.component';
 import { Router } from '@angular/router';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
 import { MoneyInputDirective } from '../../shared/directives/money-input.directive';
+import { openOver } from '../../shared/dialogs/open-over';
 
 export interface InvoicesDialogData {
   card: CreditCard;
@@ -595,19 +596,11 @@ export class InvoicesDialogComponent {
     return this.host.nativeElement.querySelector<HTMLElement>('.sheet');
   }
 
-  /**
-   * Formulários abertos daqui tomam o lugar da fatura em vez de ficar empilhados (#158):
-   * a fatura some aos poucos enquanto o formulário está aberto e volta quando ele fecha.
-   */
+  /** Formulários abertos daqui tomam o lugar da fatura em vez de ficar empilhados (#158). */
   private openOver<T, R = unknown>(component: ComponentType<T>, config: MatDialogConfig): MatDialogRef<T, R> {
-    this.dialogRef.addPanelClass('nexo-covered');
-    const ref = this.dialog.open<T, unknown, R>(component, { ...config, backdropClass: 'nexo-backdrop-clear' });
-    // A fatura volta enquanto o formulário sai (uma aparece e a outra some juntas): sem piscar.
-    ref.beforeClosed().subscribe(() => {
+    return openOver<T, R>(this.dialog, this.dialogRef, component, config, () => {
       if (this.viewing()) this.showList();
-      this.dialogRef.removePanelClass('nexo-covered');
     });
-    return ref;
   }
 
   onPurchaseAction(purchase: InvoicePurchase, action: string): void {
