@@ -51,6 +51,8 @@ public class InvoiceService {
     private static final ZoneId BILLING_ZONE = ZoneId.of("America/Sao_Paulo");
     private static final int MAX_STEPS = 600;
     private static final int UPCOMING_COUNT = 2;
+    /** Teto de faturas futuras na lista: 24 parcelas mais folga para mudanças de vencimento. */
+    private static final int UPCOMING_LIMIT = 30;
     private static final int HISTORY_LIMIT = 12;
 
     private final CardInvoiceRepository invoiceRepository;
@@ -220,7 +222,9 @@ public class InvoiceService {
 
         List<Step> steps = new ArrayList<>(chain.size() > HISTORY_LIMIT ? chain.subList(chain.size() - HISTORY_LIMIT, chain.size()) : chain);
         Step next = chain.get(chain.size() - 1);
-        for (int i = 0; i < UPCOMING_COUNT; i++) {
+        // Pelo menos 2 faturas futuras; com compra parcelada, até a fatura da última parcela (#157)
+        LocalDate last = invoiceRepository.findLastPurchaseDate(userId, accountId);
+        for (int i = 0; i < UPCOMING_LIMIT && (i < UPCOMING_COUNT || (last != null && !last.isBefore(next.closing()))); i++) {
             next = forward(card, next);
             steps.add(next);
         }
