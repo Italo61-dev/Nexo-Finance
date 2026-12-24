@@ -6,6 +6,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Subject, of, throwError } from 'rxjs';
 import { CategoriesComponent } from './categories.component';
+import { CdkDragDrop } from '@angular/cdk/drag-drop';
 import { CategoryService } from '../../core/services/category.service';
 import { AuthService } from '../../core/services/auth.service';
 import { Category, Subcategory } from '../../core/models/category.models';
@@ -38,7 +39,8 @@ describe('CategoriesComponent', () => {
     categoryServiceSpy = jasmine.createSpyObj<CategoryService>('CategoryService', [
       'getCategories', 'getSubcategories', 'getArchivedSubcategories', 'getSuggestions', 'useSuggestion',
       'createCategory', 'updateCategory', 'archiveCategory', 'restoreCategory', 'deleteCategoryPermanently',
-      'createSubcategory', 'updateSubcategory', 'archiveSubcategory', 'restoreSubcategory', 'deleteSubcategoryPermanently'
+      'createSubcategory', 'updateSubcategory', 'archiveSubcategory', 'restoreSubcategory', 'deleteSubcategoryPermanently',
+      'reorderCategories', 'reorderSubcategories'
     ]);
     authServiceSpy = jasmine.createSpyObj<AuthService>('AuthService', ['logout']);
     dialogSpy = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
@@ -82,6 +84,47 @@ describe('CategoriesComponent', () => {
     expect(component.archivedSubcategories().map(s => s.name)).toEqual(['Banho e tosa']);
     expect(categoryServiceSpy.getSubcategories).not.toHaveBeenCalledWith(1);
     expect(component.archivedCount()).toBe(2);
+  });
+
+  describe('ordem arrastando (#160)', () => {
+    const drop = (previousIndex: number, currentIndex: number) => ({ previousIndex, currentIndex }) as CdkDragDrop<unknown>;
+
+    it('segue a ordem salva; as sem ordem vão para o fim, por nome', () => {
+      component.categories.set([]);
+      (component as unknown as { applyActive: (d: unknown) => void }).applyActive({
+        categories: [{ ...freelance }, { ...pets, sortPosition: 0 }], subcategories: {}
+      });
+      expect(component.customList().map(c => c.name)).toEqual(['Pets', 'Freelance']);
+    });
+
+    it('soltar em outra posição mostra na hora e salva', () => {
+      categoryServiceSpy.reorderCategories.and.returnValue(of(void 0));
+      component.onCategoryDrop(drop(0, 1));
+      expect(component.customList().map(c => c.name)).toEqual(['Pets', 'Freelance']);
+      expect(categoryServiceSpy.reorderCategories).toHaveBeenCalledWith([11, 12]);
+    });
+
+    it('se o servidor recusar, volta para a ordem de antes e avisa', () => {
+      categoryServiceSpy.reorderCategories.and.returnValue(throwError(() => new HttpErrorResponse({ status: 400 })));
+      component.onCategoryDrop(drop(0, 1));
+      expect(component.customList().map(c => c.name)).toEqual(['Freelance', 'Pets']);
+      expect(snackBarSpy.open).toHaveBeenCalled();
+    });
+
+    it('subcategorias mudam de ordem dentro da categoria', () => {
+      const extra: Subcategory = { ...racao, id: 23, name: 'Veterinário' };
+      component.subcategories.set({ 11: [racao, extra] });
+      categoryServiceSpy.reorderSubcategories.and.returnValue(of(void 0));
+      component.onSubcategoryDrop(pets, drop(0, 1));
+      expect(component.subcategoriesOf(pets).map(s => s.name)).toEqual(['Veterinário', 'Ração']);
+      expect(categoryServiceSpy.reorderSubcategories).toHaveBeenCalledWith(11, [23, 21]);
+    });
+
+    it('com busca ou filtro não reordena', () => {
+      expect(component.canReorder()).toBeTrue();
+      component.typeFilter.set('INCOME');
+      expect(component.canReorder()).toBeFalse();
+    });
   });
 
   it('com categorias próprias, cada sugestão tem o botão Usar e vira categoria sua', () => {

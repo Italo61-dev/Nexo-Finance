@@ -5,8 +5,10 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { of, NEVER } from 'rxjs';
-import { TransactionsComponent } from './transactions.component';
+import { of, NEVER, throwError } from 'rxjs';
+import { CdkDragDrop } from '@angular/cdk/drag-drop';
+import { HttpErrorResponse } from '@angular/common/http';
+import { DayGroup, TransactionsComponent } from './transactions.component';
 import { TransactionFormDialogComponent, TransactionFormDialogData } from './transaction-form-dialog.component';
 import { TransferService } from '../../core/services/transfer.service';
 import { AccountTransfer } from '../../core/models/transfer.models';
@@ -50,7 +52,7 @@ describe('TransactionsComponent', () => {
   beforeEach(() => {
     jasmine.clock().install();
     jasmine.clock().mockDate(new Date(2026, 11, 17, 9, 0));
-    txSpy = jasmine.createSpyObj<TransactionService>('TransactionService', ['getMonth', 'create', 'update', 'cancel']);
+    txSpy = jasmine.createSpyObj<TransactionService>('TransactionService', ['getMonth', 'create', 'update', 'cancel', 'reorderDay']);
     txSpy.getMonth.and.returnValue(of([salary, rent, market, light, canceled]));
     const categorySpy = jasmine.createSpyObj<CategoryService>('CategoryService', ['getCategories']);
     categorySpy.getCategories.and.returnValue(of([]));
@@ -102,6 +104,40 @@ describe('TransactionsComponent', () => {
   it('agrupa por dia, do mais recente para o mais antigo', () => {
     expect(component.groups().map(g => g.date)).toEqual(['2026-12-15', '2026-12-10', '2026-12-05']);
     expect(component.groups()[1].total).toBeCloseTo(-2112.45, 2);
+  });
+
+  describe('ordem dentro do dia (#160)', () => {
+    const drop = (previousIndex: number, currentIndex: number) => ({ previousIndex, currentIndex }) as CdkDragDrop<DayGroup>;
+    const day10 = () => component.groups().find(g => g.date === '2026-12-10')!;
+
+    it('sem ordem escolhida, o mais novo vem antes; com ordem, segue a posição salva', () => {
+      expect(day10().items.map(t => t.id)).toEqual([3, 2]);
+      component.transactions.update(list => list.map(t =>
+        t.id === 2 ? { ...t, dayPosition: 0 } : t.id === 3 ? { ...t, dayPosition: 1 } : t));
+      expect(day10().items.map(t => t.id)).toEqual([2, 3]);
+    });
+
+    it('soltar em outra posição mostra na hora e salva a ordem do dia', () => {
+      txSpy.reorderDay.and.returnValue(of(void 0));
+      component.onDrop(day10(), drop(0, 1));
+      expect(day10().items.map(t => t.id)).toEqual([2, 3]);
+      expect(txSpy.reorderDay).toHaveBeenCalledWith('2026-12-10', [2, 3]);
+    });
+
+    it('se o servidor recusar, volta para a ordem de antes e avisa', () => {
+      txSpy.reorderDay.and.returnValue(throwError(() => new HttpErrorResponse({ status: 400 })));
+      component.onDrop(day10(), drop(0, 1));
+      expect(day10().items.map(t => t.id)).toEqual([3, 2]);
+      expect(snackSpy.open).toHaveBeenCalled();
+    });
+
+    it('soltar no mesmo lugar não chama o servidor; com busca ou filtro não reordena', () => {
+      component.onDrop(day10(), drop(1, 1));
+      expect(txSpy.reorderDay).not.toHaveBeenCalled();
+      expect(component.canReorder()).toBeTrue();
+      component.typeFilter.set('EXPENSE');
+      expect(component.canReorder()).toBeFalse();
+    });
   });
 
   it('mostra a fatura nas compras no cartão e "A pagar" nas pendentes', () => {

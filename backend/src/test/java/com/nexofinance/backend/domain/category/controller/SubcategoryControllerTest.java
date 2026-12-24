@@ -92,7 +92,7 @@ class SubcategoryControllerTest {
     void shouldUpdateSubcategorySuccessfully() throws Exception {
         SubcategoryRequestDTO requestDTO = new SubcategoryRequestDTO("New Sub Name");
         SubcategoryResponseDTO responseDTO = new SubcategoryResponseDTO(
-                50L, 10L, "New Sub Name", true, LocalDateTime.now(), LocalDateTime.now()
+                50L, 10L, "New Sub Name", true, LocalDateTime.now(), LocalDateTime.now(), null
         );
 
         when(subcategoryService.updateSubcategory(eq(50L), any(SubcategoryRequestDTO.class), eq(1L)))

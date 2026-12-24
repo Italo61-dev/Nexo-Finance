@@ -44,6 +44,33 @@ public class SubcategoryService {
                 .toList();
     }
 
+    /** Guarda a ordem escolhida para as subcategorias de uma categoria (#160). */
+    @Transactional
+    public void reorderSubcategories(Long categoryId, List<Long> ids, Long userId) {
+        Category category = categoryRepository.findById(categoryId)
+                .orElseThrow(() -> new CategoryNotFoundException(categoryId));
+        if (category.isGlobal() || !category.getUser().getId().equals(userId)) {
+            throw new CategoryNotFoundException(categoryId);
+        }
+        if (new java.util.HashSet<>(ids).size() != ids.size()) {
+            throw new IllegalArgumentException("A lista tem subcategorias repetidas.");
+        }
+        java.util.Map<Long, Subcategory> byId = new java.util.HashMap<>();
+        subcategoryRepository.findAllById(ids).forEach(s -> byId.put(s.getId(), s));
+        for (Long id : ids) {
+            Subcategory subcategory = byId.get(id);
+            if (subcategory == null || !subcategory.getCategory().getUser().getId().equals(userId)) {
+                throw new SubcategoryNotFoundException(id);
+            }
+            if (!subcategory.getCategory().getId().equals(categoryId)) {
+                throw new IllegalArgumentException("Só dá para reordenar subcategorias da mesma categoria.");
+            }
+        }
+        for (int position = 0; position < ids.size(); position++) {
+            byId.get(ids.get(position)).setSortPosition(position);
+        }
+    }
+
     @Transactional
     public SubcategoryResponseDTO createSubcategory(Long categoryId, SubcategoryRequestDTO dto, Long userId) {
         Category category = categoryRepository.findById(categoryId)

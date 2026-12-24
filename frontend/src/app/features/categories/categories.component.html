@@ -117,9 +117,12 @@
             }
           </div>
         } @else {
-          <ul class="list-card" role="list">
+          <!-- Arrastar muda a ordem das categorias (#160) -->
+          <ul class="list-card" role="list" cdkDropList cdkDropListLockAxis="y"
+              [cdkDropListDisabled]="!canReorder() || customList().length < 2" (cdkDropListDropped)="onCategoryDrop($event)">
             @for (category of customList(); track category.id) {
-              <li class="list-item">
+              <li class="list-item" cdkDrag [cdkDragStartDelay]="dragDelay" (cdkDragStarted)="onDragStarted()" (cdkDragEnded)="onDragEnded()">
+                <div class="drag-placeholder" *cdkDragPlaceholder></div>
                 <nexo-swipe-row [actions]="activeActions" [label]="category.name" (action)="onCategoryAction(category, $event)">
                   <button
                     type="button"
@@ -128,6 +131,12 @@
                     [attr.aria-controls]="'subs-' + category.id"
                     (click)="toggleExpanded(category)"
                   >
+                    @if (!touchScreen && canReorder() && customList().length > 1) {
+                      <span class="drag-handle" cdkDragHandle aria-hidden="true" title="Arraste para mudar a ordem"
+                            (pointerdown)="$event.stopPropagation()">
+                        <mat-icon>drag_indicator</mat-icon>
+                      </span>
+                    }
                     <span class="avatar" [class.income]="category.type === 'INCOME'" aria-hidden="true">
                       <mat-icon>{{ category.type === 'INCOME' ? 'trending_up' : 'trending_down' }}</mat-icon>
                     </span>
@@ -141,14 +150,29 @@
 
                 @if (expandedId() === category.id) {
                   <div class="subs" [id]="'subs-' + category.id">
-                    @for (sub of subcategoriesOf(category); track sub.id) {
-                      <nexo-swipe-row [actions]="activeActions" [label]="sub.name" (action)="onSubcategoryAction(category, sub, $event)">
-                        <div class="sub-row">
-                          <span class="sub-dot" aria-hidden="true"></span>
-                          <span class="sub-name">{{ sub.name }}</span>
+                    <!-- Subcategorias só mudam de ordem dentro da própria categoria -->
+                    <div class="sub-list" cdkDropList cdkDropListLockAxis="y"
+                         [cdkDropListDisabled]="!canReorder() || subcategoriesOf(category).length < 2"
+                         (cdkDropListDropped)="onSubcategoryDrop(category, $event)">
+                      @for (sub of subcategoriesOf(category); track sub.id) {
+                        <div class="sub-item" cdkDrag [cdkDragStartDelay]="dragDelay" (cdkDragStarted)="onDragStarted()">
+                          <div class="drag-placeholder sub" *cdkDragPlaceholder></div>
+                          <nexo-swipe-row [actions]="activeActions" [label]="sub.name" (action)="onSubcategoryAction(category, sub, $event)">
+                            <div class="sub-row">
+                              @if (!touchScreen && canReorder() && subcategoriesOf(category).length > 1) {
+                                <span class="drag-handle" cdkDragHandle aria-hidden="true" title="Arraste para mudar a ordem"
+                                      (pointerdown)="$event.stopPropagation()">
+                                  <mat-icon>drag_indicator</mat-icon>
+                                </span>
+                              } @else {
+                                <span class="sub-dot" aria-hidden="true"></span>
+                              }
+                              <span class="sub-name">{{ sub.name }}</span>
+                            </div>
+                          </nexo-swipe-row>
                         </div>
-                      </nexo-swipe-row>
-                    }
+                      }
+                    </div>
                     <button type="button" class="add-sub" (click)="openCreateSubcategory(category)">
                       <mat-icon>add</mat-icon>
                       Adicionar subcategoria
@@ -162,6 +186,12 @@
             <mat-icon aria-hidden="true">swipe_left</mat-icon>
             Deslize um item para a esquerda para editar, arquivar ou excluir.
           </p>
+          @if (canReorder()) {
+            <p class="hint">
+              <mat-icon aria-hidden="true">touch_app</mat-icon>
+              Segure um item e arraste para mudar a ordem.
+            </p>
+          }
         }
       </section>
 

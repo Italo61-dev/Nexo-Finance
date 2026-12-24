@@ -10,7 +10,9 @@ public record SubcategoryResponseDTO(
         String name,
         boolean active,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        /** Posição escolhida dentro da categoria (#160); nulo quando não foi reordenada. */
+        Integer sortPosition
 ) {
     public static SubcategoryResponseDTO fromEntity(Subcategory subcategory) {
         return new SubcategoryResponseDTO(
@@ -19,7 +21,8 @@ public record SubcategoryResponseDTO(
                 subcategory.getName(),
                 Boolean.TRUE.equals(subcategory.getActive()),
                 subcategory.getCreatedAt(),
-                subcategory.getUpdatedAt()
+                subcategory.getUpdatedAt(),
+                subcategory.getSortPosition()
         );
     }
 }

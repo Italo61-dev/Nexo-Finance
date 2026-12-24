@@ -45,6 +45,10 @@ public class Subcategory {
     @Column(name = "ACTIVE", nullable = false)
     private Boolean active = true;
 
+    /** Posição escolhida pela pessoa na lista (#160); nulo vai para o fim, por nome. */
+    @Column(name = "SORT_POSITION")
+    private Integer sortPosition;
+
     @Column(name = "CREATED_AT", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

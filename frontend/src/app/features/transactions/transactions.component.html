@@ -101,11 +101,25 @@
             <span>{{ group.label }}</span>
             <span class="day-total" [class.negative]="group.total < 0">{{ group.total < 0 ? '−' : '+' }} {{ money(group.total < 0 ? -group.total : group.total) }}</span>
           </h2>
-          <ul class="list-card" role="list">
+          <!-- Cada dia é uma lista própria: só dá para soltar dentro do mesmo dia (#160) -->
+          <ul class="list-card" role="list" cdkDropList cdkDropListLockAxis="y" [cdkDropListData]="group"
+              [cdkDropListDisabled]="!canReorder() || group.items.length < 2" (cdkDropListDropped)="onDrop(group, $event)">
             @for (transaction of group.items; track transaction.id; let firstItem = $first) {
-              <li class="list-item">
+              <li class="list-item" cdkDrag [cdkDragStartDelay]="dragDelay" (cdkDragStarted)="onDragStarted()">
+                <div class="drag-placeholder" *cdkDragPlaceholder></div>
                 <nexo-swipe-row [actions]="actionsFor(transaction)" [label]="transaction.description" [hint]="firstGroup && firstItem" (action)="onAction(transaction, $event)">
                   <div class="row static">
+                    @if (!touchScreen && canReorder()) {
+                      @if (group.items.length > 1) {
+                        <span class="drag-handle" cdkDragHandle (pointerdown)="$event.stopPropagation()"
+                              [attr.aria-label]="'Arrastar ' + transaction.description" title="Arraste para mudar a ordem">
+                          <mat-icon aria-hidden="true">drag_indicator</mat-icon>
+                        </span>
+                      } @else {
+                        <!-- Sozinho no dia: nada para reordenar, só mantém o alinhamento -->
+                        <span class="drag-handle spacer" aria-hidden="true"></span>
+                      }
+                    }
                     <span class="avatar tx" [attr.data-kind]="isRefund(transaction) ? 'REFUND' : isCardPurchase(transaction) ? 'CARD' : transaction.type" aria-hidden="true">
                       <mat-icon>{{ isRefund(transaction) ? 'undo' : isCardPurchase(transaction) ? 'credit_card' : transaction.type === 'EXPENSE' ? 'south_east' : 'north_east' }}</mat-icon>
                     </span>
@@ -149,6 +163,12 @@
         <mat-icon aria-hidden="true">swipe_left</mat-icon>
         Deslize um lançamento para a esquerda para editar, marcar como pago, estornar ou excluir.
       </p>
+      @if (canReorder()) {
+        <p class="hint">
+          <mat-icon aria-hidden="true">touch_app</mat-icon>
+          Segure um lançamento e arraste para mudar a ordem dentro do dia.
+        </p>
+      }
     }
   </main>
 

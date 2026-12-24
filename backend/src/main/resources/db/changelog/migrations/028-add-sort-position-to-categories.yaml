@@ -1,0 +1,20 @@
+databaseChangeLog:
+  - changeSet:
+      id: 028-add-sort-position-to-categories
+      author: italo
+      comment: "Ordem escolhida pela pessoa para as categorias e as subcategorias (Issue #160)."
+      changes:
+        - addColumn:
+            tableName: CATEGORIES
+            columns:
+              - column:
+                  name: SORT_POSITION
+                  type: INTEGER
+                  remarks: "Posição na lista (0 = primeira). Nulo: sem ordem escolhida, vai para o fim, por nome."
+        - addColumn:
+            tableName: SUBCATEGORIES
+            columns:
+              - column:
+                  name: SORT_POSITION
+                  type: INTEGER
+                  remarks: "Posição dentro da categoria (0 = primeira). Nulo: vai para o fim, por nome."

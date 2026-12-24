@@ -1,0 +1,13 @@
+databaseChangeLog:
+  - changeSet:
+      id: 027-add-day-position-to-transactions
+      author: italo
+      comment: "Ordem escolhida pela pessoa para os lançamentos de um mesmo dia (Issue #160)."
+      changes:
+        - addColumn:
+            tableName: TRANSACTIONS
+            columns:
+              - column:
+                  name: DAY_POSITION
+                  type: INTEGER
+                  remarks: "Posição dentro do dia (0 = primeiro). Nulo: sem ordem escolhida, o mais novo vem antes."

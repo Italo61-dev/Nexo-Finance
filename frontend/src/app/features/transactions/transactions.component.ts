@@ -6,6 +6,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { forkJoin } from 'rxjs';
+import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDragPlaceholder, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import { AuthService } from '../../core/services/auth.service';
 import { AccountService } from '../../core/services/account.service';
 import { CategoryService } from '../../core/services/category.service';
@@ -14,7 +15,7 @@ import { BudgetAlertStore, alertMessage } from '../../core/services/budget-alert
 import { DueAlertStore } from '../../core/services/due-alert.store';
 import { FinancialAccount } from '../../core/models/account.models';
 import { Category } from '../../core/models/category.models';
-import { Transaction, TransactionType, expenseValue, installmentLabel, isRefund, isStandaloneRefund, refundLabel, refundableAmount, toTransactionRequest } from '../../core/models/transaction.models';
+import { Transaction, TransactionType, compareWithinDay, expenseValue, installmentLabel, isRefund, isStandaloneRefund, refundLabel, refundableAmount, toTransactionRequest } from '../../core/models/transaction.models';
 import { formatCurrency, isoDate, longDay, monthLabel, monthName } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
@@ -56,7 +57,7 @@ const REMOVE: SwipeAction = { id: 'delete', label: 'Excluir', icon: 'delete', to
 @Component({
   selector: 'app-transactions',
   standalone: true,
-  imports: [MatIconModule, MatButtonModule, MatSnackBarModule, MatDialogModule, EmptyStateComponent, SkeletonLoaderComponent, SwipeRowComponent, MonthSwitchComponent],
+  imports: [MatIconModule, MatButtonModule, MatSnackBarModule, MatDialogModule, EmptyStateComponent, SkeletonLoaderComponent, SwipeRowComponent, MonthSwitchComponent, CdkDropList, CdkDrag, CdkDragHandle, CdkDragPlaceholder],
   templateUrl: './transactions.component.html',
   styleUrl: './transactions.component.scss'
 })
@@ -141,10 +142,18 @@ export class TransactionsComponent implements OnInit {
         date,
         label: this.dayLabel(date),
         total: items.reduce((sum, t) => sum + (t.type === 'INCOME' ? Number(t.amount) : -expenseValue(t)), 0),
-        items: [...items].sort((a, b) => b.id - a.id),
+        items: [...items].sort(compareWithinDay),
         transfers: [...transfers].sort((a, b) => b.id - a.id)
       }));
   });
+
+  /** Tela de toque: segura a linha e arrasta; com mouse, arrasta pela alça (#160). */
+  readonly touchScreen = typeof window !== 'undefined' && !!window.matchMedia
+    && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+  /** Segurar antes de arrastar no toque, para não brigar com o deslizar das ações nem com a rolagem. */
+  readonly dragDelay = { touch: 400, mouse: 0 };
+  /** Com busca ou filtro a lista do dia está incompleta: reordenar só com tudo à vista. */
+  readonly canReorder = computed(() => !this.hasActiveFilters());
 
   readonly transferActions = TRANSFER_ACTIONS;
   readonly Number = Number;
@@ -492,6 +501,27 @@ export class TransactionsComponent implements OnInit {
         }
       },
       error: error => this.handleActionError(error)
+    });
+  }
+
+  /** Vibra de leve ao "pegar" a linha no celular. */
+  onDragStarted(): void {
+    if (this.touchScreen) navigator.vibrate?.(15);
+  }
+
+  /** Soltou um lançamento em outra posição do mesmo dia (#160): mostra na hora e guarda no servidor. */
+  onDrop(group: DayGroup, event: CdkDragDrop<DayGroup>): void {
+    if (event.previousIndex === event.currentIndex) return;
+    const ordered = [...group.items];
+    moveItemInArray(ordered, event.previousIndex, event.currentIndex);
+    const positions = new Map(ordered.map((t, index) => [t.id, index]));
+    const before = this.transactions();
+    this.transactions.set(before.map(t => positions.has(t.id) ? { ...t, dayPosition: positions.get(t.id)! } : t));
+    this.transactionService.reorderDay(group.date, ordered.map(t => t.id)).subscribe({
+      error: error => {
+        this.transactions.set(before);
+        this.handleActionError(error);
+      }
     });
   }
 

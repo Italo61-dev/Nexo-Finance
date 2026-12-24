@@ -9,7 +9,7 @@ import java.util.Optional;
 
 public interface SubcategoryRepository extends JpaRepository<Subcategory, Long> {
 
-    @Query("SELECT s FROM Subcategory s WHERE s.category.id = :categoryId AND s.active = true AND s.category.active = true ORDER BY s.name ASC")
+    @Query("SELECT s FROM Subcategory s WHERE s.category.id = :categoryId AND s.active = true AND s.category.active = true ORDER BY CASE WHEN s.sortPosition IS NULL THEN 1 ELSE 0 END, s.sortPosition ASC, s.name ASC")
     List<Subcategory> findActiveByCategoryId(@Param("categoryId") Long categoryId);
 
     @Query("SELECT CASE WHEN COUNT(s) > 0 THEN true ELSE false END FROM Subcategory s WHERE s.category.id = :categoryId AND LOWER(TRIM(s.name)) = LOWER(TRIM(:name))")
