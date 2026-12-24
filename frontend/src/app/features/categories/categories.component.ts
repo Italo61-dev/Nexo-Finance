@@ -7,6 +7,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { Observable, forkJoin, map, of, switchMap } from 'rxjs';
+import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDragPlaceholder, CdkDropList, moveItemInArray } from '@angular/cdk/drag-drop';
 import { CategoryService } from '../../core/services/category.service';
 import { AuthService } from '../../core/services/auth.service';
 import { Category, CategoryType, Subcategory } from '../../core/models/category.models';
@@ -48,7 +49,11 @@ const ARCHIVED_ACTIONS: SwipeAction[] = [
     MatDialogModule,
     EmptyStateComponent,
     SkeletonLoaderComponent,
-    SwipeRowComponent
+    SwipeRowComponent,
+    CdkDropList,
+    CdkDrag,
+    CdkDragHandle,
+    CdkDragPlaceholder
   ],
   templateUrl: './categories.component.html',
   styleUrl: './categories.component.scss'
@@ -160,7 +165,63 @@ export class CategoriesComponent implements OnInit {
     this.typeFilter.set('ALL');
   }
 
+  // ===== Ordem arrastando (#160) =====
+
+  /** Tela de toque: segura a linha e arrasta; com mouse, arrasta pela alça. */
+  readonly touchScreen = typeof window !== 'undefined' && !!window.matchMedia
+    && window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+  /** Segurar antes de arrastar no toque, para não brigar com o deslizar das ações nem com a rolagem. */
+  readonly dragDelay = { touch: 400, mouse: 0 };
+  /** Com busca ou filtro a lista está incompleta: reordenar só com tudo à vista. */
+  readonly canReorder = computed(() => !this.hasActiveFilters());
+  /** Logo depois de soltar, o clique que sobra não abre nem fecha a categoria. */
+  private justDragged = false;
+
+  onDragStarted(): void {
+    if (this.touchScreen) navigator.vibrate?.(15);
+  }
+
+  onDragEnded(): void {
+    this.justDragged = true;
+    setTimeout(() => this.justDragged = false, 300);
+  }
+
+  onCategoryDrop(event: CdkDragDrop<unknown>): void {
+    if (event.previousIndex === event.currentIndex) return;
+    const ordered = [...this.customList()];
+    moveItemInArray(ordered, event.previousIndex, event.currentIndex);
+    const positions = new Map(ordered.map((c, index) => [c.id, index]));
+    const before = this.categories();
+    this.categories.set(this.sortByOrder(before.map(c => positions.has(c.id) ? { ...c, sortPosition: positions.get(c.id)! } : c)));
+    this.categoryService.reorderCategories(ordered.map(c => c.id)).subscribe({
+      error: error => {
+        this.categories.set(before);
+        this.handleReorderError(error);
+      }
+    });
+  }
+
+  onSubcategoryDrop(category: Category, event: CdkDragDrop<unknown>): void {
+    if (event.previousIndex === event.currentIndex) return;
+    const ordered = [...this.subcategoriesOf(category)];
+    moveItemInArray(ordered, event.previousIndex, event.currentIndex);
+    const before = this.subcategories();
+    this.subcategories.set({ ...before, [category.id]: ordered.map((s, index) => ({ ...s, sortPosition: index })) });
+    this.categoryService.reorderSubcategories(category.id, ordered.map(s => s.id)).subscribe({
+      error: error => {
+        this.subcategories.set(before);
+        this.handleReorderError(error);
+      }
+    });
+  }
+
+  private handleReorderError(error: unknown): void {
+    if (this.handleUnauthorized(error)) return;
+    this.notify(resolveHttpErrorMessage(error, 'Não foi possível salvar a nova ordem.'), undefined, undefined, true);
+  }
+
   toggleExpanded(category: Category): void {
+    if (this.justDragged) return;
     this.expandedId.update(current => current === category.id ? null : category.id);
   }
 
@@ -253,7 +314,7 @@ export class CategoriesComponent implements OnInit {
       initialType: prefill?.type ?? (this.typeFilter() === 'INCOME' ? 'INCOME' : 'EXPENSE'),
       save: value => this.categoryService.createCategory({ name: value.name, type: value.type })
     }, created => {
-      this.categories.update(list => this.sortByName([...list, created]));
+      this.categories.update(list => this.sortByOrder([...list, created]));
       this.subcategories.update(current => ({ ...current, [created.id]: [] }));
       this.setView('ACTIVE');
       this.expandedId.set(created.id);
@@ -271,7 +332,7 @@ export class CategoriesComponent implements OnInit {
       initialType: category.type,
       save: value => this.categoryService.updateCategory(category.id, { name: value.name, type: value.type })
     }, updated => {
-      this.categories.update(list => this.sortByName(list.map(item => item.id === updated.id ? updated : item)));
+      this.categories.update(list => this.sortByOrder(list.map(item => item.id === updated.id ? updated : item)));
       this.notify(`Categoria "${updated.name}" atualizada.`);
       this.refreshSuggestions();
     });
@@ -296,8 +357,8 @@ export class CategoriesComponent implements OnInit {
     ).subscribe({
       next: ({ restored, subs }) => {
         this.archivedCategories.update(list => list.filter(item => item.id !== restored.id));
-        this.categories.update(list => this.sortByName([...list.filter(item => item.id !== restored.id), restored]));
-        this.subcategories.update(current => ({ ...current, [restored.id]: this.sortByName(subs) }));
+        this.categories.update(list => this.sortByOrder([...list.filter(item => item.id !== restored.id), restored]));
+        this.subcategories.update(current => ({ ...current, [restored.id]: this.sortByOrder(subs) }));
         this.notify(`"${restored.name}" foi restaurada.`);
       },
       error: error => this.handleActionError(error)
@@ -346,7 +407,7 @@ export class CategoriesComponent implements OnInit {
     }, created => {
       this.subcategories.update(current => ({
         ...current,
-        [category.id]: this.sortByName([...(current[category.id] ?? []), created])
+        [category.id]: this.sortByOrder([...(current[category.id] ?? []), created])
       }));
       this.notify(`Subcategoria "${created.name}" criada.`);
     });
@@ -383,7 +444,7 @@ export class CategoriesComponent implements OnInit {
         this.archivedSubcategories.update(list => list.filter(item => item.id !== restored.id));
         this.subcategories.update(current => ({
           ...current,
-          [restored.categoryId]: this.sortByName([...(current[restored.categoryId] ?? []).filter(item => item.id !== restored.id), restored])
+          [restored.categoryId]: this.sortByOrder([...(current[restored.categoryId] ?? []).filter(item => item.id !== restored.id), restored])
         }));
         this.notify(`"${restored.name}" foi restaurada.`);
       },
@@ -417,7 +478,7 @@ export class CategoriesComponent implements OnInit {
         return forkJoin(customs.map(category => this.categoryService.getSubcategories(category.id))).pipe(
           map(lists => {
             const subcategories: Record<number, Subcategory[]> = {};
-            customs.forEach((category, index) => subcategories[category.id] = this.sortByName(lists[index]));
+            customs.forEach((category, index) => subcategories[category.id] = this.sortByOrder(lists[index]));
             return { categories, subcategories };
           })
         );
@@ -433,7 +494,7 @@ export class CategoriesComponent implements OnInit {
   }
 
   private applyActive(data: { categories: Category[]; subcategories: Record<number, Subcategory[]> }): void {
-    this.categories.set(this.sortByName(data.categories));
+    this.categories.set(this.sortByOrder(data.categories));
     this.subcategories.set(data.subcategories);
   }
 
@@ -453,7 +514,7 @@ export class CategoriesComponent implements OnInit {
 
   private addOwnCategories(created: Category[]): void {
     const ids = new Set(created.map(c => c.id));
-    this.categories.update(list => this.sortByName([...list.filter(c => !ids.has(c.id)), ...created]));
+    this.categories.update(list => this.sortByOrder([...list.filter(c => !ids.has(c.id)), ...created]));
     this.subcategories.update(current => {
       const next = { ...current };
       for (const c of created) next[c.id] = next[c.id] ?? [];
@@ -565,6 +626,20 @@ export class CategoriesComponent implements OnInit {
     this.authService.logout();
     this.notify('Sua sessão expirou. Entre novamente para continuar.', undefined, undefined, true);
     this.router.navigate(['/login']);
+  }
+
+  /** Ordem escolhida arrastando (#160); as sem ordem vão para o fim, por nome. */
+  private sortByOrder<T extends { name: string; sortPosition?: number | null }>(items: T[]): T[] {
+    return [...items].sort((a, b) => {
+      const pa = a.sortPosition ?? null;
+      const pb = b.sortPosition ?? null;
+      if (pa !== pb) {
+        if (pa === null) return 1;
+        if (pb === null) return -1;
+        return pa - pb;
+      }
+      return a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' });
+    });
   }
 
   private sortByName<T extends { name: string }>(items: T[]): T[] {

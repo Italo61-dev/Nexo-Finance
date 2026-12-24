@@ -66,6 +66,16 @@ export class CategoryService {
     return this.http.delete<void>(`${this.categoriesUrl}/${id}/permanent`);
   }
 
+  /** Guarda a nova ordem das categorias (#160): o primeiro id fica em cima. */
+  reorderCategories(ids: number[]): Observable<void> {
+    return this.http.put<void>(`${this.categoriesUrl}/order`, { ids });
+  }
+
+  /** Guarda a nova ordem das subcategorias de uma categoria (#160). */
+  reorderSubcategories(categoryId: number, ids: number[]): Observable<void> {
+    return this.http.put<void>(`${this.categoriesUrl}/${categoryId}/subcategories/order`, { ids });
+  }
+
   getSubcategories(categoryId: number): Observable<Subcategory[]> {
     return this.http.get<Subcategory[]>(`${this.categoriesUrl}/${categoryId}/subcategories`);
   }

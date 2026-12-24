@@ -223,6 +223,25 @@ public class CategoryService {
         log.info("Private category ID {} permanently deleted by user {}", id, userId);
     }
 
+    /** Guarda a ordem escolhida para as categorias da pessoa (#160). */
+    @Transactional
+    public void reorderCategories(List<Long> ids, Long userId) {
+        if (new java.util.HashSet<>(ids).size() != ids.size()) {
+            throw new IllegalArgumentException("A lista tem categorias repetidas.");
+        }
+        java.util.Map<Long, Category> byId = new java.util.HashMap<>();
+        categoryRepository.findAllById(ids).forEach(c -> byId.put(c.getId(), c));
+        for (Long id : ids) {
+            Category category = byId.get(id);
+            if (category == null || category.isGlobal() || !category.getUser().getId().equals(userId)) {
+                throw new CategoryNotFoundException(id);
+            }
+        }
+        for (int position = 0; position < ids.size(); position++) {
+            byId.get(ids.get(position)).setSortPosition(position);
+        }
+    }
+
     private Category findOwnedPrivateCategory(Long id, Long userId, String action) {
         Category category = categoryRepository.findById(id)
                 .orElseThrow(() -> new CategoryNotFoundException(id));

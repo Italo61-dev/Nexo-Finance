@@ -32,6 +32,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
             @Param("userId") Long userId
     );
 
+    /** Lançamentos da pessoa com estes ids, para reordenar um dia (#160). */
+    @Query("SELECT t FROM Transaction t WHERE t.user.id = :userId AND t.id IN :ids")
+    List<Transaction> findAllByUserIdAndIdIn(@Param("userId") Long userId, @Param("ids") java.util.Collection<Long> ids);
+
     @Query("""
             SELECT t FROM Transaction t
             JOIN FETCH t.category c

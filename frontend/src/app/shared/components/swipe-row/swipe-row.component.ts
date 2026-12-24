@@ -107,7 +107,9 @@ const DIRECTION_LOCK_THRESHOLD = 8;
         @if (actions().length && !disabled()) {
           <!-- Computador: ações direto na linha, aparecem ao passar o mouse -->
           @if (hoverActions()) {
+          <!-- Faixa que cobre o lado direito da linha (valor, selos), com as ações numa pílula -->
           <div class="inline-actions" role="group" [attr.aria-label]="'Ações de ' + label()">
+            <div class="inline-pill">
             @for (action of actions(); track action.id) {
               <button
                 type="button"
@@ -121,6 +123,7 @@ const DIRECTION_LOCK_THRESHOLD = 8;
                 <mat-icon>{{ action.icon }}</mat-icon>
               </button>
             }
+            </div>
           </div>
           }
           <button
@@ -145,11 +148,12 @@ const DIRECTION_LOCK_THRESHOLD = 8;
     </div>
   `,
   styles: [`
-    :host { display: block; }
+    /* Cor da linha: quem usa pode trocar com --swipe-row-bg (ex.: subcategorias) */
+    :host { display: block; --swipe-row-bg: var(--nexo-surface); }
     .swipe-row {
       position: relative;
       overflow: hidden;
-      background: var(--nexo-surface);
+      background: var(--swipe-row-bg);
     }
     /* Fechada, a camada de ações fica escondida: sem isso, um fio dela aparece na borda
        quando a largura muda (ex.: abrir ou recolher a barra lateral). Ao fechar, some só
@@ -191,7 +195,7 @@ const DIRECTION_LOCK_THRESHOLD = 8;
       position: relative;
       display: flex;
       align-items: center;
-      background: var(--nexo-surface);
+      background: var(--swipe-row-bg);
       touch-action: pan-y;
       user-select: none;
       transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -218,22 +222,30 @@ const DIRECTION_LOCK_THRESHOLD = 8;
     .more-btn:focus-visible { outline: 2px solid var(--nexo-primary); outline-offset: -2px; }
     .inline-actions {
       position: absolute;
-      top: 50%;
-      right: 12px;
+      top: 0;
+      right: 0;
+      bottom: 0;
       z-index: 1;
       display: none;
       align-items: center;
+      padding: 0 12px 0 40px;
+      /* Esconde o que está embaixo (valor, selos) com uma transição suave, na cor da própria linha */
+      background: linear-gradient(90deg, transparent, var(--swipe-row-bg) 32px);
+      opacity: 0;
+      transition: opacity 0.16s ease;
+      pointer-events: none;
+    }
+    .inline-pill {
+      display: flex;
+      align-items: center;
       gap: 2px;
-      margin-right: 12px;
       padding: 3px;
       border-radius: 12px;
       background: var(--nexo-surface-secondary);
       border: 1px solid var(--nexo-border-subtle);
       box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
-      opacity: 0;
-      transform: translate(6px, -50%);
-      transition: opacity 0.16s ease, transform 0.16s ease;
-      pointer-events: none;
+      transform: translateX(6px);
+      transition: transform 0.16s ease;
     }
     .inline-action {
       display: inline-flex;
@@ -261,8 +273,11 @@ const DIRECTION_LOCK_THRESHOLD = 8;
       .swipe-surface:hover .inline-actions,
       .swipe-surface:focus-within .inline-actions {
         opacity: 1;
-        transform: translate(0, -50%);
         pointer-events: auto;
+      }
+      .swipe-surface:hover .inline-pill,
+      .swipe-surface:focus-within .inline-pill {
+        transform: none;
       }
     }
     /* Em telas de toque o gesto é o caminho principal: o botão fica só para leitores de tela. */

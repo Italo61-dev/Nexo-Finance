@@ -10,6 +10,8 @@ export interface Category {
   active: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Posição escolhida na lista (#160); nulo vai para o fim, por nome. */
+  sortPosition?: number | null;
 }
 
 /** Espelha CategoryRequestDTO da API. */
@@ -26,6 +28,8 @@ export interface Subcategory {
   active: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Posição escolhida dentro da categoria (#160); nulo vai para o fim, por nome. */
+  sortPosition?: number | null;
 }
 
 /** Espelha SubcategoryRequestDTO da API. */

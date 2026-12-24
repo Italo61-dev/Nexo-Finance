@@ -37,6 +37,21 @@ export interface Transaction {
   refund?: boolean;
   /** Repetição que criou este lançamento (#125). */
   recurringTransactionId?: number | null;
+  /** Posição escolhida dentro do dia (#160); nulo quando não foi reordenado. */
+  dayPosition?: number | null;
+}
+
+/**
+ * Ordem dentro de um mesmo dia (#160): primeiro os que a pessoa ainda não ordenou (os mais novos antes),
+ * depois os ordenados, na posição escolhida.
+ */
+export function compareWithinDay(a: Transaction, b: Transaction): number {
+  const pa = a.dayPosition ?? null;
+  const pb = b.dayPosition ?? null;
+  if (pa === null && pb === null) return b.id - a.id;
+  if (pa === null) return -1;
+  if (pb === null) return 1;
+  return pa - pb || b.id - a.id;
 }
 
 /** Estorno de compra no cartão: valor total ou parcial e a data. */

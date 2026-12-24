@@ -82,6 +82,17 @@ public class TransactionController {
         return ResponseEntity.created(location).body(created);
     }
 
+    /** Nova ordem dos lançamentos de um dia (#160). */
+    @PutMapping("/day-order")
+    public ResponseEntity<Void> reorderDay(
+            @Valid @RequestBody com.nexofinance.backend.domain.transaction.dto.DayOrderRequestDTO request,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        User user = resolveCurrentUser(principal);
+        transactionService.reorderDay(request, user.getId());
+        return ResponseEntity.noContent().build();
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<TransactionResponseDTO> updateTransaction(
             @PathVariable Long id,

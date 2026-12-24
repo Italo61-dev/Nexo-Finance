@@ -41,7 +41,9 @@ public record TransactionResponseDTO(
         /** Estorno (ligado a uma compra ou avulso). */
         boolean refund,
         /** Repetição que criou este lançamento (#125); nulo quando não se repete. */
-        Long recurringTransactionId
+        Long recurringTransactionId,
+        /** Posição escolhida dentro do dia (#160); nulo quando não foi reordenado. */
+        Integer dayPosition
 ) {
     public static TransactionResponseDTO fromEntity(Transaction transaction) {
         return fromEntity(transaction, BigDecimal.ZERO);
@@ -75,7 +77,8 @@ public record TransactionResponseDTO(
                 transaction.getInstallmentPurchase() != null ? transaction.getInstallmentPurchase().getTotalAmount() : null,
                 transaction.getInstallmentPurchase() != null ? transaction.getInstallmentPurchase().getPurchaseDate() : null,
                 transaction.isRefund(),
-                transaction.getRecurringTransaction() != null ? transaction.getRecurringTransaction().getId() : null
+                transaction.getRecurringTransaction() != null ? transaction.getRecurringTransaction().getId() : null,
+                transaction.getDayPosition()
         );
     }
 }
