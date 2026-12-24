@@ -37,6 +37,21 @@ export interface Transaction {
   refund?: boolean;
   /** Repetição que criou este lançamento (#125). */
   recurringTransactionId?: number | null;
+  /** Posição escolhida dentro do dia (#160); nulo quando não foi reordenado. */
+  dayPosition?: number | null;
+}
+
+/**
+ * Ordem dentro de um mesmo dia (#160): primeiro os que a pessoa ainda não ordenou (os mais novos antes),
+ * depois os ordenados, na posição escolhida.
+ */
+export function compareWithinDay(a: Transaction, b: Transaction): number {
+  const pa = a.dayPosition ?? null;
+  const pb = b.dayPosition ?? null;
+  if (pa === null && pb === null) return b.id - a.id;
+  if (pa === null) return -1;
+  if (pb === null) return 1;
+  return pa - pb || b.id - a.id;
 }
 
 /** Estorno de compra no cartão: valor total ou parcial e a data. */
@@ -74,6 +89,11 @@ export function refundLabel(transaction: Transaction): string | null {
   return refundableAmount(transaction) <= 0 ? 'Estornada' : 'Estorno parcial';
 }
 
+/** Entrada que conta num mês diferente do da data (#168). */
+export function countsInAnotherMonth(transaction: Pick<Transaction, 'type' | 'referenceDate' | 'planningMonth'>): boolean {
+  return transaction.type === 'INCOME' && transaction.planningMonth !== transaction.referenceDate.slice(0, 7);
+}
+
 /** Espelha TransactionRequestDTO da API. */
 export interface TransactionRequest {
   type: TransactionType;
@@ -90,6 +110,8 @@ export interface TransactionRequest {
   installments?: number | null;
   /** Estorno avulso no cartão (#116). */
   refund?: boolean | null;
+  /** Mês em que a entrada conta (#168). Despesas não enviam: a API decide pela data ou pela fatura. */
+  planningMonth?: string | null;
 }
 
 /** Página do Spring Data. */
@@ -126,6 +148,7 @@ export function toTransactionRequest(transaction: Transaction, changes: Partial<
     financialAccountId: transaction.financialAccountId,
     paymentMethod: transaction.paymentMethod,
     status: transaction.status,
+    ...(transaction.type === 'INCOME' ? { planningMonth: transaction.planningMonth } : {}),
     ...changes
   };
 }

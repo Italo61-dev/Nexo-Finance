@@ -145,6 +145,29 @@ public class CategoryController {
         return ResponseEntity.noContent().build();
     }
 
+    /** Nova ordem das categorias da pessoa (#160). */
+    @PutMapping("/order")
+    public ResponseEntity<Void> reorderCategories(
+            @Valid @RequestBody com.nexofinance.backend.domain.category.dto.OrderRequestDTO request,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        User user = resolveCurrentUser(principal);
+        categoryService.reorderCategories(request.ids(), user.getId());
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Nova ordem das subcategorias de uma categoria (#160). */
+    @PutMapping("/{id}/subcategories/order")
+    public ResponseEntity<Void> reorderSubcategories(
+            @PathVariable Long id,
+            @Valid @RequestBody com.nexofinance.backend.domain.category.dto.OrderRequestDTO request,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        User user = resolveCurrentUser(principal);
+        subcategoryService.reorderSubcategories(id, request.ids(), user.getId());
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/{id}/subcategories")
     public ResponseEntity<List<SubcategoryResponseDTO>> listSubcategories(
             @PathVariable Long id,

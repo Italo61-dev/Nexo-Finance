@@ -30,12 +30,11 @@
   background: var(--nexo-surface-secondary);
   border-top: 1px solid var(--nexo-border-subtle);
 
-  ::ng-deep .swipe-row,
-  ::ng-deep .swipe-surface {
-    background: var(--nexo-surface-secondary);
+  nexo-swipe-row {
+    --swipe-row-bg: var(--nexo-surface-secondary);
   }
 
-  nexo-swipe-row + nexo-swipe-row {
+  .sub-item + .sub-item {
     border-top: 1px solid var(--nexo-border-subtle);
   }
 }
@@ -46,6 +45,15 @@
   gap: 12px;
   min-height: 52px;
   padding: 8px 4px 8px 32px;
+}
+
+/* Alça centrada onde ficava o ponto */
+.sub-row .drag-handle {
+  margin: 0 -5px 0 -7px;
+}
+
+.drag-placeholder.sub {
+  min-height: 52px;
 }
 
 .sub-dot {

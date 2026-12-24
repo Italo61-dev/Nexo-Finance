@@ -5,9 +5,10 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { FinancialAccount } from '../../core/models/account.models';
 import { AccountService } from '../../core/services/account.service';
-import { formatCurrency, parseMoney } from '../../core/utils/date-format.util';
+import { formatCurrency, parseMoney, formatMoneyInput } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
+import { MoneyInputDirective } from '../../shared/directives/money-input.directive';
 
 export interface BalanceDialogData {
   account: FinancialAccount;
@@ -17,7 +18,7 @@ export interface BalanceDialogData {
 @Component({
   selector: 'nexo-balance-dialog',
   standalone: true,
-  imports: [MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
+  imports: [MoneyInputDirective, MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule],
   template: `
     <form class="sheet" (submit)="$event.preventDefault(); save()" novalidate aria-labelledby="balanceTitle">
       <header class="sheet-header">
@@ -34,7 +35,7 @@ export interface BalanceDialogData {
         <span class="label" id="balanceAmountLabel">Quanto tem na conta hoje?</span>
         <label class="amount" [class.negative]="negative()">
           <span class="currency">{{ negative() ? '−R$' : 'R$' }}</span>
-          <input #amountInput type="text" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-labelledby="balanceAmountLabel"
+          <input #amountInput type="text" nexoMoneyInput placeholder="0,00" autocomplete="off" aria-labelledby="balanceAmountLabel"
                  [value]="amountText()" (input)="amountText.set(value($event))" [attr.aria-invalid]="!!amountError()">
         </label>
         <div class="sign" role="group" aria-label="Saldo positivo ou negativo">
@@ -114,7 +115,7 @@ export class BalanceDialogComponent implements OnInit {
   readonly account = this.data.account;
   readonly current = Number(this.account.balance ?? 0);
 
-  readonly amountText = signal(Math.abs(this.current).toFixed(2).replace('.', ','));
+  readonly amountText = signal(formatMoneyInput(Math.abs(this.current)));
   readonly negative = signal(this.current < 0);
   readonly submitted = signal(false);
   readonly saving = signal(false);

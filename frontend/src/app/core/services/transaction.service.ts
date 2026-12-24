@@ -42,6 +42,11 @@ export class TransactionService {
     return this.http.post<Transaction>(`${this.url}/${id}/refunds`, request);
   }
 
+  /** Guarda a nova ordem dos lançamentos de um dia (#160): o primeiro id fica em cima. */
+  reorderDay(referenceDate: string, transactionIds: number[]): Observable<void> {
+    return this.http.put<void>(`${this.url}/day-order`, { referenceDate, transactionIds });
+  }
+
   /** Cancela o lançamento: ele deixa de contar nos totais e nos tetos. */
   cancel(id: number): Observable<void> {
     return this.http.delete<void>(`${this.url}/${id}`);

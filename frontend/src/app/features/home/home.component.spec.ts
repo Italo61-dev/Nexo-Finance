@@ -3,7 +3,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { HomeComponent } from './home.component';
 import { AccountService } from '../../core/services/account.service';
 import { CreditCardService } from '../../core/services/credit-card.service';
@@ -330,6 +330,93 @@ describe('HomeComponent', () => {
     it('se os gráficos falharem, o resto da tela continua', () => {
       setup(accounts(), []);
       expect(text()).not.toContain('Gastos por categoria');
+      expect(text()).toContain('Sua carteira');
+    });
+  });
+
+  describe('trocar de mês (#169)', () => {
+    const tx = (month: string, amount: number, changes: Partial<Transaction> = {}) => ({
+      id: amount, type: 'INCOME', amount, status: 'PAID', financialAccountId: null, planningMonth: month, referenceDate: month + '-05', ...changes
+    } as Transaction);
+    const next = () => (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[aria-label="Próximo mês"]')!;
+    const href = (selector: string) => (fixture.nativeElement as HTMLElement).querySelector(selector)!.getAttribute('href');
+
+    it('recarrega só os painéis do mês; carteira, faturas e próximos meses ficam', () => {
+      report = { month: '2027-01', totalExpense: 0, categories: [], months: emptyMonths };
+      setup([account(1, 'Conta', 'CHECKING')], [], [tx('2026-12', 100)]);
+      txSpy.getMonth.and.returnValue(of([tx('2027-01', 700), tx('2027-01', 50, { type: 'EXPENSE', status: 'PENDING' })]));
+      next().click();
+      fixture.detectChanges();
+      expect(txSpy.getMonth).toHaveBeenCalledWith('2027-01');
+      expect(budgetSpy.getSummary).toHaveBeenCalledWith('2027-01');
+      expect(reportSpy.getOverview).toHaveBeenCalledWith('2027-01');
+      expect(accountSpy.getAccounts).toHaveBeenCalledTimes(1);
+      expect(cardSpy.getCards).toHaveBeenCalledTimes(1);
+      expect(budgetSpy.getCommitments).toHaveBeenCalledTimes(1);
+      expect(component.monthIncome()).toBe(700);
+      expect(text()).toContain('Nenhum teto em janeiro');
+      expect(text()).toContain('Nenhum gasto em janeiro ainda');
+      expect(text()).toContain('6 meses até janeiro');
+      expect(href('.month .link')).toBe('/transactions?month=2027-01');
+      expect(href('.month a.due-row')).toBe('/transactions?month=2027-01');
+      expect(href('.budgets .link')).toBe('/budgets?month=2027-01');
+    });
+
+    it('trocando rápido, só vale a resposta do último mês; até lá o título continua com o mês dos números', () => {
+      setup([account(1, 'Conta', 'CHECKING')], [], [tx('2026-12', 100)]);
+      const jan = new Subject<Transaction[]>();
+      const feb = new Subject<Transaction[]>();
+      txSpy.getMonth.and.callFake(month => month === '2027-01' ? jan : feb);
+      next().click();
+      fixture.detectChanges();
+      next().click();
+      fixture.detectChanges();
+      expect(component.month()).toBe('2027-02');
+      expect(component.monthTitle()).toBe('Dezembro');
+      expect(component.monthIncome()).toBe(100);
+      expect(fixture.nativeElement.querySelector('.panel.month').classList).toContain('busy');
+      feb.next([tx('2027-02', 200)]);
+      feb.complete();
+      jan.next([tx('2027-01', 999)]);
+      jan.complete();
+      fixture.detectChanges();
+      expect(component.monthTitle()).toBe('Fevereiro');
+      expect(component.monthIncome()).toBe(200);
+      expect(fixture.nativeElement.querySelector('.panel.month').classList).not.toContain('busy');
+    });
+
+    it('faturas a pagar só no mês atual', () => {
+      const invoice = { dueDate: '2026-12-20', closingDate: '2026-12-10', remainingAmount: 50, totalAmount: 50, status: 'CLOSED', overdue: false } as CreditCard['nextInvoice'];
+      setup([account(1, 'Roxinho', 'CREDIT_CARD')], [{ ...card(1, 'Roxinho', '2026-12-10', '2026-12-20'), nextInvoice: invoice }]);
+      expect(component.dueInvoices()).not.toBeNull();
+      component.setMonth('2027-01');
+      expect(component.dueInvoices()).toBeNull();
+      expect(component.invoices().length).toBe(1);
+      component.setMonth('2026-12');
+      expect(component.dueInvoices()).not.toBeNull();
+    });
+
+    it('falha nos tetos do mês escolhido: "Tentar de novo" busca o mês certo', () => {
+      setup([account(1, 'Conta', 'CHECKING')], []);
+      budgetSpy.getSummary.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+      component.setMonth('2027-01');
+      fixture.detectChanges();
+      budgetSpy.getSummary.calls.reset();
+      fixture.nativeElement.querySelector('.budgets .ghost-btn').click();
+      expect(budgetSpy.getSummary).toHaveBeenCalledOnceWith('2027-01');
+    });
+
+    it('falha nos lançamentos avisa no painel, sem mostrar zeros, e tenta de novo', () => {
+      setup([account(1, 'Conta', 'CHECKING')], []);
+      txSpy.getMonth.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+      component.setMonth('2027-01');
+      fixture.detectChanges();
+      expect(text()).toContain('Não deu para carregar os lançamentos de janeiro');
+      expect(fixture.nativeElement.querySelector('.month-grid')).toBeNull();
+      txSpy.getMonth.and.returnValue(of([tx('2027-01', 700)]));
+      fixture.nativeElement.querySelector('.month .ghost-btn').click();
+      fixture.detectChanges();
+      expect(component.monthIncome()).toBe(700);
       expect(text()).toContain('Sua carteira');
     });
   });

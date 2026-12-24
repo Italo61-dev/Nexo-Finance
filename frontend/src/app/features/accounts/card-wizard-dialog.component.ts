@@ -25,9 +25,11 @@ import {
   formatMoney,
   monthName,
   parseMoney,
+  formatMoneyInput,
   weekdayDayMonth
 } from '../../core/utils/date-format.util';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
+import { MoneyInputDirective } from '../../shared/directives/money-input.directive';
 
 export interface CardWizardDialogData {
   /** Conta de cartão já existente (editar ou completar). Sem ela, cria conta e cartão juntos. */
@@ -50,7 +52,7 @@ const NICKNAME_MAX = 30;
 @Component({
   selector: 'nexo-card-wizard-dialog',
   standalone: true,
-  imports: [CommonModule, MatDialogModule, MatIconModule, MatProgressSpinnerModule],
+  imports: [MoneyInputDirective, CommonModule, MatDialogModule, MatIconModule, MatProgressSpinnerModule],
   templateUrl: './card-wizard-dialog.component.html',
   styleUrl: './card-wizard-dialog.component.scss'
 })
@@ -73,7 +75,7 @@ export class CardWizardDialogComponent implements OnInit {
   readonly color = signal<CardColor>(this.data.card?.color ?? 'GREEN');
   readonly nickname = signal(this.data.card?.name ?? this.data.initialName ?? '');
   readonly lastFour = signal(this.data.card?.lastFourDigits ?? '');
-  readonly limitText = signal(this.data.card ? this.formatLimitInput(this.data.card.creditLimit) : '');
+  readonly limitText = signal(this.data.card ? formatMoneyInput(this.data.card.creditLimit) : '');
   readonly dueDay = signal<number | null>(this.data.card?.dueDay ?? null);
   readonly closingDays = signal(this.data.card?.closingDaysBeforeDue ?? DEFAULT_CLOSING_DAYS);
 
@@ -196,10 +198,7 @@ export class CardWizardDialogComponent implements OnInit {
   }
 
   onLimit(event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const clean = input.value.replace(/[^\d.,]/g, '');
-    input.value = clean;
-    this.limitText.set(clean);
+    this.limitText.set((event.target as HTMLInputElement).value);
   }
 
   // ===== Etapa 3 =====
@@ -310,10 +309,6 @@ export class CardWizardDialogComponent implements OnInit {
         this.saveError.set(resolveHttpErrorMessage(error));
       }
     });
-  }
-
-  private formatLimitInput(value: number): string {
-    return value.toLocaleString('pt-BR', { minimumFractionDigits: value % 1 ? 2 : 0, maximumFractionDigits: 2 });
   }
 
   private normalize(value: string): string {

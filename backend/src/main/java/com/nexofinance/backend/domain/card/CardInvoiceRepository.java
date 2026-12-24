@@ -32,6 +32,14 @@ public interface CardInvoiceRepository extends JpaRepository<CardInvoice, Long> 
     long countPurchases(@Param("userId") Long userId, @Param("accountId") Long accountId,
                         @Param("fromDate") LocalDate from, @Param("closingDate") LocalDate closing);
 
+    /** Data da última compra ou parcela ainda válida no cartão (#157): até onde a lista de faturas precisa ir. */
+    @Query(value = """
+            SELECT MAX(t.reference_date) FROM transactions t
+            WHERE t.user_id = :userId AND t.financial_account_id = :accountId
+              AND t.type = 'EXPENSE' AND t.transaction_status <> 'CANCELED' AND NOT t.is_refund
+            """, nativeQuery = true)
+    LocalDate findLastPurchaseDate(@Param("userId") Long userId, @Param("accountId") Long accountId);
+
     @Query(value = "SELECT MIN(t.reference_date) FROM transactions t WHERE t.user_id = :userId AND t.financial_account_id = :accountId",
             nativeQuery = true)
     LocalDate findFirstPurchaseDate(@Param("userId") Long userId, @Param("accountId") Long accountId);

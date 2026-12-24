@@ -36,6 +36,25 @@ export function parseMoney(raw: string): number | null {
   return Number.isFinite(number) ? Math.round(number * 100) / 100 : null;
 }
 
+/** Valor para um campo de dinheiro: "1.234,50"; negativo com "-" só se permitido. */
+export function formatMoneyInput(value: number | string | null | undefined): string {
+  const number = Number(value);
+  if (value == null || value === '' || !Number.isFinite(number)) return '';
+  const text = Math.abs(number).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return number < 0 ? `-${text}` : text;
+}
+
+/**
+ * Campo de dinheiro estilo app de banco: fica só com os números e os lê como centavos
+ * ("1234" vira "12,34"). Com allowNegative, um número ímpar de "-" deixa o valor negativo.
+ */
+export function maskMoneyInput(raw: string, allowNegative = false, maxDigits = 11): string {
+  const digits = raw.replace(/\D/g, '').replace(/^0+/, '').slice(0, maxDigits);
+  if (!digits) return '';
+  const negative = allowNegative && (raw.match(/-/g)?.length ?? 0) % 2 === 1;
+  return formatMoneyInput((negative ? -1 : 1) * Number(digits) / 100);
+}
+
 export function formatMoney(value: number): string {
   return value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: value % 1 ? 2 : 0 });
 }

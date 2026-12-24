@@ -6,10 +6,11 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Category } from '../../core/models/category.models';
 import { BudgetDetail } from '../../core/models/budget.models';
 import { BudgetService } from '../../core/services/budget.service';
-import { formatCurrency, monthLabel, parseMoney } from '../../core/utils/date-format.util';
+import { formatCurrency, monthLabel, parseMoney, formatMoneyInput } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { SelectComponent, SelectOption } from '../../shared/components/select/select.component';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
+import { MoneyInputDirective } from '../../shared/directives/money-input.directive';
 
 export interface BudgetFormDialogData {
   month: string;
@@ -31,7 +32,7 @@ const ALERT_PRESETS = [70, 80, 90, 100];
 @Component({
   selector: 'nexo-budget-form-dialog',
   standalone: true,
-  imports: [MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, SelectComponent],
+  imports: [MoneyInputDirective, MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, SelectComponent],
   template: `
     <form class="sheet" (submit)="$event.preventDefault(); save()" novalidate>
       <header class="sheet-header">
@@ -65,7 +66,7 @@ const ALERT_PRESETS = [70, 80, 90, 100];
           <input
             #amountInput
             type="text"
-            inputmode="decimal"
+            nexoMoneyInput
             placeholder="0,00"
             autocomplete="off"
             aria-labelledby="budgetAmountLabel"
@@ -235,7 +236,7 @@ export class BudgetFormDialogComponent implements OnInit {
   private readonly initial = this.data.detail?.budget;
 
   readonly categoryId = signal<number | null>(this.initial?.categoryId ?? this.data.categoryId ?? null);
-  readonly amountText = signal(this.initial ? Number(this.initial.limitAmount).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '');
+  readonly amountText = signal(this.initial ? formatMoneyInput(this.initial.limitAmount) : '');
   readonly alertPercentage = signal<number | null>(this.initial ? Number(this.initial.alertPercentage) : this.data.defaultAlertPercentage);
   readonly saving = signal(false);
   readonly submitted = signal(false);

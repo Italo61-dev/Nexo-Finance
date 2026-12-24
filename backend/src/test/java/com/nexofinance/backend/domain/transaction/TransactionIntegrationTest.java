@@ -353,6 +353,73 @@ class TransactionIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    @DisplayName("Reordena os lançamentos de um dia; não aceita outro dia nem lançamento de outra pessoa (#160)")
+    void shouldReorderTransactionsWithinTheSameDay() throws Exception {
+        LocalDate day = LocalDate.of(2026, 12, 14);
+        TransactionResponseDTO first = createFor(tokenUser1, "Padaria", day, globalFoodCategory.getId(), user1Account.id());
+        TransactionResponseDTO second = createFor(tokenUser1, "Mercado", day, globalFoodCategory.getId(), user1Account.id());
+        TransactionResponseDTO third = createFor(tokenUser1, "Farmácia", day, globalFoodCategory.getId(), user1Account.id());
+        TransactionResponseDTO otherDay = createFor(tokenUser1, "Cinema", day.plusDays(1), globalFoodCategory.getId(), user1Account.id());
+        TransactionResponseDTO otherUser = createFor(tokenUser2, "Privado", day, user2PrivateCategory.getId(), user2Account.id());
+
+        mockMvc.perform(reorder(tokenUser1, day, List.of(second.id(), third.id(), first.id())))
+                .andExpect(status().isNoContent());
+        entityManager.flush();
+        entityManager.clear();
+
+        assertThat(transactionRepository.findById(second.id()).orElseThrow().getDayPosition()).isZero();
+        assertThat(transactionRepository.findById(third.id()).orElseThrow().getDayPosition()).isEqualTo(1);
+        assertThat(transactionRepository.findById(first.id()).orElseThrow().getDayPosition()).isEqualTo(2);
+        mockMvc.perform(get("/api/v1/transactions/" + first.id()).contextPath("/api/v1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenUser1))
+                .andExpect(jsonPath("$.dayPosition").value(2));
+
+        // Outro dia na lista: recusa e não muda nada
+        mockMvc.perform(reorder(tokenUser1, day, List.of(first.id(), otherDay.id())))
+                .andExpect(status().isBadRequest());
+        // Lançamento de outra pessoa: como se não existisse
+        mockMvc.perform(reorder(tokenUser1, day, List.of(otherUser.id(), first.id())))
+                .andExpect(status().isNotFound());
+        // Ids repetidos
+        mockMvc.perform(reorder(tokenUser1, day, List.of(first.id(), first.id())))
+                .andExpect(status().isBadRequest());
+        entityManager.clear();
+        assertThat(transactionRepository.findById(first.id()).orElseThrow().getDayPosition()).isEqualTo(2);
+
+        // Mudou de dia na edição: perde a posição escolhida
+        mockMvc.perform(put("/api/v1/transactions/" + first.id()).contextPath("/api/v1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + tokenUser1)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new TransactionRequestDTO(
+                                TransactionType.EXPENSE, "Padaria", new BigDecimal("10.00"),
+                                day.plusDays(2), null, globalFoodCategory.getId(), null, user1Account.id(), null, null
+                        ))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dayPosition").doesNotExist());
+    }
+
+    private TransactionResponseDTO createFor(String token, String description, LocalDate day, Long categoryId, Long accountId) throws Exception {
+        String body = mockMvc.perform(post("/api/v1/transactions").contextPath("/api/v1")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new TransactionRequestDTO(
+                                TransactionType.EXPENSE, description, new BigDecimal("10.00"),
+                                day, null, categoryId, null, accountId, null, null
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return objectMapper.readValue(body, TransactionResponseDTO.class);
+    }
+
+    private org.springframework.test.web.servlet.RequestBuilder reorder(String token, LocalDate day, List<Long> ids) throws Exception {
+        return put("/api/v1/transactions/day-order").contextPath("/api/v1")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(
+                        new com.nexofinance.backend.domain.transaction.dto.DayOrderRequestDTO(day, ids)));
+    }
+
     private User createUser(String prefix) {
         return userRepository.save(User.builder()
                 .name("Usuário " + prefix)

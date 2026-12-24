@@ -2,7 +2,7 @@ import { DueAlertStore } from '../../core/services/due-alert.store';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { of, throwError } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { InvoicesDialogComponent } from './invoices-dialog.component';
 import { CreditCardService } from '../../core/services/credit-card.service';
@@ -43,7 +43,7 @@ describe('InvoicesDialogComponent', () => {
     cardSpy = jasmine.createSpyObj<CreditCardService>('CreditCardService', ['getInvoices', 'getInvoice', 'payInvoice', 'deletePayment']);
     cardSpy.getInvoices.and.returnValue(of([closed, open, next]));
     cardSpy.getInvoice.and.callFake((_id, month) => of(detailOf([closed, open, next].find(i => i.dueMonth === month)!)));
-    dialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
+    dialogRef = jasmine.createSpyObj('MatDialogRef', ['close', 'addPanelClass', 'removePanelClass']);
     txSpy = jasmine.createSpyObj<TransactionService>('TransactionService', ['cancel']);
     dialogSpy = jasmine.createSpyObj<MatDialog>('MatDialog', ['open']);
     const categorySpy = jasmine.createSpyObj<CategoryService>('CategoryService', ['getCategories']);
@@ -204,18 +204,97 @@ describe('InvoicesDialogComponent', () => {
     expect(text()).toContain('+ R$ 50,00');
     expect(text()).toContain('Estorno parcial');
     expect(text()).toContain('Estorno');
-    const buttons = (fixture.nativeElement as HTMLElement).querySelectorAll('.refund-btn[aria-label^="Estornar"]');
-    expect(buttons.length).toBe(1);
-    expect(buttons[0].getAttribute('aria-label')).toBe('Estornar Mercado');
+    const ids = component.detail()!.purchases.map(p => component.actionsFor(p).map(a => a.id));
+    expect(ids).toEqual([['edit', 'refund'], ['delete-refund']]);
   });
 
   it('"Novo lançamento" abre o formulário já no cartão e recarrega a fatura ao salvar', () => {
-    dialogSpy.open.and.returnValue({ afterClosed: () => of({ id: 50, refund: true }) } as never);
+    dialogSpy.open.and.returnValue({ beforeClosed: () => of(undefined), afterClosed: () => of({ id: 50, refund: true }) } as never);
     const calls = cardSpy.getInvoices.calls.count();
     component.openNewTransaction();
     const data = dialogSpy.open.calls.mostRecent().args[1]!.data as { cardAccountId: number };
     expect(data.cardAccountId).toBe(7);
     expect(cardSpy.getInvoices.calls.count()).toBe(calls + 1);
+  });
+
+  it('deslizar mostra Editar na compra e no estorno avulso, mas não no estorno de uma compra (#158)', () => {
+    const purchase = { id: 9, description: 'Mercado', amount: 200, referenceDate: '2026-11-02', refundedAmount: 200 };
+    const linked = { id: 10, description: 'Estorno: Mercado', amount: 200, referenceDate: '2026-11-05', refundOfId: 9 };
+    const standalone = { id: 12, description: 'Devolução do fone', amount: 30, referenceDate: '2026-11-06', refund: true };
+    expect(component.actionsFor(purchase).map(a => a.id)).toEqual(['edit']);
+    expect(component.actionsFor(linked).map(a => a.id)).toEqual(['delete-refund']);
+    expect(component.actionsFor(standalone).map(a => a.id)).toEqual(['edit', 'delete-refund']);
+  });
+
+  it('as compras da fatura usam o deslizar, com dica só na primeira (#158)', () => {
+    component.detail.set({
+      invoice: closed,
+      purchases: [
+        { id: 9, description: 'Mercado', amount: 200, referenceDate: '2026-11-02' },
+        { id: 11, description: 'Farmácia', amount: 40, referenceDate: '2026-11-03' }
+      ],
+      payments: []
+    });
+    fixture.detectChanges();
+    const rows = (fixture.nativeElement as HTMLElement).querySelectorAll('nexo-swipe-row');
+    expect(rows.length).toBe(2);
+    const swipeLabels = Array.from(rows[0].querySelectorAll('.swipe-action')).map(b => b.textContent!.trim());
+    expect(swipeLabels).toEqual(['editEditar', 'undoEstornar']);
+    // No computador, sem ícones por cima do valor: a setinha indica que a compra abre o detalhe.
+    expect(rows[0].querySelector('.inline-actions')).toBeNull();
+    expect(rows[0].querySelector('.item-chevron')).not.toBeNull();
+  });
+
+  it('editar pela fatura abre o formulário com a compra e recarrega a fatura ao salvar (#158)', () => {
+    dialogSpy.open.and.returnValue({ beforeClosed: () => of(undefined), afterClosed: () => of({ id: 9 }) } as never);
+    const calls = cardSpy.getInvoices.calls.count();
+    const purchase = { id: 9, description: 'Mercado', amount: 200, referenceDate: '2026-11-02', categoryName: 'Alimentação' };
+    component.openEdit(purchase);
+    const data = dialogSpy.open.calls.mostRecent().args[1]!.data as { transaction: { id: number }; cardAccountId?: number };
+    expect(data.transaction.id).toBe(9);
+    expect(data.cardAccountId).toBeUndefined();
+    expect(cardSpy.getInvoices.calls.count()).toBe(calls + 1);
+  });
+
+  it('tocar na compra mostra o detalhe na mesma janela; a seta volta para a fatura (#158)', () => {
+    component.detail.set({
+      invoice: closed,
+      purchases: [{ id: 9, description: 'Mercado', amount: 200, referenceDate: '2026-11-02', categoryName: 'Alimentação' }],
+      payments: []
+    });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('[aria-label="Ver detalhes de Mercado"]')!.click();
+    fixture.detectChanges();
+    expect(dialogSpy.open).not.toHaveBeenCalled();
+    expect(el.querySelector('nexo-purchase-detail')).not.toBeNull();
+    expect(el.querySelector('#invoicesTitle')!.textContent).toContain('Detalhes da compra');
+    expect(el.querySelector('nexo-invoice-tile')).toBeNull();
+
+    el.querySelector<HTMLButtonElement>('[aria-label="Voltar para a fatura"]')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('nexo-purchase-detail')).toBeNull();
+    expect(dialogRef.close).not.toHaveBeenCalled();
+  });
+
+  it('ação no detalhe abre o formulário por cima do detalhe e, ao fechar, volta para a fatura (#158)', () => {
+    const purchase = { id: 9, description: 'Mercado', amount: 200, referenceDate: '2026-11-02' };
+    const closing = new Subject<void>();
+    dialogSpy.open.and.returnValue({ beforeClosed: () => closing, afterClosed: () => of(undefined) } as never);
+    component.openDetail(purchase);
+    component.chooseFromDetail(purchase, 'refund');
+    expect(component.viewing()).toEqual(purchase);
+    closing.next();
+    expect(component.viewing()).toBeNull();
+    expect(dialogRef.removePanelClass).toHaveBeenCalledWith('nexo-covered');
+  });
+
+  it('o formulário toma o lugar da fatura e ela volta quando ele fecha (#158)', () => {
+    dialogSpy.open.and.returnValue({ beforeClosed: () => of(undefined), afterClosed: () => of(undefined) } as never);
+    component.openEdit({ id: 9, description: 'Mercado', amount: 200, referenceDate: '2026-11-02' });
+    expect(dialogRef.addPanelClass).toHaveBeenCalledWith('nexo-covered');
+    expect(dialogSpy.open.calls.mostRecent().args[1]!.backdropClass).toBe('nexo-backdrop-clear');
+    expect(dialogRef.removePanelClass).toHaveBeenCalledWith('nexo-covered');
   });
 
   it('exclui um estorno pela fatura', () => {
@@ -226,7 +305,7 @@ describe('InvoicesDialogComponent', () => {
       payments: []
     });
     fixture.detectChanges();
-    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[aria-label="Excluir estorno Devolução do fone"]')!.click();
+    component.onPurchaseAction(component.detail()!.purchases[0], 'delete-refund');
     expect(txSpy.cancel).toHaveBeenCalledWith(12);
   });
 });

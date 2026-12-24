@@ -103,7 +103,7 @@ class CategoryControllerTest {
     void shouldListCategoriesSuccessfully() throws Exception {
         CategoryResponseDTO dto = new CategoryResponseDTO(
                 10L, null, "Alimentação", CategoryType.EXPENSE, true, true,
-                LocalDateTime.now(), LocalDateTime.now()
+                LocalDateTime.now(), LocalDateTime.now(), null
         );
 
         when(categoryService.listCategories(1L, null)).thenReturn(List.of(dto));
@@ -122,7 +122,7 @@ class CategoryControllerTest {
     void shouldFindCategoryByIdSuccessfully() throws Exception {
         CategoryResponseDTO dto = new CategoryResponseDTO(
                 10L, 1L, "Private Education", CategoryType.EXPENSE, false, true,
-                LocalDateTime.now(), LocalDateTime.now()
+                LocalDateTime.now(), LocalDateTime.now(), null
         );
 
         when(categoryService.findById(10L, 1L)).thenReturn(dto);
@@ -152,7 +152,7 @@ class CategoryControllerTest {
         CategoryRequestDTO requestDTO = new CategoryRequestDTO("Personal Investments", CategoryType.EXPENSE);
         CategoryResponseDTO responseDTO = new CategoryResponseDTO(
                 25L, 1L, "Personal Investments", CategoryType.EXPENSE, false, true,
-                LocalDateTime.now(), LocalDateTime.now()
+                LocalDateTime.now(), LocalDateTime.now(), null
         );
 
         when(categoryService.createCategory(any(CategoryRequestDTO.class), eq(currentUser)))
@@ -224,7 +224,7 @@ class CategoryControllerTest {
         CategoryRequestDTO requestDTO = new CategoryRequestDTO("Updated Name", CategoryType.EXPENSE);
         CategoryResponseDTO responseDTO = new CategoryResponseDTO(
                 15L, 1L, "Updated Name", CategoryType.EXPENSE, false, true,
-                LocalDateTime.now(), LocalDateTime.now()
+                LocalDateTime.now(), LocalDateTime.now(), null
         );
 
         when(categoryService.updateCategory(eq(15L), any(CategoryRequestDTO.class), eq(1L)))
@@ -281,7 +281,7 @@ class CategoryControllerTest {
     @DisplayName("GET /api/v1/categories/{id}/subcategories - Should list subcategories and return 200 OK")
     void shouldListSubcategoriesSuccessfully() throws Exception {
         SubcategoryResponseDTO subDTO = new SubcategoryResponseDTO(
-                50L, 15L, "Fiber Internet", true, LocalDateTime.now(), LocalDateTime.now()
+                50L, 15L, "Fiber Internet", true, LocalDateTime.now(), LocalDateTime.now(), null
         );
 
         when(subcategoryService.listSubcategories(15L, 1L)).thenReturn(List.of(subDTO));
@@ -298,7 +298,7 @@ class CategoryControllerTest {
     void shouldCreateSubcategorySuccessfully() throws Exception {
         SubcategoryRequestDTO requestDTO = new SubcategoryRequestDTO("Fiber Internet");
         SubcategoryResponseDTO responseDTO = new SubcategoryResponseDTO(
-                50L, 15L, "Fiber Internet", true, LocalDateTime.now(), LocalDateTime.now()
+                50L, 15L, "Fiber Internet", true, LocalDateTime.now(), LocalDateTime.now(), null
         );
 
         when(subcategoryService.createSubcategory(eq(15L), any(SubcategoryRequestDTO.class), eq(1L)))

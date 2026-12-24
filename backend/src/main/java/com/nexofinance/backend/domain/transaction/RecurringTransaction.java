@@ -94,6 +94,11 @@ public class RecurringTransaction {
     @Column(name = "GENERATED_UNTIL", length = 7)
     private String generatedUntil;
 
+    /** Entrada que conta no mês anterior ao da data (#168): o salário de janeiro paga dezembro. */
+    @Builder.Default
+    @Column(name = "COUNTS_FOR_PREVIOUS_MONTH", nullable = false)
+    private boolean countsForPreviousMonth = false;
+
     @Builder.Default
     @Column(name = "ACTIVE", nullable = false)
     private boolean active = true;
@@ -107,6 +112,11 @@ public class RecurringTransaction {
     /** Data da ocorrência num mês: o dia escolhido, ou o último dia se o mês for mais curto. */
     public LocalDate dateIn(YearMonth month) {
         return month.atDay(Math.min(dayOfMonth, month.lengthOfMonth()));
+    }
+
+    /** Mês em que a ocorrência conta: o da data, ou o anterior se a pessoa escolheu assim. */
+    public YearMonth planningMonthFor(YearMonth month) {
+        return countsForPreviousMonth ? month.minusMonths(1) : month;
     }
 
     @PrePersist

@@ -12,7 +12,7 @@ import java.util.Optional;
 public interface CategoryRepository extends JpaRepository<Category, Long> {
 
     /** Categorias próprias ativas do usuário. As do sistema são só sugestões (#108). */
-    @Query("SELECT c FROM Category c WHERE c.user.id = :userId AND c.active = true AND (:type IS NULL OR c.type = :type) ORDER BY c.name ASC")
+    @Query("SELECT c FROM Category c WHERE c.user.id = :userId AND c.active = true AND (:type IS NULL OR c.type = :type) ORDER BY CASE WHEN c.sortPosition IS NULL THEN 1 ELSE 0 END, c.sortPosition ASC, c.name ASC")
     List<Category> findActiveOwnByUserIdAndType(@Param("userId") Long userId, @Param("type") CategoryType type);
 
     /** Todas as categorias próprias (ativas e arquivadas), usadas para esconder sugestões já usadas. */

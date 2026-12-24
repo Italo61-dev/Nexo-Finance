@@ -6,11 +6,12 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { FinancialAccount, accountTypeOption } from '../../core/models/account.models';
 import { AccountTransfer, AccountTransferRequest } from '../../core/models/transfer.models';
 import { TransferService } from '../../core/services/transfer.service';
-import { capitalize, formatCurrency, isoDate, parseMoney } from '../../core/utils/date-format.util';
+import { capitalize, formatCurrency, isoDate, parseMoney, formatMoneyInput } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { DatePickerComponent } from '../../shared/components/date-picker/date-picker.component';
 import { SelectComponent, SelectOption } from '../../shared/components/select/select.component';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
+import { MoneyInputDirective } from '../../shared/directives/money-input.directive';
 
 export interface TransferDialogData {
   accounts: FinancialAccount[];
@@ -24,7 +25,7 @@ const DESCRIPTION_MAX = 100;
 @Component({
   selector: 'nexo-transfer-dialog',
   standalone: true,
-  imports: [MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, DatePickerComponent, SelectComponent],
+  imports: [MoneyInputDirective, MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, DatePickerComponent, SelectComponent],
   template: `
     <form class="sheet" (submit)="$event.preventDefault(); save()" novalidate aria-labelledby="transferTitle">
       <header class="sheet-header">
@@ -46,7 +47,7 @@ const DESCRIPTION_MAX = 100;
         <label class="amount">
           <span class="sr-only">Valor</span>
           <span class="currency">R$</span>
-          <input #amountInput type="text" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Valor"
+          <input #amountInput type="text" nexoMoneyInput placeholder="0,00" autocomplete="off" aria-label="Valor"
                  [value]="amountText()" (input)="amountText.set(value($event))" [attr.aria-invalid]="!!amountError()">
         </label>
         @if (amountError()) { <p class="field-error" role="alert">{{ amountError() }}</p> }
@@ -157,7 +158,7 @@ export class TransferDialogComponent implements OnInit {
     a.type !== 'CREDIT_CARD' && (a.active || a.id === this.initial?.fromAccountId || a.id === this.initial?.toAccountId)
   ));
 
-  readonly amountText = signal(this.initial ? Number(this.initial.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '');
+  readonly amountText = signal(this.initial ? formatMoneyInput(this.initial.amount) : '');
   readonly fromId = signal<number | null>(this.initial?.fromAccountId ?? null);
   readonly toId = signal<number | null>(this.initial?.toAccountId ?? null);
   readonly date = signal(this.initial?.transferDate ?? this.today);

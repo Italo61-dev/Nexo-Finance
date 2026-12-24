@@ -1,0 +1,16 @@
+databaseChangeLog:
+  - changeSet:
+      id: 029-add-previous-month-to-recurring
+      author: italo
+      comment: "Entrada que se repete e conta para o mês anterior ao da data, como o salário (Issue #168)."
+      changes:
+        - addColumn:
+            tableName: RECURRING_TRANSACTIONS
+            columns:
+              - column:
+                  name: COUNTS_FOR_PREVIOUS_MONTH
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  remarks: "Verdadeiro: cada entrada conta no mês anterior ao da data. Só para receitas."
+                  constraints:
+                    nullable: false

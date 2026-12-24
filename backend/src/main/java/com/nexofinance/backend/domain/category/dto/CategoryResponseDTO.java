@@ -13,7 +13,9 @@ public record CategoryResponseDTO(
         boolean global,
         boolean active,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        /** Posição escolhida na lista (#160); nulo quando não foi reordenada. */
+        Integer sortPosition
 ) {
     public static CategoryResponseDTO fromEntity(Category category) {
         return new CategoryResponseDTO(
@@ -24,7 +26,8 @@ public record CategoryResponseDTO(
                 category.isGlobal(),
                 Boolean.TRUE.equals(category.getActive()),
                 category.getCreatedAt(),
-                category.getUpdatedAt()
+                category.getUpdatedAt(),
+                category.getSortPosition()
         );
     }
 }

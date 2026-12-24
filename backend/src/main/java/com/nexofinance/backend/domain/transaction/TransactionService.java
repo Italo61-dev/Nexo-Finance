@@ -19,6 +19,7 @@ import com.nexofinance.backend.domain.category.Subcategory;
 import com.nexofinance.backend.domain.category.SubcategoryRepository;
 import com.nexofinance.backend.domain.category.exception.CategoryNotFoundException;
 import com.nexofinance.backend.domain.category.exception.SubcategoryNotFoundException;
+import com.nexofinance.backend.domain.transaction.dto.DayOrderRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.TransactionFilterRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.RefundRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.TransactionRequestDTO;
@@ -128,6 +129,34 @@ public class TransactionService {
 
     public void cancelTransaction(Long id, Long userId) {
         concurrencyRetryExecutor.runInTransactionWithRetry(() -> cancelTransactionInTransaction(id, userId));
+    }
+
+    /**
+     * Guarda a ordem escolhida para os lançamentos de um dia (#160).
+     * Todos precisam ser da pessoa e do mesmo dia: não dá para mover um lançamento para outro dia arrastando.
+     */
+    @Transactional
+    public void reorderDay(DayOrderRequestDTO request, Long userId) {
+        List<Long> ids = request.transactionIds();
+        if (new java.util.HashSet<>(ids).size() != ids.size()) {
+            throw new IllegalArgumentException("A lista tem lançamentos repetidos.");
+        }
+        java.util.Map<Long, Transaction> byId = new java.util.HashMap<>();
+        for (Transaction transaction : transactionRepository.findAllByUserIdAndIdIn(userId, ids)) {
+            byId.put(transaction.getId(), transaction);
+        }
+        for (Long id : ids) {
+            Transaction transaction = byId.get(id);
+            if (transaction == null) {
+                throw new TransactionNotFoundException(id);
+            }
+            if (!request.referenceDate().equals(transaction.getReferenceDate())) {
+                throw new IllegalArgumentException("Só dá para reordenar lançamentos do mesmo dia.");
+            }
+        }
+        for (int position = 0; position < ids.size(); position++) {
+            byId.get(ids.get(position)).setDayPosition(position);
+        }
     }
 
     // ===== Repetições (#125) =====

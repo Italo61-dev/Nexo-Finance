@@ -185,6 +185,23 @@ class TransactionControllerTest {
     }
 
     @Test
+    @DisplayName("POST /api/v1/transactions returns 400 Bad Request when amount is text instead of a number")
+    void shouldRejectTextAmount() throws Exception {
+        String body = """
+                {"type":"EXPENSE","description":"Mercado","amount":"12abc","referenceDate":"2026-12-14"}
+                """;
+
+        mockMvc.perform(post("/api/v1/transactions")
+                        .contextPath("/api/v1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+
+        verify(transactionService, org.mockito.Mockito.never()).createTransaction(any(), any());
+    }
+
+    @Test
     @DisplayName("PUT /api/v1/transactions/{id} updates transaction and DELETE cancels it")
     void shouldUpdateAndCancelTransaction() throws Exception {
         TransactionRequestDTO request = new TransactionRequestDTO(
@@ -248,6 +265,7 @@ class TransactionControllerTest {
                 null,
                 null,
                 false,
+                null,
                 null
         );
     }

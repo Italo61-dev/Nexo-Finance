@@ -5,10 +5,11 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { TransactionService } from '../../core/services/transaction.service';
 import { Transaction, refundableAmount } from '../../core/models/transaction.models';
-import { dayMonth, formatCurrency, isoDate, parseMoney } from '../../core/utils/date-format.util';
+import { dayMonth, formatCurrency, isoDate, parseMoney, formatMoneyInput } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { DatePickerComponent } from '../../shared/components/date-picker/date-picker.component';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
+import { MoneyInputDirective } from '../../shared/directives/money-input.directive';
 
 export interface RefundDialogData {
   purchase: Transaction;
@@ -18,7 +19,7 @@ export interface RefundDialogData {
 @Component({
   selector: 'nexo-refund-dialog',
   standalone: true,
-  imports: [MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, DatePickerComponent],
+  imports: [MoneyInputDirective, MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, DatePickerComponent],
   template: `
     <form class="sheet" (submit)="$event.preventDefault(); save()" novalidate aria-labelledby="refundTitle">
       <header class="sheet-header">
@@ -41,7 +42,7 @@ export interface RefundDialogData {
         <span class="label" id="refundAmountLabel">Valor estornado</span>
         <label class="amount">
           <span class="currency">R$</span>
-          <input type="text" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-labelledby="refundAmountLabel"
+          <input type="text" nexoMoneyInput placeholder="0,00" autocomplete="off" aria-labelledby="refundAmountLabel"
                  [value]="amountText()" (input)="amountText.set(value($event))" [attr.aria-invalid]="!!amountError()">
         </label>
         @if (amountError()) { <p class="field-error" role="alert">{{ amountError() }}</p> }
@@ -119,7 +120,7 @@ export class RefundDialogComponent {
   readonly purchase = this.data.purchase;
   readonly available = refundableAmount(this.purchase);
 
-  readonly amountText = signal(this.available.toFixed(2).replace('.', ','));
+  readonly amountText = signal(formatMoneyInput(this.available));
   readonly date = signal(isoDate(0) < this.purchase.referenceDate ? this.purchase.referenceDate : isoDate(0));
   readonly submitted = signal(false);
   readonly saving = signal(false);
@@ -146,7 +147,7 @@ export class RefundDialogComponent {
   }
 
   setFull(): void {
-    this.amountText.set(this.available.toFixed(2).replace('.', ','));
+    this.amountText.set(formatMoneyInput(this.available));
   }
 
   save(): void {

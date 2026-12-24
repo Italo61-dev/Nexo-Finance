@@ -10,15 +10,16 @@ import { FinancialAccount, accountTypeOption } from '../../core/models/account.m
 import { SelectComponent, SelectOption } from '../../shared/components/select/select.component';
 import { DatePickerComponent } from '../../shared/components/date-picker/date-picker.component';
 import { BillingCycle } from '../../core/models/credit-card.models';
-import { Transaction, TransactionRequest, TransactionType } from '../../core/models/transaction.models';
+import { Transaction, TransactionRequest, TransactionType, countsInAnotherMonth } from '../../core/models/transaction.models';
 import { CategoryService } from '../../core/services/category.service';
 import { CreditCardService } from '../../core/services/credit-card.service';
 import { TransactionService } from '../../core/services/transaction.service';
 import { RecurringTransactionService } from '../../core/services/recurring-transaction.service';
 import { RecurringTransaction, RecurringTransactionRequest } from '../../core/models/recurring-transaction.models';
-import { addMonths, capitalize, dayMonth, formatCurrency, isoDate, monthLabel, monthName, parseMoney } from '../../core/utils/date-format.util';
+import { addMonths, capitalize, dayMonth, formatCurrency, isoDate, monthLabel, monthName, parseMoney, formatMoneyInput } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
+import { MoneyInputDirective } from '../../shared/directives/money-input.directive';
 
 /** Valor de cada parcela (a 1ª leva a sobra dos centavos; aqui, o valor das demais). */
 function installmentValue(total: number, count: number): number {
@@ -54,7 +55,7 @@ const DESCRIPTION_MAX = 255;
 @Component({
   selector: 'nexo-transaction-form-dialog',
   standalone: true,
-  imports: [MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, SelectComponent, DatePickerComponent],
+  imports: [MoneyInputDirective, MatDialogModule, MatButtonModule, MatIconModule, MatProgressSpinnerModule, SelectComponent, DatePickerComponent],
   template: `
     <div class="sheet">
       <header class="sheet-header">
@@ -107,7 +108,7 @@ const DESCRIPTION_MAX = 255;
             <input
               #amountInput
               type="text"
-              inputmode="decimal"
+              nexoMoneyInput
               placeholder="0,00"
               autocomplete="off"
               [value]="amountText()"
@@ -141,6 +142,23 @@ const DESCRIPTION_MAX = 255;
             <label id="txDateLabel" for="txDate">Data</label>
             <nexo-date-picker inputId="txDate" ariaLabelledBy="txDateLabel txDate" [value]="date()" (valueChange)="setDate($event)" />
           </div>
+
+          @if (type() === 'INCOME') {
+            <fieldset class="field month-field">
+              <legend>Conta para o mês de</legend>
+              <div class="month-options">
+                @for (option of monthOptions(); track option.previous) {
+                  <label class="month-option">
+                    <input type="radio" name="txPlanningMonth" [checked]="previousMonth() === option.previous" (change)="previousMonth.set(option.previous)">
+                    <span>{{ option.label }}</span>
+                  </label>
+                }
+              </div>
+              @if (previousMonth()) {
+                <p class="field-hint">{{ previousMonthHint() }}</p>
+              }
+            </fieldset>
+          }
 
           @if (categoriesOfType().length === 0) {
             <div class="no-category" role="alert">
@@ -226,7 +244,7 @@ const DESCRIPTION_MAX = 255;
             </div>
           } @else if (!repeat()) {
             <label class="toggle">
-              <input type="checkbox" [checked]="paid()" (change)="paid.set(checked($event))">
+              <input type="checkbox" [checked]="paid()" (change)="setPaid(checked($event))">
               <span class="switch" aria-hidden="true"></span>
               <span>{{ type() === 'EXPENSE' ? 'Já foi pago' : 'Já foi recebido' }}</span>
             </label>
@@ -252,7 +270,7 @@ const DESCRIPTION_MAX = 255;
                 <mat-icon aria-hidden="true">event_repeat</mat-icon>
                 <span>
                   Todo dia <strong>{{ repeatDay() }}</strong>{{ repeatDay() > 28 ? ' (ou o último dia, nos meses mais curtos)' : '' }}, a {{ type() === 'EXPENSE' ? 'pagar' : 'receber' }}.
-                  O app lança este mês e o próximo; os seguintes entram quando o mês chegar.
+                  O app lança este mês e {{ type() === 'INCOME' && previousMonth() ? 'os dois próximos' : 'o próximo' }}; os seguintes entram quando o mês chegar.
                   @if (editsRecurring) { Vale para as próximas ainda a {{ type() === 'EXPENSE' ? 'pagar' : 'receber' }}; as já pagas e as editadas à mão ficam como estão. }
                 </span>
               </p>
@@ -353,6 +371,20 @@ const DESCRIPTION_MAX = 255;
     .input[aria-invalid="true"] { border-color: var(--nexo-danger); }
     .field-error { margin: -0.25rem 0 0; font-size: 0.8rem; color: var(--nexo-danger-text); }
     .field-hint { margin: 0; font-size: 0.8rem; color: var(--nexo-text-muted); }
+    .month-field { margin: 0; padding: 0; border: none; min-width: 0; }
+    .month-field legend { padding: 0; margin-bottom: 0.4rem; font-size: 0.85rem; font-weight: 600; color: var(--nexo-text-secondary); }
+    .month-options { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+    .field .month-option { position: relative; cursor: pointer; }
+    .month-option input { position: absolute; opacity: 0; pointer-events: none; }
+    .month-option span {
+      display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 0.75rem; box-sizing: border-box;
+      font-size: 0.95rem; color: var(--nexo-text-primary); background: var(--nexo-surface-secondary);
+      border: 1px solid var(--nexo-border); border-radius: var(--nexo-radius-md);
+      transition: border-color var(--nexo-transition-fast), background var(--nexo-transition-fast);
+    }
+    .month-option:hover span { border-color: var(--nexo-primary); }
+    .month-option input:checked + span { border-color: var(--nexo-primary); background: var(--nexo-success-bg); color: var(--nexo-primary-text); font-weight: 700; }
+    .month-option input:focus-visible + span { outline: 2px solid var(--nexo-primary); outline-offset: 2px; }
     .no-category {
       display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;
       padding: 0.8rem 0.9rem; border-radius: var(--nexo-radius-md); background: var(--nexo-warning-bg);
@@ -427,8 +459,8 @@ export class TransactionFormDialogComponent implements OnInit {
   /** Parcela de compra parcelada: o formulário edita a compra inteira (total e data da compra). */
   readonly editsInstallments = this.initial?.installmentPurchaseId != null;
   readonly amountText = signal(this.initial
-    ? Number(this.editsInstallments ? this.initial.installmentTotalAmount : this.initial.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 })
-    : this.recurring ? Number(this.recurring.amount).toLocaleString('pt-BR', { minimumFractionDigits: 2 }) : '');
+    ? formatMoneyInput(this.editsInstallments ? this.initial.installmentTotalAmount : this.initial.amount)
+    : this.recurring ? formatMoneyInput(this.recurring.amount) : '');
   readonly description = signal(this.initial?.description ?? this.recurring?.description ?? '');
   readonly date = signal((this.editsInstallments ? this.initial?.installmentPurchaseDate : this.initial?.referenceDate)
     ?? this.recurring?.nextDate ?? this.today);
@@ -444,6 +476,11 @@ export class TransactionFormDialogComponent implements OnInit {
   /** Estorno avulso: desconta da fatura e libera o teto da categoria. */
   readonly refundMode = signal(!!this.initial?.refund && this.initial?.refundOfId == null);
   readonly paid = signal(this.initial ? this.initial.status === 'PAID' : true);
+  private paidTouched = false;
+  /** Entrada que conta no mês anterior ao da data (#168): o salário de janeiro paga dezembro. */
+  readonly previousMonth = signal(this.initial
+    ? countsInAnotherMonth(this.initial)
+    : this.recurring?.countsForPreviousMonth ?? false);
 
   readonly subcategories = signal<Subcategory[]>([]);
   readonly cycle = signal<BillingCycle | null>(null);
@@ -477,6 +514,22 @@ export class TransactionFormDialogComponent implements OnInit {
 
   readonly canRepeat = computed(() => !this.isEdit && !this.refundMode() && this.installments() === 1);
   readonly repeatDay = computed(() => Number(this.date().slice(8, 10)));
+  /** Mês em que a entrada conta: o da data ou o anterior. */
+  private readonly planningMonth = computed(() => addMonths(this.date().slice(0, 7), this.previousMonth() ? -1 : 0));
+  readonly monthOptions = computed(() => {
+    const month = this.date().slice(0, 7);
+    return [
+      { previous: true, label: this.repeat() ? 'Mês anterior' : capitalize(monthName(addMonths(month, -1))) },
+      { previous: false, label: this.repeat() ? 'Mesmo mês' : capitalize(monthName(month)) }
+    ];
+  });
+  readonly previousMonthHint = computed(() => {
+    const day = dayMonth(this.date());
+    const month = monthName(this.planningMonth());
+    return this.repeat()
+      ? `Ex.: o que cai em ${day} conta para ${month}.`
+      : `Entra no planejamento de ${month}, mesmo caindo em ${day}.`;
+  });
   readonly endOptions = computed<SelectOption<string | null>[]>(() => {
     const start = this.recurring?.startMonth && this.recurring.startMonth > this.today.slice(0, 7)
       ? this.recurring.startMonth : this.date().slice(0, 7);
@@ -579,6 +632,7 @@ export class TransactionFormDialogComponent implements OnInit {
       if (type === 'INCOME' && this.selectedAccount()?.type === 'CREDIT_CARD') this.accountId.set(null);
     }
     this.type.set(type);
+    this.suggestPaid();
     this.step.set('details');
     this.refreshCycle();
     this.focusAmount();
@@ -587,7 +641,19 @@ export class TransactionFormDialogComponent implements OnInit {
   setDate(value: string): void {
     if (!value) return;
     this.date.set(value);
+    this.suggestPaid();
     this.refreshCycle();
+  }
+
+  setPaid(paid: boolean): void {
+    this.paidTouched = true;
+    this.paid.set(paid);
+  }
+
+  /** Entrada nova com data futura ainda não foi recebida: assim o saldo da conta não muda antes do dia (#168). */
+  private suggestPaid(): void {
+    if (this.isEdit || this.paidTouched) return;
+    this.paid.set(this.type() !== 'INCOME' || this.date() <= this.today);
   }
 
   pickCategory(value: string | number | null): void {
@@ -653,7 +719,8 @@ export class TransactionFormDialogComponent implements OnInit {
       paymentMethod: card ? 'CREDIT_CARD' : this.initial?.paymentMethod ?? null,
       status,
       installments: card && !refund ? this.installments() : null,
-      refund: refund || null
+      refund: refund || null,
+      ...(this.type() === 'INCOME' ? { planningMonth: this.planningMonth() } : {})
     };
 
     this.saving.set(true);
@@ -688,7 +755,8 @@ export class TransactionFormDialogComponent implements OnInit {
       paymentMethod: this.isCard() ? 'CREDIT_CARD' : this.recurring?.paymentMethod ?? null,
       dayOfMonth: this.repeatDay(),
       startMonth: this.editsRecurring ? null : this.date().slice(0, 7),
-      endMonth: this.endMonth()
+      endMonth: this.endMonth(),
+      countsForPreviousMonth: this.type() === 'INCOME' && this.previousMonth()
     };
     this.saving.set(true);
     const call = this.recurring

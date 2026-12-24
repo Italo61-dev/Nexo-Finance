@@ -117,6 +117,10 @@ public class Transaction {
     @Column(name = "INSTALLMENT_NUMBER")
     private Integer installmentNumber;
 
+    /** Posição escolhida dentro do dia (#160); nulo quando a pessoa não reordenou. */
+    @Column(name = "DAY_POSITION")
+    private Integer dayPosition;
+
     @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(name = "TRANSACTION_STATUS", nullable = false, length = 20)
@@ -127,6 +131,14 @@ public class Transaction {
 
     @Column(name = "UPDATED_AT", nullable = false)
     private LocalDateTime updatedAt;
+
+    /** Mudou de dia: a ordem escolhida no dia antigo deixa de valer (#160). */
+    public void setReferenceDate(LocalDate referenceDate) {
+        if (this.referenceDate != null && !this.referenceDate.equals(referenceDate)) {
+            this.dayPosition = null;
+        }
+        this.referenceDate = referenceDate;
+    }
 
     public boolean isInstallment() {
         return installmentPurchase != null;
