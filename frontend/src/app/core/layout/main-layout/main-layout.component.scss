@@ -69,7 +69,7 @@
 .nexo-subtitle {
   font-size: 1.25rem;
   font-weight: 800;
-  color: var(--nexo-primary);
+  color: var(--nexo-primary-text);
   letter-spacing: -0.02em;
 }
 
@@ -88,7 +88,7 @@
 
   &:hover {
     background-color: var(--nexo-surface-secondary);
-    color: var(--nexo-primary);
+    color: var(--nexo-primary-text);
   }
 }
 
@@ -113,7 +113,7 @@
 
   &.admin-section {
     margin-top: 1.25rem;
-    color: var(--nexo-primary);
+    color: var(--nexo-primary-text);
   }
 }
 
@@ -313,7 +313,7 @@
 
   &:hover {
     background-color: var(--nexo-surface-hover);
-    color: var(--nexo-primary);
+    color: var(--nexo-primary-text);
   }
 
   mat-icon {
@@ -339,7 +339,7 @@
 
   &:hover {
     background-color: var(--nexo-danger-bg);
-    color: var(--nexo-danger);
+    color: var(--nexo-danger-text);
     border-color: rgba(229, 57, 53, 0.3);
   }
 
@@ -387,11 +387,16 @@
     bottom: 0;
     width: 260px !important;
     transform: translateX(-100%);
-    box-shadow: 0 0 24px rgba(0, 0, 0, 0.5);
+    /* Fechado, sai também do teclado e do leitor de tela; some só depois de deslizar */
+    visibility: hidden;
+    transition: transform var(--nexo-transition-normal), visibility 0s linear 0.25s;
   }
 
   .layout-sidebar.mobile-open {
     transform: translateX(0);
+    visibility: visible;
+    transition: transform var(--nexo-transition-normal);
+    box-shadow: 0 0 24px rgba(0, 0, 0, 0.5);
   }
 
   .mobile-backdrop {
@@ -432,7 +437,7 @@
   line-height: 18px;
   text-align: center;
   color: #fff;
-  background: var(--nexo-danger);
+  background: var(--nexo-danger-fill);
   border: 2px solid var(--nexo-surface);
   border-radius: 999px;
 }
@@ -548,7 +553,7 @@
       border-radius: 999px;
       background: var(--nexo-surface-hover);
       border: 1px solid var(--nexo-border);
-      color: var(--nexo-primary);
+      color: var(--nexo-primary-text);
     }
 
     .bottom-label {

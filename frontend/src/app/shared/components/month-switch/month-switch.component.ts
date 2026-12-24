@@ -111,7 +111,7 @@ import { addMonths, capitalize, isoDate, monthName } from '../../../core/utils/d
       border: none;
       border-radius: 999px;
       background: var(--nexo-primary-glow);
-      color: var(--nexo-primary);
+      color: var(--nexo-primary-text);
       font: inherit;
       font-size: 13px;
       font-weight: 700;

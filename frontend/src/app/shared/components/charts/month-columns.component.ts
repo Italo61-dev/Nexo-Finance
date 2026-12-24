@@ -96,13 +96,13 @@ function niceStep(max: number): number {
     .swatch.expense, .key.expense, .col.expense { background: var(--chart-expense); }
     .table-toggle {
       padding: 4px 10px; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
-      color: var(--nexo-primary); background: transparent; border: 1px solid var(--nexo-border); border-radius: 999px;
+      color: var(--nexo-primary-text); background: transparent; border: 1px solid var(--nexo-border); border-radius: 999px;
     }
     .table-toggle:hover { background: var(--nexo-surface-hover); }
     .table-toggle:focus-visible { outline: 2px solid var(--nexo-primary); outline-offset: 2px; }
 
     .chart { padding-left: 40px; }
-    .plot { position: relative; height: 170px; }
+    .plot { position: relative; height: var(--plot-height, 170px); }
     .grid-line { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--chart-grid); }
     .grid-line.base { border-top-color: var(--chart-axis); }
     .tick {
@@ -137,7 +137,7 @@ function niceStep(max: number): number {
     .tip-row { display: flex; align-items: center; gap: 6px; }
     .tip-row strong { color: var(--nexo-text-primary); font-variant-numeric: tabular-nums; }
     .tip-row.balance { margin-top: 2px; padding-top: 4px; border-top: 1px solid var(--nexo-border); }
-    .tip-row.balance.negative strong { color: var(--nexo-danger); }
+    .tip-row.balance.negative strong { color: var(--nexo-danger-text); }
     .key { width: 10px; height: 2px; border-radius: 1px; }
 
     .table-wrap { overflow-x: auto; }
@@ -145,7 +145,7 @@ function niceStep(max: number): number {
     .table th, .table td { padding: 7px 3px; text-align: right; border-bottom: 1px solid var(--nexo-border); font-variant-numeric: tabular-nums; white-space: nowrap; }
     .table thead th { font-size: 11px; font-weight: 600; color: var(--nexo-text-muted); }
     .table th[scope='row'], .table thead th:first-child { text-align: left; font-weight: 600; }
-    .table td.negative { color: var(--nexo-danger); }
+    .table td.negative { color: var(--nexo-danger-text); }
   `]
 })
 export class MonthColumnsComponent {

@@ -3,18 +3,18 @@
 /* Cor do ícone por tipo de conta (somente tokens do tema). */
 .avatar:not(.muted) {
   &[data-type='CHECKING'] {
-    color: var(--nexo-info);
+    color: var(--nexo-info-text);
     background: var(--nexo-info-bg);
   }
 
   &[data-type='SAVINGS'],
   &[data-type='INVESTMENT'] {
-    color: var(--nexo-primary);
+    color: var(--nexo-primary-text);
     background: var(--nexo-success-bg);
   }
 
   &[data-type='CREDIT_CARD'] {
-    color: var(--nexo-warning);
+    color: var(--nexo-warning-text);
     background: var(--nexo-warning-bg);
   }
 
@@ -45,7 +45,7 @@
 }
 
 .row-meta.warn {
-  color: var(--nexo-warning);
+  color: var(--nexo-warning-text);
 }
 
 /* Botão de adicionar dentro da caixa vazia: só no computador (no celular há o botão flutuante) */
@@ -66,11 +66,11 @@
 }
 
 .invoice-line[data-tone='warning'] {
-  color: var(--nexo-warning);
+  color: var(--nexo-warning-text);
 }
 
 .invoice-line[data-tone='danger'] {
-  color: var(--nexo-danger);
+  color: var(--nexo-danger-text);
 }
 
 .chevron {
@@ -101,7 +101,7 @@
       font-size: 18px;
       width: 18px;
       height: 18px;
-      color: var(--nexo-primary);
+      color: var(--nexo-primary-text);
     }
   }
 
@@ -115,7 +115,7 @@
     white-space: nowrap;
 
     &.negative {
-      color: var(--nexo-danger);
+      color: var(--nexo-danger-text);
     }
   }
 
@@ -150,7 +150,7 @@
   }
 
   &.negative strong {
-    color: var(--nexo-danger);
+    color: var(--nexo-danger-text);
   }
 }
 

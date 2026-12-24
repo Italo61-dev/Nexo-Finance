@@ -52,7 +52,7 @@ import { MatIconModule } from '@angular/material/icon';
       font-size: 32px;
       width: 32px;
       height: 32px;
-      color: var(--nexo-primary);
+      color: var(--nexo-primary-text);
     }
 
     .empty-state-title {

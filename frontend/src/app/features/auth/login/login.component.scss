@@ -35,7 +35,7 @@
     transform: scale(1.08);
     background-color: var(--nexo-surface-hover);
     border-color: var(--nexo-primary);
-    color: var(--nexo-primary);
+    color: var(--nexo-primary-text);
   }
 
   mat-icon {
@@ -160,7 +160,7 @@
       .brand-name-finance {
         font-size: 1.5rem;
         font-weight: 400;
-        color: var(--nexo-primary);
+        color: var(--nexo-primary-text);
         letter-spacing: -0.01em;
       }
     }
@@ -310,14 +310,14 @@
     font-size: 1rem;
     font-weight: 700;
     border-radius: 12px;
-    background-color: var(--nexo-primary);
+    background-color: var(--nexo-primary-fill);
     color: #ffffff;
     box-shadow: 0 4px 14px var(--nexo-primary-glow);
     transition: all 0.2s ease;
     margin-top: 0.25rem;
 
     &:hover:not(:disabled) {
-      background-color: var(--nexo-primary-hover);
+      background-color: var(--nexo-primary-fill-hover);
       box-shadow: 0 6px 20px rgba(0, 168, 89, 0.4);
     }
 
@@ -455,7 +455,7 @@
     height: 48px;
     font-weight: 700;
     border-radius: 12px;
-    background-color: var(--nexo-primary);
+    background-color: var(--nexo-primary-fill);
     color: #ffffff;
 
     .btn-content-wrapper {
@@ -523,7 +523,7 @@
   border: none;
   padding: 0;
   font: inherit;
-  color: var(--nexo-primary);
+  color: var(--nexo-primary-text);
   font-weight: 700;
   cursor: pointer;
   display: inline-flex;
@@ -532,7 +532,7 @@
   transition: color 0.2s ease, transform 0.2s ease;
 
   &:hover {
-    color: var(--nexo-primary-hover);
+    color: var(--nexo-primary-text);
     text-decoration: underline;
   }
 }

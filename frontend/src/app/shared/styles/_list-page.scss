@@ -47,14 +47,14 @@
   font-size: 14px;
   font-weight: 700;
   color: #fff;
-  background: var(--nexo-primary);
+  background: var(--nexo-primary-fill);
   border: none;
   border-radius: var(--nexo-radius-full);
   cursor: pointer;
   transition: background var(--nexo-transition-fast);
 
   &:hover {
-    background: var(--nexo-primary-hover);
+    background: var(--nexo-primary-fill-hover);
   }
 }
 
@@ -83,7 +83,7 @@
     transition: background var(--nexo-transition-fast), color var(--nexo-transition-fast);
 
     &.active {
-      color: var(--nexo-primary);
+      color: var(--nexo-primary-text);
       background: var(--nexo-success-bg);
     }
 
@@ -172,7 +172,7 @@
   cursor: pointer;
 
   &.active {
-    color: var(--nexo-primary);
+    color: var(--nexo-primary-text);
     background: var(--nexo-success-bg);
     border-color: transparent;
   }
@@ -257,12 +257,12 @@ section {
   flex-shrink: 0;
   width: 40px;
   height: 40px;
-  color: var(--nexo-danger);
+  color: var(--nexo-danger-text);
   background: var(--nexo-danger-bg);
   border-radius: var(--nexo-radius-md);
 
   &.income {
-    color: var(--nexo-primary);
+    color: var(--nexo-primary-text);
     background: var(--nexo-success-bg);
   }
 
@@ -317,7 +317,7 @@ section {
 
 .primary-btn {
   color: #fff !important;
-  background: var(--nexo-primary) !important;
+  background: var(--nexo-primary-fill) !important;
 }
 
 /* Botão flutuante */
@@ -333,7 +333,7 @@ section {
   width: 58px;
   height: 58px;
   color: #fff;
-  background: var(--nexo-primary);
+  background: var(--nexo-primary-fill);
   border: none;
   border-radius: 18px;
   box-shadow: 0 10px 24px var(--nexo-primary-glow), 0 4px 10px rgba(0, 0, 0, 0.3);

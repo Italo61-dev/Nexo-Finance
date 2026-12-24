@@ -1,10 +1,11 @@
-/* Mobile first: uma coluna; no computador, faturas e carteira lado a lado. */
+/* Mobile first: uma coluna; no computador, tetos em cima e o resto em fileiras. */
 :host {
   display: block;
 }
 
 .home {
-  max-width: 1040px;
+  container: home / inline-size;
+  max-width: 1200px;
   margin: 0 auto;
   padding-bottom: calc(24px + env(safe-area-inset-bottom));
   display: flex;
@@ -66,7 +67,7 @@
 .link {
   font-size: 14px;
   font-weight: 600;
-  color: var(--nexo-primary);
+  color: var(--nexo-primary-text);
   text-decoration: none;
   white-space: nowrap;
 
@@ -127,7 +128,7 @@
   padding: 10px 14px;
   font-size: 14px;
   font-weight: 600;
-  color: var(--nexo-primary);
+  color: var(--nexo-primary-text);
   border-top: 1px solid var(--nexo-border);
   background: color-mix(in srgb, var(--nexo-primary) 6%, transparent);
 
@@ -203,7 +204,7 @@
   }
 
   &:not(:disabled):hover {
-    color: var(--nexo-primary);
+    color: var(--nexo-primary-text);
     border-color: var(--nexo-primary);
   }
 }
@@ -230,7 +231,7 @@
   }
 }
 
-@media (min-width: 600px) {
+@container home (min-width: 560px) and (max-width: 699px) {
   .month-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
 
@@ -258,11 +259,11 @@
   }
 
   .income {
-    color: var(--nexo-primary);
+    color: var(--nexo-primary-text);
   }
 
   .expense {
-    color: var(--nexo-danger);
+    color: var(--nexo-danger-text);
   }
 }
 
@@ -271,44 +272,98 @@
   color: var(--nexo-text-muted);
 }
 
-.pending {
+.month-note,
+.wallet-note {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--nexo-text-secondary);
+}
+
+/* O que falta pagar: contas e faturas, cada uma abre o seu detalhe */
+.due-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 12px 0 0;
-  font-size: 13px;
-  color: var(--nexo-warning);
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  margin-top: 12px;
+  padding: 6px 0;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  text-decoration: none;
+  color: var(--nexo-text-primary);
+  background: none;
+  border: none;
+  border-top: 1px solid var(--nexo-border-subtle);
+  cursor: pointer;
 
-  mat-icon {
-    font-size: 18px;
-    width: 18px;
-    height: 18px;
+  & + .due-row {
+    margin-top: 0;
+  }
+
+  > mat-icon {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    font-size: 20px;
+    color: var(--nexo-warning-text);
+  }
+
+  &.late > mat-icon:first-child {
+    color: var(--nexo-danger-text);
+  }
+
+  > .due-chevron {
+    color: var(--nexo-text-secondary);
+  }
+
+  strong {
+    font-weight: 700;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &:hover .due-text > span {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--nexo-primary);
+    outline-offset: 2px;
+    border-radius: var(--nexo-radius-sm);
+  }
+}
+
+.due-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  font-weight: 600;
+
+  small {
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--nexo-text-secondary);
   }
 }
 
 /* Carteira */
-.wallet-total {
+.wallet-groups {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0 0 8px;
-  font-size: 13px;
-  color: var(--nexo-text-muted);
+  flex-wrap: wrap;
+  gap: 12px 24px;
 
   strong {
-    font-size: 28px;
-    font-weight: 800;
-    letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
-    color: var(--nexo-text-primary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-
-    &.expense {
-      color: var(--nexo-danger);
-    }
   }
+}
+
+.wallet-note {
+  margin-bottom: 8px;
 }
 
 .wallet-value {
@@ -328,7 +383,7 @@
   }
 
   &.expense {
-    color: var(--nexo-danger);
+    color: var(--nexo-danger-text);
   }
 }
 
@@ -337,7 +392,7 @@
   margin-top: 4px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--nexo-primary);
+  color: var(--nexo-primary-text);
   text-decoration: none;
 
   &:hover {
@@ -375,7 +430,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--nexo-primary);
+  color: var(--nexo-primary-text);
   background: var(--nexo-success-bg);
 
   mat-icon {
@@ -385,12 +440,12 @@
   }
 
   &[data-type='CHECKING'] {
-    color: var(--nexo-info);
+    color: var(--nexo-info-text);
     background: var(--nexo-info-bg);
   }
 
   &[data-type='CREDIT_CARD'] {
-    color: var(--nexo-warning);
+    color: var(--nexo-warning-text);
     background: var(--nexo-warning-bg);
   }
 
@@ -419,15 +474,41 @@
 }
 
 /* Tetos */
-.budget-total {
-  margin: -4px 0 12px;
+.budget-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+.budget-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
   font-size: 14px;
   font-weight: 600;
   color: var(--nexo-text-secondary);
 
-  &.over {
-    color: var(--nexo-danger);
+  strong {
+    font-size: 32px;
+    font-weight: 800;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--nexo-text-primary);
   }
+}
+
+.budget-summary[data-status='EXCEEDED'] .budget-answer strong {
+  color: var(--nexo-danger-text);
+}
+
+.budget-basis {
+  margin: 0;
+  font-size: 13px;
+  color: var(--nexo-text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .budget-list {
@@ -439,23 +520,30 @@
   list-style: none;
 }
 
-.budget {
+.budget,
+.budget-summary {
   --tone: var(--nexo-primary);
+  --tone-text: var(--nexo-primary-text);
   --tone-bg: var(--nexo-success-bg);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
 
   &[data-status='WARNING'] {
     --tone: var(--nexo-warning);
+    --tone-text: var(--nexo-warning-text);
     --tone-bg: var(--nexo-warning-bg);
   }
 
   &[data-status='LIMIT_REACHED'],
   &[data-status='EXCEEDED'] {
     --tone: var(--nexo-danger);
+    --tone-text: var(--nexo-danger-text);
     --tone-bg: var(--nexo-danger-bg);
   }
+}
+
+.budget {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .budget-line {
@@ -479,7 +567,7 @@
   font-size: 11px;
   font-weight: 700;
   border-radius: 999px;
-  color: var(--tone);
+  color: var(--tone-text);
   background: var(--tone-bg);
 }
 
@@ -493,7 +581,7 @@
 }
 
 [data-status='EXCEEDED'] .budget-left {
-  color: var(--nexo-danger);
+  color: var(--nexo-danger-text);
 }
 
 .budget-bar {
@@ -501,6 +589,10 @@
   border-radius: 999px;
   background: var(--nexo-surface-secondary);
   overflow: hidden;
+
+  &.big {
+    height: 10px;
+  }
 
   span {
     display: block;
@@ -549,7 +641,7 @@
 
   &:hover .future-name,
   &:hover .future-chevron {
-    color: var(--nexo-primary);
+    color: var(--nexo-primary-text);
   }
 
   &:focus-visible {
@@ -594,7 +686,7 @@
   font: inherit;
   font-size: 14px;
   font-weight: 600;
-  color: var(--nexo-primary);
+  color: var(--nexo-primary-text);
   cursor: pointer;
 
   mat-icon {
@@ -671,7 +763,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--nexo-primary);
+  color: var(--nexo-primary-text);
   background: var(--nexo-success-bg);
 
   mat-icon {
@@ -690,7 +782,7 @@
   border-radius: var(--nexo-radius-md);
   font-weight: 600;
   color: #fff;
-  background: var(--nexo-primary);
+  background: var(--nexo-primary-fill);
   text-decoration: none;
 }
 
@@ -701,7 +793,7 @@
   flex-wrap: wrap;
 
   > mat-icon {
-    color: var(--nexo-danger);
+    color: var(--nexo-danger-text);
   }
 
   > div {
@@ -745,66 +837,68 @@
   }
 }
 
-/* Computador */
-@media (min-width: 900px) {
-  .home {
-    gap: 20px;
-  }
-
-  .hero h1 {
-    font-size: 30px;
-  }
-
+/*
+ * Computador: tetos na largura toda e o resto em fileiras da mesma altura.
+ * Mede o espaço da tela inicial (e não da janela), porque o menu lateral abre e recolhe.
+ */
+@container home (min-width: 700px) {
   .grid {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px;
-    align-items: start;
   }
 
   .panel {
     padding: 20px;
   }
 
-  .grid {
-    grid-template-areas:
-      'month month'
-      'spending trend'
-      'budgets invoices'
-      'future wallet';
+  .hero h1 {
+    font-size: 30px;
   }
 
-  .month {
-    grid-area: month;
+  .budgets,
+  .message,
+  .welcome {
+    grid-column: 1 / -1;
   }
 
-  .month-grid strong {
-    font-size: 24px;
+  /* Resposta à esquerda, tetos à direita */
+  .budget-overview {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: 40px;
+    align-items: center;
   }
 
-  .invoices {
-    grid-area: invoices;
+  .budget-summary {
+    margin-bottom: 0;
   }
 
-  .wallet {
-    grid-area: wallet;
-  }
-
-  .budgets {
-    grid-area: budgets;
-  }
-
-  .future {
-    grid-area: future;
-  }
-
-  .spending {
-    grid-area: spending;
+  .budget-answer strong {
+    font-size: 40px;
   }
 
   .trend {
-    grid-area: trend;
+    --plot-height: 236px;
+  }
+}
+
+@container home (min-width: 900px) {
+  .budget-overview {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 32px;
   }
 
+  .budget-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 24px;
+  }
+}
+
+@container home (min-width: 1100px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

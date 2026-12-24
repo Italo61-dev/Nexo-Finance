@@ -7,10 +7,10 @@ import { AccountService } from '../../core/services/account.service';
 import { CreditCardService } from '../../core/services/credit-card.service';
 import { TransactionService } from '../../core/services/transaction.service';
 import { BudgetService } from '../../core/services/budget.service';
-import { ALERT_LABEL, BudgetDetail, CommitmentMonth, MonthlyPlanningSummary } from '../../core/models/budget.models';
+import { ALERT_LABEL, DEFAULT_ALERT_PERCENTAGE, BudgetDetail, CommitmentMonth, MonthlyPlanningSummary } from '../../core/models/budget.models';
 import { Transaction, expenseValue } from '../../core/models/transaction.models';
 import { AuthService } from '../../core/services/auth.service';
-import { FinancialAccount, accountTypeOption } from '../../core/models/account.models';
+import { AccountType, FinancialAccount, accountTypeOption } from '../../core/models/account.models';
 import { CreditCard, cardBankOption, cardTheme, invoiceStatusLabel } from '../../core/models/credit-card.models';
 import { capitalize, dayMonth, formatCurrency, formatMoney, isoDate, monthLabel, monthName, parseIsoDate } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
@@ -43,7 +43,13 @@ export interface UpcomingInvoice {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Tela inicial: o que vence logo e um resumo da carteira, sempre com dados da API. */
+const WALLET_GROUPS: readonly { label: string; types: readonly AccountType[] }[] = [
+  { label: 'Dia a dia', types: ['CHECKING', 'WALLET'] },
+  { label: 'Guardado', types: ['SAVINGS', 'INVESTMENT'] },
+  { label: 'Outros', types: ['OTHER'] }
+];
+
+/** Tela inicial: quanto ainda dá para gastar, o que vence logo e um resumo da carteira, sempre com dados da API. */
 @Component({
   selector: 'app-home',
   standalone: true,
@@ -89,6 +95,18 @@ export class HomeComponent {
   );
   readonly budgetCount = computed(() => this.budgetSummary()?.categories.length ?? 0);
   readonly budgetRemaining = computed(() => Number(this.budgetSummary()?.totalBudgetRemaining ?? 0));
+  readonly budgetLimit = computed(() => Number(this.budgetSummary()?.totalBudgetLimit ?? 0));
+  readonly budgetUsed = computed(() => Number(this.budgetSummary()?.totalBudgetCommitted ?? 0));
+  /** Uso de todos os tetos juntos (0–100). */
+  readonly budgetTotalWidth = computed(() =>
+    this.budgetLimit() > 0 ? Math.min(100, Math.max(0, Math.round((this.budgetUsed() / this.budgetLimit()) * 100))) : 0
+  );
+  readonly budgetTone = computed(() =>
+    this.budgetRemaining() < 0 ? 'EXCEEDED' : this.budgetTotalWidth() >= DEFAULT_ALERT_PERCENTAGE ? 'WARNING' : 'NORMAL'
+  );
+  /** Falha ao buscar os tetos: não pode parecer que a pessoa não tem nenhum. */
+  readonly budgetsFailed = signal(false);
+  readonly budgetsLoading = signal(false);
   readonly monthTitle = capitalize(monthName(isoDate(0)));
 
   readonly today = signal(this.startOfToday());
@@ -130,12 +148,13 @@ export class HomeComponent {
 
   readonly activeAccounts = computed(() => this.accounts().filter(account => account.active));
 
-  /** Quantos itens de cada tipo existem na carteira (só tipos presentes). */
-  /** Quanto tem hoje (#126): soma dos saldos das contas ativas; cartão não entra. */
-  readonly totalBalance = computed(() =>
-    this.activeAccounts().filter(a => a.type !== 'CREDIT_CARD').reduce((sum, a) => sum + Number(a.balance ?? 0), 0)
+  /** Saldo de hoje separado pelo uso (#126), para o dinheiro guardado não parecer livre para gastar; cartão não entra. */
+  readonly walletGroups = computed(() =>
+    WALLET_GROUPS
+      .map(group => ({ label: group.label, accounts: this.activeAccounts().filter(a => group.types.includes(a.type)) }))
+      .filter(group => group.accounts.length > 0)
+      .map(group => ({ label: group.label, amount: group.accounts.reduce((sum, a) => sum + Number(a.balance ?? 0), 0) }))
   );
-  readonly hasBalanceAccounts = computed(() => this.activeAccounts().some(a => a.type !== 'CREDIT_CARD'));
 
   /** Cada item da carteira com o saldo, ou o limite disponível no cartão. Contas primeiro, maior saldo antes. */
   readonly walletItems = computed(() => {
@@ -155,7 +174,30 @@ export class HomeComponent {
   readonly monthIncome = computed(() => this.sumOf('INCOME'));
   readonly monthExpense = computed(() => this.sumOf('EXPENSE'));
   readonly monthBalance = computed(() => this.monthIncome() - this.monthExpense());
-  readonly pendingCount = computed(() => this.validTransactions().filter(t => t.status === 'PENDING' && t.type === 'EXPENSE' && !this.isCardAccount(t.financialAccountId)).length);
+  /** Contas do mês ainda não pagas; compra no cartão fica de fora porque entra na fatura. */
+  readonly pendingBills = computed(() => {
+    const bills = this.validTransactions()
+      .filter(t => t.status === 'PENDING' && t.type === 'EXPENSE' && !this.isCardAccount(t.financialAccountId))
+      .sort((a, b) => (a.referenceDate ?? '').localeCompare(b.referenceDate ?? ''));
+    if (!bills.length) return null;
+    return { count: bills.length, amount: bills.reduce((sum, t) => sum + expenseValue(t), 0), ...this.dueWhen(bills[0].referenceDate, bills.length) };
+  });
+
+  /** Faturas que vencem até o fim do mês (ou já venceram) e ainda têm valor a pagar. */
+  readonly dueInvoices = computed(() => {
+    const month = isoDate(0).slice(0, 7);
+    const due = this.cards()
+      .flatMap(card => (card.active && card.nextInvoice ? [{ card, invoice: card.nextInvoice }] : []))
+      .filter(({ invoice }) => invoice.status !== 'PAID' && Number(invoice.remainingAmount) > 0 && invoice.dueDate.slice(0, 7) <= month)
+      .sort((a, b) => a.invoice.dueDate.localeCompare(b.invoice.dueDate));
+    if (!due.length) return null;
+    return {
+      count: due.length,
+      amount: due.reduce((sum, { invoice }) => sum + Number(invoice.remainingAmount), 0),
+      first: due[0].card,
+      ...this.dueWhen(due[0].invoice.dueDate, due.length)
+    };
+  });
 
   readonly isEmpty = computed(() => !this.loading() && !this.loadError() && this.activeAccounts().length === 0);
 
@@ -181,6 +223,7 @@ export class HomeComponent {
       next: ({ accounts, cards, transactions, budgets, commitments, report }) => {
         this.report.set(report);
         this.budgetSummary.set(budgets);
+        this.budgetsFailed.set(!budgets);
         this.commitments.set(commitments);
         this.accounts.set(accounts);
         this.cards.set(cards);
@@ -196,6 +239,16 @@ export class HomeComponent {
         }
         this.loadError.set(resolveHttpErrorMessage(error, 'Não foi possível carregar o resumo.'));
       }
+    });
+  }
+
+  /** Busca só os tetos de novo, sem recarregar a tela inteira. */
+  retryBudgets(): void {
+    this.budgetsLoading.set(true);
+    this.budgetService.getSummary(isoDate(0).slice(0, 7)).pipe(catchError(() => of(null))).subscribe(budgets => {
+      this.budgetsLoading.set(false);
+      this.budgetSummary.set(budgets);
+      this.budgetsFailed.set(!budgets);
     });
   }
 
@@ -271,6 +324,14 @@ export class HomeComponent {
   budgetLeft(detail: BudgetDetail): string {
     const value = Number(detail.remainingAmount);
     return value < 0 ? `Passou ${formatCurrency(-value)}` : `Faltam ${formatCurrency(value)}`;
+  }
+
+  /** "vence hoje", "vence em 26/12", "a primeira venceu em 10/12". */
+  private dueWhen(date: string | undefined, count: number): { when: string; late: boolean } {
+    if (!date) return { when: '', late: false };
+    const today = isoDate(0);
+    const verb = date < today ? `venceu em ${dayMonth(date)}` : date === today ? 'vence hoje' : `vence em ${dayMonth(date)}`;
+    return { when: count > 1 ? `a primeira ${verb}` : verb, late: date < today };
   }
 
   private sumOf(type: Transaction['type']): number {

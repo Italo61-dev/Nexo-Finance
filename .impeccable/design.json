@@ -1,0 +1,857 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-24T00:07:51Z",
+  "title": "Design System: Nexo Finance",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Esmeralda Nexo",
+        "canonical": "#00A859",
+        "tonalRamp": [
+          "oklch(15% 0.066 153)",
+          "oklch(27% 0.107 153)",
+          "oklch(38% 0.140 153)",
+          "oklch(50% 0.165 153)",
+          "oklch(61% 0.165 153)",
+          "oklch(73% 0.132 153)",
+          "oklch(84% 0.083 153)",
+          "oklch(95% 0.033 153)"
+        ]
+      },
+      "primary-hover": {
+        "role": "primary",
+        "displayName": "Esmeralda Clara",
+        "canonical": "#00BF65",
+        "tonalRamp": [
+          "oklch(15% 0.073 153)",
+          "oklch(27% 0.119 153)",
+          "oklch(38% 0.155 153)",
+          "oklch(50% 0.183 153)",
+          "oklch(61% 0.183 153)",
+          "oklch(73% 0.146 153)",
+          "oklch(84% 0.091 153)",
+          "oklch(95% 0.037 153)"
+        ]
+      },
+      "primary-dark": {
+        "role": "primary",
+        "displayName": "Esmeralda Profunda",
+        "canonical": "#006B3C",
+        "tonalRamp": [
+          "oklch(15% 0.045 155)",
+          "oklch(27% 0.074 155)",
+          "oklch(38% 0.097 155)",
+          "oklch(50% 0.114 155)",
+          "oklch(61% 0.114 155)",
+          "oklch(73% 0.091 155)",
+          "oklch(84% 0.057 155)",
+          "oklch(95% 0.023 155)"
+        ]
+      },
+      "primary-light": {
+        "role": "primary",
+        "displayName": "Névoa Verde",
+        "canonical": "#E6F7EF",
+        "tonalRamp": [
+          "oklch(15% 0.008 166)",
+          "oklch(27% 0.014 166)",
+          "oklch(38% 0.018 166)",
+          "oklch(50% 0.021 166)",
+          "oklch(61% 0.021 166)",
+          "oklch(73% 0.017 166)",
+          "oklch(84% 0.010 166)",
+          "oklch(95% 0.004 166)"
+        ]
+      },
+      "neon": {
+        "role": "primary",
+        "displayName": "Neon",
+        "canonical": "#1BF089",
+        "tonalRamp": [
+          "oklch(15% 0.083 154)",
+          "oklch(27% 0.135 154)",
+          "oklch(38% 0.176 154)",
+          "oklch(50% 0.207 154)",
+          "oklch(61% 0.207 154)",
+          "oklch(73% 0.166 154)",
+          "oklch(84% 0.104 154)",
+          "oklch(95% 0.041 154)"
+        ]
+      },
+      "danger": {
+        "role": "secondary",
+        "displayName": "Vermelho Alerta",
+        "canonical": "#E53935",
+        "tonalRamp": [
+          "oklch(15% 0.084 27)",
+          "oklch(27% 0.136 27)",
+          "oklch(38% 0.178 27)",
+          "oklch(50% 0.209 27)",
+          "oklch(61% 0.209 27)",
+          "oklch(73% 0.167 27)",
+          "oklch(84% 0.104 27)",
+          "oklch(95% 0.042 27)"
+        ]
+      },
+      "warning": {
+        "role": "secondary",
+        "displayName": "Âmbar Atenção",
+        "canonical": "#F59E0B",
+        "tonalRamp": [
+          "oklch(15% 0.066 70)",
+          "oklch(27% 0.107 70)",
+          "oklch(38% 0.140 70)",
+          "oklch(50% 0.165 70)",
+          "oklch(61% 0.165 70)",
+          "oklch(73% 0.132 70)",
+          "oklch(84% 0.082 70)",
+          "oklch(95% 0.033 70)"
+        ]
+      },
+      "info": {
+        "role": "secondary",
+        "displayName": "Azul Informação",
+        "canonical": "#3B82F6",
+        "tonalRamp": [
+          "oklch(15% 0.075 260)",
+          "oklch(27% 0.122 260)",
+          "oklch(38% 0.160 260)",
+          "oklch(50% 0.188 260)",
+          "oklch(61% 0.188 260)",
+          "oklch(73% 0.150 260)",
+          "oklch(84% 0.094 260)",
+          "oklch(95% 0.038 260)"
+        ]
+      },
+      "background": {
+        "role": "neutral",
+        "displayName": "Noite",
+        "canonical": "#0B1210",
+        "tonalRamp": [
+          "oklch(15% 0.005 175)",
+          "oklch(27% 0.008 175)",
+          "oklch(38% 0.010 175)",
+          "oklch(50% 0.012 175)",
+          "oklch(61% 0.012 175)",
+          "oklch(73% 0.009 175)",
+          "oklch(84% 0.006 175)",
+          "oklch(95% 0.002 175)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Grafite Verde",
+        "canonical": "#131A17",
+        "tonalRamp": [
+          "oklch(15% 0.005 167)",
+          "oklch(27% 0.008 167)",
+          "oklch(38% 0.010 167)",
+          "oklch(50% 0.012 167)",
+          "oklch(61% 0.012 167)",
+          "oklch(73% 0.010 167)",
+          "oklch(84% 0.006 167)",
+          "oklch(95% 0.002 167)"
+        ]
+      },
+      "surface-secondary": {
+        "role": "neutral",
+        "displayName": "Grafite Elevado",
+        "canonical": "#1A2420",
+        "tonalRamp": [
+          "oklch(15% 0.006 169)",
+          "oklch(27% 0.010 169)",
+          "oklch(38% 0.014 169)",
+          "oklch(50% 0.016 169)",
+          "oklch(61% 0.016 169)",
+          "oklch(73% 0.013 169)",
+          "oklch(84% 0.008 169)",
+          "oklch(95% 0.003 169)"
+        ]
+      },
+      "surface-hover": {
+        "role": "neutral",
+        "displayName": "Grafite Toque",
+        "canonical": "#22302A",
+        "tonalRamp": [
+          "oklch(15% 0.009 167)",
+          "oklch(27% 0.014 167)",
+          "oklch(38% 0.019 167)",
+          "oklch(50% 0.022 167)",
+          "oklch(61% 0.022 167)",
+          "oklch(73% 0.017 167)",
+          "oklch(84% 0.011 167)",
+          "oklch(95% 0.004 167)"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Linha",
+        "canonical": "#23302A",
+        "tonalRamp": [
+          "oklch(15% 0.008 165)",
+          "oklch(27% 0.013 165)",
+          "oklch(38% 0.018 165)",
+          "oklch(50% 0.021 165)",
+          "oklch(61% 0.021 165)",
+          "oklch(73% 0.017 165)",
+          "oklch(84% 0.010 165)",
+          "oklch(95% 0.004 165)"
+        ]
+      },
+      "border-subtle": {
+        "role": "neutral",
+        "displayName": "Linha Suave",
+        "canonical": "#1C2723",
+        "tonalRamp": [
+          "oklch(15% 0.007 171)",
+          "oklch(27% 0.011 171)",
+          "oklch(38% 0.015 171)",
+          "oklch(50% 0.017 171)",
+          "oklch(61% 0.017 171)",
+          "oklch(73% 0.014 171)",
+          "oklch(84% 0.009 171)",
+          "oklch(95% 0.003 171)"
+        ]
+      },
+      "text-primary": {
+        "role": "neutral",
+        "displayName": "Texto",
+        "canonical": "#F2F7F4",
+        "tonalRamp": [
+          "oklch(15% 0.003 160)",
+          "oklch(27% 0.004 160)",
+          "oklch(38% 0.006 160)",
+          "oklch(50% 0.007 160)",
+          "oklch(61% 0.007 160)",
+          "oklch(73% 0.005 160)",
+          "oklch(84% 0.003 160)",
+          "oklch(95% 0.001 160)"
+        ]
+      },
+      "text-secondary": {
+        "role": "neutral",
+        "displayName": "Texto de Apoio",
+        "canonical": "#A0B2AA",
+        "tonalRamp": [
+          "oklch(15% 0.009 167)",
+          "oklch(27% 0.015 167)",
+          "oklch(38% 0.020 167)",
+          "oklch(50% 0.023 167)",
+          "oklch(61% 0.023 167)",
+          "oklch(73% 0.018 167)",
+          "oklch(84% 0.011 167)",
+          "oklch(95% 0.005 167)"
+        ]
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Texto Discreto",
+        "canonical": "#8A9C94",
+        "tonalRamp": [
+          "oklch(15% 0.009 167)",
+          "oklch(27% 0.015 167)",
+          "oklch(38% 0.020 167)",
+          "oklch(50% 0.024 167)",
+          "oklch(61% 0.024 167)",
+          "oklch(73% 0.019 167)",
+          "oklch(84% 0.012 167)",
+          "oklch(95% 0.005 167)"
+        ]
+      },
+      "background-light": {
+        "role": "neutral",
+        "displayName": "Noite (tema claro)",
+        "canonical": "#F7F9F8",
+        "tonalRamp": [
+          "oklch(15% 0.001 165)",
+          "oklch(27% 0.002 165)",
+          "oklch(38% 0.002 165)",
+          "oklch(50% 0.002 165)",
+          "oklch(61% 0.002 165)",
+          "oklch(73% 0.002 165)",
+          "oklch(84% 0.001 165)",
+          "oklch(95% 0.000 165)"
+        ]
+      },
+      "surface-light": {
+        "role": "neutral",
+        "displayName": "Grafite Verde (tema claro)",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(50% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(73% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "surface-secondary-light": {
+        "role": "neutral",
+        "displayName": "Grafite Elevado (tema claro)",
+        "canonical": "#F0F4F2",
+        "tonalRamp": [
+          "oklch(15% 0.002 165)",
+          "oklch(27% 0.003 165)",
+          "oklch(38% 0.004 165)",
+          "oklch(50% 0.005 165)",
+          "oklch(61% 0.005 165)",
+          "oklch(73% 0.004 165)",
+          "oklch(84% 0.002 165)",
+          "oklch(95% 0.001 165)"
+        ]
+      },
+      "surface-hover-light": {
+        "role": "neutral",
+        "displayName": "Grafite Toque (tema claro)",
+        "canonical": "#E9EFEF",
+        "tonalRamp": [
+          "oklch(15% 0.003 197)",
+          "oklch(27% 0.004 197)",
+          "oklch(38% 0.005 197)",
+          "oklch(50% 0.006 197)",
+          "oklch(61% 0.006 197)",
+          "oklch(73% 0.005 197)",
+          "oklch(84% 0.003 197)",
+          "oklch(95% 0.001 197)"
+        ]
+      },
+      "border-light": {
+        "role": "neutral",
+        "displayName": "Linha (tema claro)",
+        "canonical": "#E2E8E5",
+        "tonalRamp": [
+          "oklch(15% 0.003 165)",
+          "oklch(27% 0.005 165)",
+          "oklch(38% 0.006 165)",
+          "oklch(50% 0.008 165)",
+          "oklch(61% 0.008 165)",
+          "oklch(73% 0.006 165)",
+          "oklch(84% 0.004 165)",
+          "oklch(95% 0.002 165)"
+        ]
+      },
+      "border-subtle-light": {
+        "role": "neutral",
+        "displayName": "Linha Suave (tema claro)",
+        "canonical": "#EDF2EF",
+        "tonalRamp": [
+          "oklch(15% 0.003 160)",
+          "oklch(27% 0.004 160)",
+          "oklch(38% 0.006 160)",
+          "oklch(50% 0.007 160)",
+          "oklch(61% 0.007 160)",
+          "oklch(73% 0.005 160)",
+          "oklch(84% 0.003 160)",
+          "oklch(95% 0.001 160)"
+        ]
+      },
+      "text-primary-light": {
+        "role": "neutral",
+        "displayName": "Texto (tema claro)",
+        "canonical": "#0F1F17",
+        "tonalRamp": [
+          "oklch(15% 0.011 161)",
+          "oklch(27% 0.018 161)",
+          "oklch(38% 0.023 161)",
+          "oklch(50% 0.027 161)",
+          "oklch(61% 0.027 161)",
+          "oklch(73% 0.022 161)",
+          "oklch(84% 0.014 161)",
+          "oklch(95% 0.005 161)"
+        ]
+      },
+      "text-secondary-light": {
+        "role": "neutral",
+        "displayName": "Texto de Apoio (tema claro)",
+        "canonical": "#4A5B53",
+        "tonalRamp": [
+          "oklch(15% 0.010 165)",
+          "oklch(27% 0.016 165)",
+          "oklch(38% 0.021 165)",
+          "oklch(50% 0.025 165)",
+          "oklch(61% 0.025 165)",
+          "oklch(73% 0.020 165)",
+          "oklch(84% 0.012 165)",
+          "oklch(95% 0.005 165)"
+        ]
+      },
+      "text-muted-light": {
+        "role": "neutral",
+        "displayName": "Texto Discreto (tema claro)",
+        "canonical": "#5E6F67",
+        "tonalRamp": [
+          "oklch(15% 0.010 165)",
+          "oklch(27% 0.016 165)",
+          "oklch(38% 0.020 165)",
+          "oklch(50% 0.024 165)",
+          "oklch(61% 0.024 165)",
+          "oklch(73% 0.019 165)",
+          "oklch(84% 0.012 165)",
+          "oklch(95% 0.005 165)"
+        ]
+      },
+      "chart-income": {
+        "role": "tertiary",
+        "displayName": "Azul Entrada",
+        "canonical": "#338CED",
+        "tonalRamp": [
+          "oklch(15% 0.067 254)",
+          "oklch(27% 0.109 254)",
+          "oklch(38% 0.143 254)",
+          "oklch(50% 0.168 254)",
+          "oklch(61% 0.168 254)",
+          "oklch(73% 0.134 254)",
+          "oklch(84% 0.084 254)",
+          "oklch(95% 0.034 254)"
+        ]
+      },
+      "chart-expense": {
+        "role": "tertiary",
+        "displayName": "Laranja Saída",
+        "canonical": "#E76624",
+        "tonalRamp": [
+          "oklch(15% 0.071 44)",
+          "oklch(27% 0.115 44)",
+          "oklch(38% 0.150 44)",
+          "oklch(50% 0.177 44)",
+          "oklch(61% 0.177 44)",
+          "oklch(73% 0.141 44)",
+          "oklch(84% 0.088 44)",
+          "oklch(95% 0.035 44)"
+        ]
+      },
+      "primary-fill": {
+        "role": "primary",
+        "displayName": "Verde Botão",
+        "canonical": "#008547",
+        "tonalRamp": [
+          "oklch(15% 0.055 154)",
+          "oklch(27% 0.089 154)",
+          "oklch(38% 0.117 154)",
+          "oklch(50% 0.138 154)",
+          "oklch(61% 0.138 154)",
+          "oklch(73% 0.110 154)",
+          "oklch(84% 0.069 154)",
+          "oklch(95% 0.028 154)"
+        ]
+      },
+      "primary-fill-hover": {
+        "role": "primary",
+        "displayName": "Verde Botão Escuro",
+        "canonical": "#00743E",
+        "tonalRamp": [
+          "oklch(15% 0.050 154)",
+          "oklch(27% 0.081 154)",
+          "oklch(38% 0.105 154)",
+          "oklch(50% 0.124 154)",
+          "oklch(61% 0.124 154)",
+          "oklch(73% 0.099 154)",
+          "oklch(84% 0.062 154)",
+          "oklch(95% 0.025 154)"
+        ]
+      },
+      "danger-fill": {
+        "role": "secondary",
+        "displayName": "Vermelho Botão",
+        "canonical": "#D32F2F",
+        "tonalRamp": [
+          "oklch(15% 0.080 26)",
+          "oklch(27% 0.130 26)",
+          "oklch(38% 0.170 26)",
+          "oklch(50% 0.200 26)",
+          "oklch(61% 0.200 26)",
+          "oklch(73% 0.160 26)",
+          "oklch(84% 0.100 26)",
+          "oklch(95% 0.040 26)"
+        ]
+      },
+      "warning-fill": {
+        "role": "secondary",
+        "displayName": "Âmbar Botão",
+        "canonical": "#B45309",
+        "tonalRamp": [
+          "oklch(15% 0.058 49)",
+          "oklch(27% 0.095 49)",
+          "oklch(38% 0.124 49)",
+          "oklch(50% 0.146 49)",
+          "oklch(61% 0.146 49)",
+          "oklch(73% 0.116 49)",
+          "oklch(84% 0.073 49)",
+          "oklch(95% 0.029 49)"
+        ]
+      },
+      "info-fill": {
+        "role": "secondary",
+        "displayName": "Azul Botão",
+        "canonical": "#2563EB",
+        "tonalRamp": [
+          "oklch(15% 0.086 263)",
+          "oklch(27% 0.140 263)",
+          "oklch(38% 0.183 263)",
+          "oklch(50% 0.215 263)",
+          "oklch(61% 0.215 263)",
+          "oklch(73% 0.172 263)",
+          "oklch(84% 0.108 263)",
+          "oklch(95% 0.043 263)"
+        ]
+      },
+      "primary-text": {
+        "role": "primary",
+        "displayName": "Verde Texto",
+        "canonical": "#33CC85",
+        "tonalRamp": [
+          "oklch(15% 0.065 158)",
+          "oklch(27% 0.105 158)",
+          "oklch(38% 0.138 158)",
+          "oklch(50% 0.162 158)",
+          "oklch(61% 0.162 158)",
+          "oklch(73% 0.130 158)",
+          "oklch(84% 0.081 158)",
+          "oklch(95% 0.032 158)"
+        ]
+      },
+      "danger-text": {
+        "role": "secondary",
+        "displayName": "Vermelho Texto",
+        "canonical": "#FF8A84",
+        "tonalRamp": [
+          "oklch(15% 0.057 24)",
+          "oklch(27% 0.093 24)",
+          "oklch(38% 0.121 24)",
+          "oklch(50% 0.143 24)",
+          "oklch(61% 0.143 24)",
+          "oklch(73% 0.114 24)",
+          "oklch(84% 0.071 24)",
+          "oklch(95% 0.029 24)"
+        ]
+      },
+      "warning-text": {
+        "role": "secondary",
+        "displayName": "Âmbar Texto",
+        "canonical": "#F59E0B",
+        "tonalRamp": [
+          "oklch(15% 0.066 70)",
+          "oklch(27% 0.107 70)",
+          "oklch(38% 0.140 70)",
+          "oklch(50% 0.165 70)",
+          "oklch(61% 0.165 70)",
+          "oklch(73% 0.132 70)",
+          "oklch(84% 0.082 70)",
+          "oklch(95% 0.033 70)"
+        ]
+      },
+      "info-text": {
+        "role": "secondary",
+        "displayName": "Azul Texto",
+        "canonical": "#6AA9FF",
+        "tonalRamp": [
+          "oklch(15% 0.057 257)",
+          "oklch(27% 0.092 257)",
+          "oklch(38% 0.120 257)",
+          "oklch(50% 0.142 257)",
+          "oklch(61% 0.142 257)",
+          "oklch(73% 0.113 257)",
+          "oklch(84% 0.071 257)",
+          "oklch(95% 0.028 257)"
+        ]
+      },
+      "primary-text-light": {
+        "role": "primary",
+        "displayName": "Verde Texto (tema claro)",
+        "canonical": "#00663A",
+        "tonalRamp": [
+          "oklch(15% 0.044 156)",
+          "oklch(27% 0.071 156)",
+          "oklch(38% 0.093 156)",
+          "oklch(50% 0.109 156)",
+          "oklch(61% 0.109 156)",
+          "oklch(73% 0.087 156)",
+          "oklch(84% 0.054 156)",
+          "oklch(95% 0.022 156)"
+        ]
+      },
+      "danger-text-light": {
+        "role": "secondary",
+        "displayName": "Vermelho Texto (tema claro)",
+        "canonical": "#B3261E",
+        "tonalRamp": [
+          "oklch(15% 0.071 29)",
+          "oklch(27% 0.116 29)",
+          "oklch(38% 0.152 29)",
+          "oklch(50% 0.178 29)",
+          "oklch(61% 0.178 29)",
+          "oklch(73% 0.143 29)",
+          "oklch(84% 0.089 29)",
+          "oklch(95% 0.036 29)"
+        ]
+      },
+      "warning-text-light": {
+        "role": "secondary",
+        "displayName": "Âmbar Texto (tema claro)",
+        "canonical": "#8A4B00",
+        "tonalRamp": [
+          "oklch(15% 0.045 60)",
+          "oklch(27% 0.073 60)",
+          "oklch(38% 0.096 60)",
+          "oklch(50% 0.112 60)",
+          "oklch(61% 0.112 60)",
+          "oklch(73% 0.090 60)",
+          "oklch(84% 0.056 60)",
+          "oklch(95% 0.022 60)"
+        ]
+      },
+      "info-text-light": {
+        "role": "secondary",
+        "displayName": "Azul Texto (tema claro)",
+        "canonical": "#1D4ED8",
+        "tonalRamp": [
+          "oklch(15% 0.087 264)",
+          "oklch(27% 0.141 264)",
+          "oklch(38% 0.185 264)",
+          "oklch(50% 0.217 264)",
+          "oklch(61% 0.217 264)",
+          "oklch(73% 0.174 264)",
+          "oklch(84% 0.109 264)",
+          "oklch(95% 0.043 264)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Número principal da tela."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Título da tela."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Título de painel."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Nome do item em uma lista."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Legenda, data e texto de apoio."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Nome de grupo em listas, em maiúsculas."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card",
+        "value": "0 8px 24px rgba(0, 0, 0, 0.45)",
+        "purpose": "Cartão compartilhado, tema escuro."
+      },
+      {
+        "name": "card-light",
+        "value": "0 8px 24px rgba(15, 31, 23, 0.05)",
+        "purpose": "Cartão compartilhado, tema claro."
+      },
+      {
+        "name": "bottom-nav",
+        "value": "0 10px 30px rgba(0, 0, 0, 0.28)",
+        "purpose": "Navegação flutuante."
+      },
+      {
+        "name": "popover",
+        "value": "0 18px 40px rgba(0, 0, 0, 0.28)",
+        "purpose": "Opções e calendário."
+      },
+      {
+        "name": "fab",
+        "value": "0 10px 24px rgba(0, 168, 89, 0.25), 0 4px 10px rgba(0, 0, 0, 0.3)",
+        "purpose": "Botão flutuante."
+      },
+      {
+        "name": "focus-ring",
+        "value": "0 0 0 3px rgba(0, 168, 89, 0.25)",
+        "purpose": "Foco em botões e campos de escolha."
+      }
+    ],
+    "motion": [
+      {
+        "name": "fast",
+        "value": "0.15s ease-in-out",
+        "purpose": "Cor e contorno."
+      },
+      {
+        "name": "normal",
+        "value": "0.25s cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Tema, menu lateral e cartões."
+      },
+      {
+        "name": "slow",
+        "value": "0.4s cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Transição longa disponível."
+      },
+      {
+        "name": "swipe",
+        "value": "0.22s cubic-bezier(0.2, 0.8, 0.2, 1)",
+        "purpose": "Linha com deslizar."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sheet",
+        "value": "600px"
+      },
+      {
+        "name": "list-wide",
+        "value": "768px"
+      },
+      {
+        "name": "desktop",
+        "value": "1024px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botão principal",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ação principal da tela.",
+      "html": "<button class=\"ds-btn-primary\">Salvar</button>",
+      "css": ".ds-btn-primary{font-family:var(--nexo-font-family,'Plus Jakarta Sans',sans-serif);font-size:.9375rem;font-weight:600;min-height:44px;padding:.65rem 1.25rem;border-radius:12px;border:1px solid transparent;cursor:pointer;transition:background-color .15s ease-in-out,transform .15s ease-in-out;background:var(--nexo-primary-fill,#008547);color:#fff;box-shadow:0 4px 14px var(--nexo-primary-glow,rgba(0,168,89,.25));}.ds-btn-primary:hover{background:var(--nexo-primary-fill-hover,#00743E)}.ds-btn-primary:focus-visible{outline:none;box-shadow:0 0 0 3px var(--nexo-primary-glow,rgba(0,168,89,.25))}.ds-btn-primary:active{transform:scale(.98)}.ds-btn-primary:disabled{opacity:.55;cursor:not-allowed}"
+    },
+    {
+      "name": "Botão secundário",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Ação de apoio.",
+      "html": "<button class=\"ds-btn-secondary\">Cancelar</button>",
+      "css": ".ds-btn-secondary{font-family:var(--nexo-font-family,'Plus Jakarta Sans',sans-serif);font-size:.9375rem;font-weight:600;min-height:44px;padding:.65rem 1.25rem;border-radius:12px;border:1px solid transparent;cursor:pointer;transition:background-color .15s ease-in-out,transform .15s ease-in-out;background:var(--nexo-surface-secondary,#1A2420);color:var(--nexo-text-primary,#F2F7F4);border-color:var(--nexo-border,#23302A);}.ds-btn-secondary:hover{background:var(--nexo-surface-hover,#22302A);border-color:var(--nexo-text-muted,#8A9C94)}.ds-btn-secondary:focus-visible{outline:none;box-shadow:0 0 0 3px var(--nexo-primary-glow,rgba(0,168,89,.25))}.ds-btn-secondary:active{transform:scale(.98)}.ds-btn-secondary:disabled{opacity:.55;cursor:not-allowed}"
+    },
+    {
+      "name": "Botão de contorno",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Alternativa à ação principal (tema escuro).",
+      "html": "<button class=\"ds-btn-outline\">Ver detalhes</button>",
+      "css": ".ds-btn-outline{font-family:var(--nexo-font-family,'Plus Jakarta Sans',sans-serif);font-size:.9375rem;font-weight:600;min-height:44px;padding:.65rem 1.25rem;border-radius:12px;border:1px solid transparent;cursor:pointer;transition:background-color .15s ease-in-out,transform .15s ease-in-out;background:transparent;color:var(--nexo-neon,#1BF089);border-color:var(--nexo-neon,#1BF089);}.ds-btn-outline:hover{background:rgba(27,240,137,.12)}.ds-btn-outline:focus-visible{outline:none;box-shadow:0 0 0 3px var(--nexo-primary-glow,rgba(0,168,89,.25))}.ds-btn-outline:active{transform:scale(.98)}.ds-btn-outline:disabled{opacity:.55;cursor:not-allowed}"
+    },
+    {
+      "name": "Botão de perigo",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Excluir de vez.",
+      "html": "<button class=\"ds-btn-danger\">Excluir</button>",
+      "css": ".ds-btn-danger{font-family:var(--nexo-font-family,'Plus Jakarta Sans',sans-serif);font-size:.9375rem;font-weight:600;min-height:44px;padding:.65rem 1.25rem;border-radius:12px;border:1px solid transparent;cursor:pointer;transition:background-color .15s ease-in-out,transform .15s ease-in-out;background:var(--nexo-danger-fill,#D32F2F);color:#fff;}.ds-btn-danger:hover{background:var(--nexo-danger-fill-hover,#B71C1C)}.ds-btn-danger:focus-visible{outline:none;box-shadow:0 0 0 3px var(--nexo-primary-glow,rgba(0,168,89,.25))}.ds-btn-danger:active{transform:scale(.98)}.ds-btn-danger:disabled{opacity:.55;cursor:not-allowed}"
+    },
+    {
+      "name": "Botão flutuante",
+      "kind": "button",
+      "refersTo": "fab",
+      "description": "Adicionar, no celular.",
+      "html": "<button class=\"ds-fab\" aria-label=\"Adicionar\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z\"/></svg></button>",
+      "css": ".ds-fab{display:flex;align-items:center;justify-content:center;width:58px;height:58px;color:#fff;background:var(--nexo-primary-fill,#008547);border:none;border-radius:18px;box-shadow:0 10px 24px var(--nexo-primary-glow,rgba(0,168,89,.25)),0 4px 10px rgba(0,0,0,.3);cursor:pointer}.ds-fab:hover{background:var(--nexo-primary-fill,#008547)}.ds-fab:active{transform:scale(.96)}.ds-fab:focus-visible{outline:3px solid var(--nexo-neon,#1BF089);outline-offset:3px}"
+    },
+    {
+      "name": "Filtros",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Filtrar uma lista.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip ds-active\" aria-pressed=\"true\">Todas</button><button class=\"ds-chip\" aria-pressed=\"false\">Poupança</button></div>",
+      "css": ".ds-chips{display:flex;gap:8px}.ds-chip{font-family:var(--nexo-font-family,'Plus Jakarta Sans',sans-serif);min-height:34px;padding:0 14px;font-size:13px;font-weight:600;color:var(--nexo-text-secondary,#A0B2AA);background:transparent;border:1px solid var(--nexo-border,#23302A);border-radius:9999px;cursor:pointer}.ds-chip.ds-active{color:var(--nexo-primary-text,#33CC85);background:var(--nexo-success-bg,rgba(0,168,89,.12));border-color:transparent}.ds-chip:hover{color:var(--nexo-text-primary,#F2F7F4)}.ds-chip:active{opacity:.8}.ds-chip:focus-visible{outline:2px solid var(--nexo-primary,#00A859);outline-offset:2px}"
+    },
+    {
+      "name": "Busca",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "Procurar em uma lista.",
+      "html": "<input class=\"ds-search\" type=\"search\" placeholder=\"Buscar\" aria-label=\"Buscar\">",
+      "css": ".ds-search{font-family:var(--nexo-font-family,'Plus Jakarta Sans',sans-serif);box-sizing:border-box;width:100%;height:46px;padding:0 14px;font-size:15px;color:var(--nexo-text-primary,#F2F7F4);background:var(--nexo-surface,#131A17);border:1px solid var(--nexo-border,#23302A);border-radius:9999px;outline:none;transition:border-color .15s ease-in-out}.ds-search::placeholder{color:var(--nexo-text-muted,#8A9C94)}.ds-search:hover{border-color:var(--nexo-text-muted,#8A9C94)}.ds-search:focus-visible,.ds-search:active{border-color:var(--nexo-primary,#00A859)}"
+    },
+    {
+      "name": "Navegação de baixo",
+      "kind": "nav",
+      "refersTo": "bottom-nav",
+      "description": "Navegação principal no celular.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Principal\"><a class=\"ds-nav-item ds-active\" href=\"#\" aria-current=\"page\" aria-label=\"Início\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z\"/></svg></a><a class=\"ds-nav-item\" href=\"#\"><svg viewBox=\"0 0 24 24\" width=\"24\" height=\"24\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z\"/></svg><span>Lançamentos</span></a></nav>",
+      "css": ".ds-nav{font-family:var(--nexo-font-family,'Plus Jakarta Sans',sans-serif);display:flex;align-items:center;justify-content:space-around;box-sizing:border-box;height:68px;padding:0 10px;background:var(--nexo-surface,#131A17);border:1px solid var(--nexo-border,#23302A);border-radius:999px;box-shadow:0 10px 30px rgba(0,0,0,.28)}.ds-nav-item{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:52px;height:48px;font-size:10.5px;font-weight:600;color:var(--nexo-text-secondary,#A0B2AA);text-decoration:none;border-radius:999px}.ds-nav-item.ds-active{color:var(--nexo-primary-text,#33CC85);background:var(--nexo-surface-hover,#22302A);border:1px solid var(--nexo-border,#23302A)}.ds-nav-item:hover{color:var(--nexo-text-primary,#F2F7F4)}.ds-nav-item:active{opacity:.8}.ds-nav-item:focus-visible{outline:2px solid var(--nexo-primary,#00A859);outline-offset:2px}"
+    },
+    {
+      "name": "Barra de teto",
+      "kind": "custom",
+      "refersTo": "panel",
+      "description": "Quanto do teto já foi usado, com o ponto de aviso marcado.",
+      "html": "<div class=\"ds-budget\"><div class=\"ds-budget-head\"><strong>Lazer</strong><span class=\"ds-budget-tag\">Atenção</span></div><div class=\"ds-budget-bar\" role=\"progressbar\" aria-label=\"Lazer\" aria-valuenow=\"85\" aria-valuemin=\"0\" aria-valuemax=\"100\"><span></span><i></i></div></div>",
+      "css": ".ds-budget{font-family:var(--nexo-font-family,'Plus Jakarta Sans',sans-serif);padding:16px;color:var(--nexo-text-primary,#F2F7F4);background:var(--nexo-surface,#131A17);border:1px solid var(--nexo-border,#23302A);border-radius:20px}.ds-budget-head{display:flex;justify-content:space-between;margin-bottom:8px;font-size:15px}.ds-budget-tag{padding:2px 8px;font-size:11px;font-weight:700;border-radius:999px;color:var(--nexo-warning-text,#F59E0B);background:var(--nexo-warning-bg,rgba(245,158,11,.12))}.ds-budget-bar{position:relative;height:8px;border-radius:999px;background:var(--nexo-surface-secondary,#1A2420)}.ds-budget-bar span{display:block;width:85%;height:100%;border-radius:inherit;background:var(--nexo-warning,#F59E0B)}.ds-budget-bar i{position:absolute;top:-3px;bottom:-3px;left:80%;width:2px;background:var(--nexo-text-muted,#8A9C94);opacity:.55}"
+    }
+  ],
+  "narrative": {
+    "northStar": "Painel do carro",
+    "overview": "A pessoa bate o olho e sabe quanto ainda tem no tanque. O número que importa vem grande, a barra mostra o quanto já foi, e a cor só muda quando há algo para avisar. O resto da tela fica quieto.\n\nO visual é moderno, calmo e confiável: fundo verde quase preto, superfícies em tons próximos, uma única família de letras e o verde esmeralda como cor de ação. O modo escuro é o padrão; o claro é uma opção completa, com os mesmos papéis de cor.\n\nA calma vem da contenção. As telas evitam muitos cartões de números amontoados, verde neon em excesso, brilhos e degradês no dia a dia e cara de planilha, com tabela apertada e letra pequena.",
+    "keyCharacteristics": [
+      "Escuro por padrão, com tema claro equivalente.",
+      "Um número principal por tela, grande e pesado.",
+      "Verde para agir e para \"está tudo bem\"; amarelo e vermelho só para avisar.",
+      "Listas agrupadas em um único cartão, com linhas altas e fáceis de tocar.",
+      "Formas arredondadas e navegação flutuante embaixo no celular."
+    ],
+    "rules": [
+      {
+        "name": "The Luz do Painel Rule",
+        "body": "Amarelo e vermelho só acendem quando há algo para avisar. Se a cor não informa um estado, ela não entra.",
+        "section": "colors"
+      },
+      {
+        "name": "The Neon Raro Rule",
+        "body": "O neon aparece só em detalhes pequenos do tema escuro. Nunca em blocos, fundos ou textos longos.",
+        "section": "colors"
+      },
+      {
+        "name": "The Gráfico Separado Rule",
+        "body": "Gráficos usam azul e laranja, nunca o verde e o vermelho do app, que se confundem para quem tem daltonismo.",
+        "section": "colors"
+      },
+      {
+        "name": "The Cor Acompanhada Rule",
+        "body": "Todo estado indicado por cor vem também com texto ou ícone.",
+        "section": "colors"
+      },
+      {
+        "name": "The Número Alinhado Rule",
+        "body": "Valores em dinheiro usam algarismos de mesma largura (`font-variant-numeric: tabular-nums`) e não quebram de linha.",
+        "section": "typography"
+      },
+      {
+        "name": "The Só Flutua Quem Flutua Rule",
+        "body": "Sombra forte é para o que fica por cima da tela. Conteúdo parado se separa por tom e contorno.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do começar cada tela pelo número ou resposta que a pessoa veio buscar.",
+      "Do usar as variáveis `--nexo-*` de `frontend/src/styles.scss`, para os dois temas funcionarem.",
+      "Do aproveitar a base das telas de lista (`frontend/src/app/shared/styles/_list-page.scss`) e os componentes de `frontend/src/app/shared/components/`.",
+      "Do manter áreas de toque com pelo menos 44px em peças novas.",
+      "Do oferecer um caminho sem gesto para toda ação de deslizar.",
+      "Do respeitar quem prefere menos movimento (`prefers-reduced-motion`).",
+      "Do conferir o contraste: texto comum precisa de 4,5:1. Para isso, use `--nexo-*-text` em texto e `--nexo-*-fill` atrás de texto branco, nunca a cor base."
+    ],
+    "donts": [
+      "Don't encher a tela de cartões de números. Um resumo e uma lista resolvem.",
+      "Don't usar neon (#1BF089) em áreas grandes ou em texto longo.",
+      "Don't usar brilhos e degradês nas telas do dia a dia.",
+      "Don't montar tela com cara de planilha: tabela apertada, letra pequena, muitas colunas.",
+      "Don't usar verde e vermelho juntos em gráficos.",
+      "Don't colocar um cartão dentro do outro quando uma linha divisória basta."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "826f7a945f2d2912897163910da9f520a268382e9c1543fd9b155d6f0375f4e1"
+  }
+}
