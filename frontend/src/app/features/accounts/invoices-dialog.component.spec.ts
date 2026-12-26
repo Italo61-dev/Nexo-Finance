@@ -81,6 +81,26 @@ describe('InvoicesDialogComponent', () => {
     expect(text()).toContain('Pagar fatura');
   });
 
+  it('mostra o crédito da fatura anterior e o que sobrou de crédito (#188)', () => {
+    const paidMore = invoice({ totalAmount: 0, paidAmount: 300, remainingAmount: 0, status: 'PAID', overdue: false, creditLeft: 300, purchaseCount: 0 });
+    const covered = invoice({ id: 2, dueMonth: '2027-01', totalAmount: 100, remainingAmount: 0, status: 'PAID', overdue: false,
+      previousCredit: 100, creditLeft: 200, closingDate: '2026-12-24', dueDate: '2027-01-04' });
+    const showOnly = (i: Invoice) => {
+      cardSpy.getInvoices.and.returnValue(of([i]));
+      cardSpy.getInvoice.and.returnValue(of(detailOf(i)));
+      component.load();
+      fixture.detectChanges();
+      return text().replace(/\u00a0/g, ' ');
+    };
+    expect(showOnly(paidMore)).toContain('Sobrou R$ 300,00 de crédito');
+    const coveredText = showOnly(covered);
+    expect(coveredText).toContain('Crédito da fatura anterior: − R$ 100,00');
+    expect(coveredText).toContain('Sobrou R$ 200,00 de crédito');
+    expect(component.paidPercent(covered)).toBe(100);
+    expect(component.credit(covered)).toBe(100);
+    expect(component.creditLeft(covered)).toBe(200);
+  });
+
   it('navega entre as faturas; a próxima é previsão e não pode ser paga', () => {
     component.move(1);
     fixture.detectChanges();
