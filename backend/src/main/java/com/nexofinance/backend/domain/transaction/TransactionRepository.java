@@ -102,6 +102,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
         return totals;
     }
 
+    /** Compra parcelada do lançamento, sem carregá-lo: para travar a compra antes da parcela (#183). */
+    @Query("SELECT t.installmentPurchase.id FROM Transaction t WHERE t.id = :id AND t.user.id = :userId AND t.installmentPurchase IS NOT NULL")
+    Optional<Long> findInstallmentPurchaseId(@Param("id") Long id, @Param("userId") Long userId);
+
     /** Todas as parcelas de uma compra parcelada (inclusive canceladas), em ordem. */
     @Query("""
             SELECT t FROM Transaction t
