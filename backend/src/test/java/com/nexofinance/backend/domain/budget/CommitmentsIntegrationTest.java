@@ -116,23 +116,36 @@ class CommitmentsIntegrationTest {
     @DisplayName("Estorno avulso depois do fechamento entra no mês seguinte e desconta do compromisso")
     void refundReducesCommitment() throws Exception {
         LocalDate today = LocalDate.now(ZoneId.of("America/Sao_Paulo"));
-        // Cartão que fechou ontem: o que for lançado hoje vai para a próxima fatura (mês futuro).
-        LocalDate due = today.plusDays(6);
-        org.junit.jupiter.api.Assumptions.assumeTrue(due.getDayOfMonth() <= 28, "dia de vencimento fora do intervalo aceito");
-        String card = mockMvc.perform(json(post("/api/v1/credit-cards"), token1,
-                        "{\"name\":\"Cartão fechado\",\"bank\":\"NUBANK\",\"lastFourDigits\":\"9999\",\"creditLimit\":5000.00,\"dueDay\":"
-                                + due.getDayOfMonth() + ",\"closingDaysBeforeDue\":7}"))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-        long closedCard = Long.parseLong(card.replaceAll("(?s).*\"accountId\":(\\d+).*", "$1"));
-
-        String purchase = mockMvc.perform(json(post("/api/v1/transactions"), token1,
-                        "{\"type\":\"EXPENSE\",\"description\":\"Shopee\",\"amount\":300.00,\"referenceDate\":\"" + today
-                                + "\",\"categoryId\":" + food.getId() + ",\"financialAccountId\":" + closedCard + "}"))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-        String month = purchase.replaceAll("(?s).*\"planningMonth\":\"([0-9-]+)\".*", "$1");
-        org.assertj.core.api.Assertions.assertThat(YearMonth.parse(month)).isAfter(current);
+        // Cartão que já fechou: o que for lançado hoje vai para a próxima fatura (mês futuro). Feriados e fins de
+        // semana mudam o vencimento e o fechamento, então procura um vencimento em que a compra de hoje caia
+        // num mês futuro, em vez de depender do dia em que o teste roda.
+        long closedCard = -1;
+        String month = null;
+        for (int offset = 6; offset <= 20 && month == null; offset++) {
+            LocalDate due = today.plusDays(offset);
+            if (due.getDayOfMonth() > 28) continue;
+            String card = mockMvc.perform(json(post("/api/v1/credit-cards"), token1,
+                            "{\"name\":\"Cartão fechado " + offset + "\",\"bank\":\"NUBANK\",\"lastFourDigits\":\"9999\",\"creditLimit\":5000.00,\"dueDay\":"
+                                    + due.getDayOfMonth() + ",\"closingDaysBeforeDue\":" + (offset + 1) + "}"))
+                    .andExpect(status().isCreated())
+                    .andReturn().getResponse().getContentAsString();
+            long cardId = Long.parseLong(card.replaceAll("(?s).*\"accountId\":(\\d+).*", "$1"));
+            String purchase = mockMvc.perform(json(post("/api/v1/transactions"), token1,
+                            "{\"type\":\"EXPENSE\",\"description\":\"Shopee\",\"amount\":300.00,\"referenceDate\":\"" + today
+                                    + "\",\"categoryId\":" + food.getId() + ",\"financialAccountId\":" + cardId + "}"))
+                    .andExpect(status().isCreated())
+                    .andReturn().getResponse().getContentAsString();
+            String planned = purchase.replaceAll("(?s).*\"planningMonth\":\"([0-9-]+)\".*", "$1");
+            long purchaseId = Long.parseLong(purchase.replaceAll("(?s)^\\{\"id\":(\\d+).*", "$1"));
+            if (YearMonth.parse(planned).isAfter(current)) {
+                closedCard = cardId;
+                month = planned;
+            } else {
+                mockMvc.perform(delete("/api/v1/transactions/" + purchaseId).contextPath("/api/v1").header(HttpHeaders.AUTHORIZATION, token1))
+                        .andExpect(status().isNoContent());
+            }
+        }
+        org.junit.jupiter.api.Assumptions.assumeTrue(month != null, "nenhum vencimento próximo deixa a compra de hoje num mês futuro");
 
         mockMvc.perform(json(post("/api/v1/transactions"), token1,
                         "{\"type\":\"EXPENSE\",\"description\":\"Devolução\",\"amount\":50.00,\"referenceDate\":\"" + today
