@@ -37,6 +37,10 @@ export interface Invoice {
   upcoming: boolean;
   /** Fechada, sem quitar e já passou do vencimento. */
   overdue: boolean;
+  /** Crédito de faturas anteriores usado nesta (#188): pagamento a mais que passou adiante. */
+  previousCredit?: number;
+  /** Quanto sobrou desta fatura como crédito para a seguinte (#188). */
+  creditLeft?: number;
 }
 
 export interface InvoicePayment {
