@@ -190,6 +190,14 @@ public class InvoiceService {
                 if (!parcel.getReferenceDate().isBefore(lastClosing)) {
                     LocalDate date = installmentDate(purchaseDate, number, step.toCycle());
                     if (!date.equals(parcel.getReferenceDate())) {
+                        // O estorno lançado na fatura da própria parcela (#183) muda junto, para ela continuar zerada.
+                        for (Transaction refund : transactionRepository.findActiveRefunds(parcel.getId())) {
+                            if (refund.getReferenceDate().equals(parcel.getReferenceDate())) {
+                                refund.setReferenceDate(date);
+                                refund.setPaymentDate(date);
+                                transactionRepository.save(refund);
+                            }
+                        }
                         parcel.setReferenceDate(date);
                         transactionRepository.save(parcel);
                     }

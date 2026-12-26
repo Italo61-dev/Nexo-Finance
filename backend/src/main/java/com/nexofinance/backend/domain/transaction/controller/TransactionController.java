@@ -4,6 +4,7 @@ import com.nexofinance.backend.domain.transaction.TransactionService;
 import com.nexofinance.backend.domain.transaction.TransactionStatus;
 import com.nexofinance.backend.domain.transaction.TransactionType;
 import com.nexofinance.backend.domain.transaction.dto.TransactionFilterRequestDTO;
+import com.nexofinance.backend.domain.transaction.dto.RefundOptionsDTO;
 import com.nexofinance.backend.domain.transaction.dto.RefundRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.TransactionRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.TransactionResponseDTO;
@@ -103,7 +104,17 @@ public class TransactionController {
         return ResponseEntity.ok(transactionService.updateTransaction(id, request, user.getId()));
     }
 
-    /** Estorno de compra no cartão (#106). */
+    /** Quanto ainda dá para estornar em cada alcance: só a parcela, ela e as próximas, ou a compra inteira (#183). */
+    @GetMapping("/{id}/refunds/options")
+    public ResponseEntity<RefundOptionsDTO> refundOptions(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        User user = resolveCurrentUser(principal);
+        return ResponseEntity.ok(transactionService.refundOptions(id, user.getId()));
+    }
+
+    /** Estorno de compra no cartão (#106); na parcelada, com o alcance escolhido (#183). */
     @PostMapping("/{id}/refunds")
     public ResponseEntity<TransactionResponseDTO> refundTransaction(
             @PathVariable Long id,

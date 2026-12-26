@@ -232,6 +232,127 @@ class RefundIntegrationTest {
         invoices().andExpect(jsonPath("$[?(@.dueMonth == '2026-07')].totalAmount").value(40.00));
     }
 
+    @Test
+    @DisplayName("#183: estornar a compra inteira de R$ 300 em 3x zera as 3 faturas, os tetos e devolve o limite")
+    void refundWholeInstallmentPurchase() throws Exception {
+        long first = idOf(installments("2026-06-10", "300.00", 3));
+        budget("2026-06", "500.00");
+
+        options(first)
+                .andExpect(jsonPath("$.installment").value(100.00))
+                .andExpect(jsonPath("$.purchase").value(300.00))
+                .andExpect(jsonPath("$.purchaseCount").value(3));
+        scoped(first, null, "2026-06-12", "PURCHASE")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.refundOfId").value(first))
+                .andExpect(jsonPath("$.description").value("Estorno: Parcelada (1/3)"));
+
+        invoices()
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-07')].totalAmount").value(0.0))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-08')].totalAmount").value(0.0))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-09')].totalAmount").value(0.0));
+        budgets("2026-06").andExpect(jsonPath("$[0].spentAmount").value(0.0));
+        budgets("2026-07").andExpect(jsonPath("$[0].spentAmount").value(0.0));
+        budgets("2026-08").andExpect(jsonPath("$[0].spentAmount").value(0.0));
+        mockMvc.perform(get("/api/v1/credit-cards/" + accountId).contextPath("/api/v1").header(HttpHeaders.AUTHORIZATION, token1))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.availableLimit").value(5000.00));
+        scoped(first, null, "2026-06-12", "PURCHASE")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Esta compra já foi estornada por inteiro."));
+    }
+
+    @Test
+    @DisplayName("#183: parcela não estornada pode ser estornada depois, só ela ou ela e as próximas, na própria fatura")
+    void refundInstallmentsLater() throws Exception {
+        long first = idOf(installments("2026-06-10", "300.00", 3));
+        long second = parcel(first, 2);
+
+        scoped(first, "100.00", "2026-06-12", "INSTALLMENT").andExpect(status().isCreated());
+        scoped(first, "1.00", "2026-06-12", "INSTALLMENT")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Esta parcela já foi estornada por inteiro."));
+        options(second)
+                .andExpect(jsonPath("$.installment").value(100.00))
+                .andExpect(jsonPath("$.remaining").value(200.00))
+                .andExpect(jsonPath("$.remainingCount").value(2))
+                .andExpect(jsonPath("$.purchase").value(200.00));
+
+        scoped(second, "30.00", "2026-06-12", "INSTALLMENT")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.planningMonth").value("2026-07"));
+        scoped(second, null, "2026-06-12", "REMAINING")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.amount").value(70.00));
+
+        invoices()
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-07')].totalAmount").value(0.0))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-08')].totalAmount").value(0.0))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-09')].totalAmount").value(0.0));
+        options(second).andExpect(jsonPath("$.purchase").value(0));
+        transaction(second).andExpect(jsonPath("$.refundedAmount").value(100.00));
+    }
+
+    @Test
+    @DisplayName("#183: o total estornado nunca passa da compra; parcela única não passa da parcela")
+    void installmentRefundLimits() throws Exception {
+        long first = idOf(installments("2026-06-10", "300.00", 3));
+        scoped(first, "100.01", "2026-06-12", "INSTALLMENT")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("O estorno passa do valor da parcela. Ainda dá para estornar R$ 100,00."));
+        scoped(first, "40.00", "2026-06-12", null).andExpect(status().isCreated());
+        scoped(first, "999.00", "2026-06-12", "PURCHASE").andExpect(status().isCreated());
+        options(first).andExpect(jsonPath("$.purchase").value(0));
+        invoices()
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-07')].totalAmount").value(0.0))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-09')].totalAmount").value(0.0));
+        scoped(first, null, "2026-06-09", "PURCHASE").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("#183: mudar o vencimento e o fechamento do cartão leva junto o estorno das parcelas futuras; as faturas seguem zeradas")
+    void settingsChangeKeepsFutureRefundsWithParcels() throws Exception {
+        String today = LocalDate.now(ZoneId.of("America/Sao_Paulo")).toString();
+        long first = idOf(installments(today, "300.00", 6));
+        scoped(first, null, today, "PURCHASE").andExpect(status().isCreated());
+        invoices().andExpect(jsonPath("$[?(@.totalAmount != 0)]").isEmpty());
+
+        mockMvc.perform(json(put("/api/v1/credit-cards/" + accountId), token1,
+                        "{\"name\":\"Cartão fatura\",\"bank\":\"NUBANK\",\"lastFourDigits\":\"1234\",\"creditLimit\":5000.00,\"dueDay\":20,\"closingDaysBeforeDue\":3}"))
+                .andExpect(status().isOk());
+
+        invoices().andExpect(jsonPath("$[?(@.totalAmount != 0)]").isEmpty());
+    }
+
+    private ResultActions installments(String date, String amount, int count) throws Exception {
+        return mockMvc.perform(json(post("/api/v1/transactions"), token1,
+                        "{\"type\":\"EXPENSE\",\"description\":\"Parcelada\",\"amount\":" + amount + ",\"referenceDate\":\"" + date
+                                + "\",\"categoryId\":" + food.getId() + ",\"financialAccountId\":" + accountId
+                                + ",\"status\":\"PAID\",\"installments\":" + count + "}"))
+                .andExpect(status().isCreated());
+    }
+
+    /** Id da parcela de número {@code number} da mesma compra, pela lista da fatura em que ela cai. */
+    private long parcel(long firstId, int number) throws Exception {
+        String body = mockMvc.perform(get("/api/v1/transactions").param("month", "2026-0" + (5 + number)).param("size", "100")
+                        .contextPath("/api/v1").header(HttpHeaders.AUTHORIZATION, token1))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("\\{\"id\":(\\d+)[^{}]*\"installmentNumber\":" + number + "[,}]").matcher(body);
+        if (!m.find()) throw new AssertionError("Parcela " + number + " não encontrada: " + body);
+        return Long.parseLong(m.group(1));
+    }
+
+    private ResultActions options(long id) throws Exception {
+        return mockMvc.perform(get("/api/v1/transactions/" + id + "/refunds/options").contextPath("/api/v1").header(HttpHeaders.AUTHORIZATION, token1))
+                .andExpect(status().isOk());
+    }
+
+    private ResultActions scoped(long id, String amount, String date, String scope) throws Exception {
+        return mockMvc.perform(json(post("/api/v1/transactions/" + id + "/refunds"), token1,
+                "{\"amount\":" + amount + ",\"refundDate\":\"" + date + "\",\"scope\":" + (scope == null ? "null" : "\"" + scope + "\"") + "}"));
+    }
+
     private ResultActions standalone(String date, String amount) throws Exception {
         return mockMvc.perform(json(post("/api/v1/transactions"), token1, standaloneBody(date, amount)));
     }

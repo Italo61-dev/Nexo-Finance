@@ -1,3 +1,4 @@
+import { BudgetAlertStore } from '../../core/services/budget-alert.store';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, convertToParamMap, provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
@@ -221,7 +222,7 @@ describe('TransactionsComponent', () => {
 
     it('registrar estorno abre a janela e, ao salvar, mostra o estorno e o total estornado', () => {
       component.transactions.set([purchase]);
-      dialogSpy.open.and.returnValue({ afterClosed: () => of({ ...refund, amount: 4 }) } as never);
+      dialogSpy.open.and.returnValue({ afterClosed: () => of({ refund: { ...refund, amount: 4 }, parcels: 1 }) } as never);
       component.onAction(purchase, 'refund');
       expect(component.transactions().find(t => t.id === 20)!.refundedAmount).toBe(4);
       expect(component.transactions().some(t => t.id === 21)).toBeTrue();
@@ -244,10 +245,35 @@ describe('TransactionsComponent', () => {
       installmentPurchaseId: 5, installmentNumber: 2, installmentCount: 3, installmentTotalAmount: 1200, installmentPurchaseDate: '2026-11-10'
     });
 
-    it('mostra o número da parcela e a fatura; parcela futura ainda não pode ser estornada', () => {
+    it('mostra o número da parcela e a fatura; parcela de fatura futura também pode ser estornada (#183)', () => {
       expect(component.badge(parcel)).toBe('2/3 · fatura de dezembro');
       expect(component.actionsFor(parcel).map(a => a.id)).toEqual(['edit', 'refund', 'delete']);
-      expect(component.actionsFor({ ...parcel, referenceDate: '2027-01-10' }).map(a => a.id)).toEqual(['edit', 'delete']);
+      expect(component.actionsFor({ ...parcel, referenceDate: '2099-01-10' }).map(a => a.id)).toEqual(['edit', 'refund', 'delete']);
+      expect(component.actionsFor({ ...parcel, refundedAmount: 400 }).map(a => a.id)).toEqual(['edit', 'delete']);
+      // Compra parcelada lançada para o futuro ainda não pode ser estornada.
+      expect(component.actionsFor({ ...parcel, referenceDate: '2099-02-10', installmentPurchaseDate: '2099-01-10' }).map(a => a.id))
+        .toEqual(['edit', 'delete']);
+    });
+
+    it('estorno de várias parcelas recarrega o mês e diz quantas foram (#183)', () => {
+      component.transactions.set([parcel]);
+      const alerts = spyOn(TestBed.inject(BudgetAlertStore), 'checkChanges').and.returnValue(of([]));
+      const loads = txSpy.getMonth.calls.count();
+      dialogSpy.open.and.returnValue({ afterClosed: () => of({ refund: tx(40, { ...parcel, id: 40, refundOfId: 30 }), parcels: 3 }) } as never);
+      component.onAction(parcel, 'refund');
+      expect(txSpy.getMonth.calls.count()).toBe(loads + 1);
+      expect(snackSpy.open.calls.mostRecent().args[0]).toBe('Estorno registrado em 3 parcelas.');
+      const months = (alerts.calls.mostRecent().args[0] as { month: string }[]).map(c => c.month).sort();
+      expect(months).toEqual(['2026-11', '2026-12', '2027-01']);
+    });
+
+    it('excluir uma parcela pede confirmação com o número de parcelas; cancelar não apaga (#183)', () => {
+      dialogSpy.open.and.returnValue({ afterClosed: () => of(false) } as never);
+      component.onAction(parcel, 'delete');
+      const data = dialogSpy.open.calls.mostRecent().args[1]!.data as { message: string; confirmText: string };
+      expect(data.message.replace(/\s/g, ' ')).toContain('as 3 parcelas (R$ 1.200,00) serão apagadas');
+      expect(data.confirmText).toBe('Excluir 3 parcelas');
+      expect(txSpy.cancel).not.toHaveBeenCalled();
     });
 
     it('excluir uma parcela tira a compra inteira e o desfazer manda a compra inteira de volta', () => {
@@ -255,6 +281,7 @@ describe('TransactionsComponent', () => {
       txSpy.cancel.and.returnValue(of(undefined));
       txSpy.update.and.returnValue(of(parcel));
       snackSpy.open.and.returnValue({ onAction: () => of(undefined) } as never);
+      dialogSpy.open.and.returnValue({ afterClosed: () => of(true) } as never);
       component.onAction(parcel, 'delete');
       expect(snackSpy.open.calls.first().args[0]).toBe('"TV" foi excluída (3 parcelas).');
       expect(txSpy.update).toHaveBeenCalledWith(30, jasmine.objectContaining({ amount: 1200, referenceDate: '2026-11-10', installments: 3 }));
