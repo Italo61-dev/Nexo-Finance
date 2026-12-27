@@ -115,7 +115,7 @@ describe('TransactionFormDialogComponent', () => {
     expect(txSpy.create).toHaveBeenCalledWith({
       type: 'EXPENSE', description: 'Jantar', amount: 89.9, referenceDate: '2026-12-17', paymentDate: '2026-12-17',
       categoryId: 1, subcategoryId: null, financialAccountId: 8, paymentMethod: null, status: 'PAID', installments: null, refund: null,
-      planningMonth: '2026-12'
+      planned: false, planningMonth: '2026-12'
     });
     expect(dialogRefSpy.close).toHaveBeenCalledWith(saved);
   });
@@ -134,6 +134,43 @@ describe('TransactionFormDialogComponent', () => {
     expect(cardSpy.getCycleForPurchase).toHaveBeenCalledWith(9, '2026-12-16');
     component.save();
     expect(txSpy.create).toHaveBeenCalledWith(jasmine.objectContaining({ status: 'PENDING', paymentMethod: 'CREDIT_CARD', paymentDate: null }));
+  });
+
+  describe('gasto planejado (#187)', () => {
+    it('no cartão, marcar "Planejado" salva à vista e avisa que só reserva no teto', () => {
+      setup({ type: 'EXPENSE' });
+      fill();
+      component.pickAccount('9');
+      component.installments.set(3);
+      component.setPlanned(true);
+      jasmine.clock().tick(200);
+      fixture.detectChanges();
+      expect(text()).toContain('Planejado (ainda não comprei)');
+      expect(text()).toContain('sem entrar na fatura nem usar o limite');
+      expect(text()).not.toContain('Parcelas');
+      component.save();
+      expect(txSpy.create).toHaveBeenCalledWith(jasmine.objectContaining({ planned: true, installments: 1, status: 'PENDING' }));
+    });
+
+    it('fora do cartão, não oferece "Planejado"', () => {
+      setup({ type: 'EXPENSE' });
+      fill();
+      component.pickAccount('8');
+      fixture.detectChanges();
+      expect(text()).not.toContain('Planejado (ainda não comprei)');
+      component.save();
+      expect(txSpy.create).toHaveBeenCalledWith(jasmine.objectContaining({ planned: false }));
+    });
+
+    it('planejado todo mês vira repetição planejada', () => {
+      setup({ type: 'EXPENSE' });
+      fill();
+      component.pickAccount('9');
+      component.setPlanned(true);
+      component.repeat.set(true);
+      component.save();
+      expect(recurringSpy.create).toHaveBeenCalledWith(jasmine.objectContaining({ planned: true, financialAccountId: 9 }));
+    });
   });
 
   it('sem categoria de receita, oferece criar uma', () => {

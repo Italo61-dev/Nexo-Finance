@@ -17,7 +17,7 @@ public interface CardInvoiceRepository extends JpaRepository<CardInvoice, Long> 
     @Query(value = """
             SELECT COALESCE(SUM(CASE WHEN t.is_refund THEN -t.amount ELSE t.amount END), 0) FROM transactions t
             WHERE t.user_id = :userId AND t.financial_account_id = :accountId
-              AND t.type = 'EXPENSE' AND t.transaction_status <> 'CANCELED'
+              AND t.type = 'EXPENSE' AND t.transaction_status <> 'CANCELED' AND NOT t.is_planned
               AND t.reference_date >= :fromDate AND t.reference_date < :closingDate
             """, nativeQuery = true)
     BigDecimal sumPurchases(@Param("userId") Long userId, @Param("accountId") Long accountId,
@@ -26,7 +26,7 @@ public interface CardInvoiceRepository extends JpaRepository<CardInvoice, Long> 
     @Query(value = """
             SELECT COUNT(*) FROM transactions t
             WHERE t.user_id = :userId AND t.financial_account_id = :accountId
-              AND t.type = 'EXPENSE' AND t.transaction_status <> 'CANCELED' AND NOT t.is_refund
+              AND t.type = 'EXPENSE' AND t.transaction_status <> 'CANCELED' AND NOT t.is_refund AND NOT t.is_planned
               AND t.reference_date >= :fromDate AND t.reference_date < :closingDate
             """, nativeQuery = true)
     long countPurchases(@Param("userId") Long userId, @Param("accountId") Long accountId,
@@ -36,7 +36,7 @@ public interface CardInvoiceRepository extends JpaRepository<CardInvoice, Long> 
     @Query(value = """
             SELECT MAX(t.reference_date) FROM transactions t
             WHERE t.user_id = :userId AND t.financial_account_id = :accountId
-              AND t.type = 'EXPENSE' AND t.transaction_status <> 'CANCELED' AND NOT t.is_refund
+              AND t.type = 'EXPENSE' AND t.transaction_status <> 'CANCELED' AND NOT t.is_refund AND NOT t.is_planned
             """, nativeQuery = true)
     LocalDate findLastPurchaseDate(@Param("userId") Long userId, @Param("accountId") Long accountId);
 

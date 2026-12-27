@@ -4,6 +4,7 @@ import com.nexofinance.backend.domain.transaction.TransactionService;
 import com.nexofinance.backend.domain.transaction.TransactionStatus;
 import com.nexofinance.backend.domain.transaction.TransactionType;
 import com.nexofinance.backend.domain.transaction.dto.TransactionFilterRequestDTO;
+import com.nexofinance.backend.domain.transaction.dto.ConfirmPlannedRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.RefundOptionsDTO;
 import com.nexofinance.backend.domain.transaction.dto.RefundRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.RefundResultDTO;
@@ -33,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
+import java.util.List;
 
 @RestController
 @RequestMapping("/transactions")
@@ -129,6 +131,25 @@ public class TransactionController {
                 .buildAndExpand(refund.refund().id())
                 .toUri();
         return ResponseEntity.created(location).body(refund);
+    }
+
+    /** "Já comprei" (#187): o gasto planejado vira compra de verdade, com a data e o valor reais. */
+    @PostMapping("/{id}/confirm")
+    public ResponseEntity<TransactionResponseDTO> confirmPlanned(
+            @PathVariable Long id,
+            @Valid @RequestBody ConfirmPlannedRequestDTO request,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        User user = resolveCurrentUser(principal);
+        return ResponseEntity.ok(transactionService.confirmPlanned(id, request, user.getId()));
+    }
+
+    /** Planejados para a pergunta "Você fez esse gasto?" do fim do mês (#187). */
+    @GetMapping("/planned/ask")
+    public ResponseEntity<List<TransactionResponseDTO>> plannedToAsk(@AuthenticationPrincipal UserDetails principal) {
+        User user = resolveCurrentUser(principal);
+        recurringService.prepareForUser(user.getId());
+        return ResponseEntity.ok(transactionService.plannedToAsk(user.getId()));
     }
 
     @DeleteMapping("/{id}")

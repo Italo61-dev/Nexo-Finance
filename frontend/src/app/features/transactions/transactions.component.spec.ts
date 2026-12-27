@@ -239,6 +239,43 @@ describe('TransactionsComponent', () => {
     });
   });
 
+  describe('gasto planejado (#187)', () => {
+    const plan = tx(60, {
+      description: 'Corte de cabelo', amount: 60, financialAccountId: 9, financialAccountName: 'Roxinho', status: 'PENDING',
+      planningMonth: '2026-12', referenceDate: '2026-12-28', planned: true
+    });
+
+    it('mostra o selo e oferece "Já comprei"; o que se repete também pode pular o mês', () => {
+      expect(component.badge(plan)).toBe('Planejado');
+      expect(component.badge({ ...plan, recurringTransactionId: 4 })).toBe('Todo mês · planejado');
+      expect(component.badge({ ...plan, planReleased: true })).toBe('Não feito');
+      expect(component.actionsFor(plan).map(a => a.id)).toEqual(['confirm', 'edit', 'delete']);
+      expect(component.actionsFor({ ...plan, recurringTransactionId: 4 }).map(a => a.id)).toEqual(['confirm', 'edit', 'skip', 'delete']);
+    });
+
+    it('"Já comprei" recarrega o mês e avisa a fatura da compra', () => {
+      component.transactions.set([plan]);
+      const alerts = spyOn(TestBed.inject(BudgetAlertStore), 'checkChanges').and.returnValue(of([]));
+      const loads = txSpy.getMonth.calls.count();
+      dialogSpy.open.and.returnValue({ afterClosed: () => of({ ...plan, planned: false, amount: 75, planningMonth: '2027-01' }) } as never);
+      component.onAction(plan, 'confirm');
+      expect(txSpy.getMonth.calls.count()).toBe(loads + 1);
+      expect(snackSpy.open.calls.mostRecent().args[0]).toBe('Compra confirmada na fatura de janeiro.');
+      const months = (alerts.calls.mostRecent().args[0] as { month: string }[]).map(c => c.month).sort();
+      expect(months).toEqual(['2026-12', '2027-01']);
+    });
+
+    it('pular o mês tira só este planejado e avisa que a repetição continua', () => {
+      const repeated = { ...plan, recurringTransactionId: 4 };
+      component.transactions.set([repeated, rent]);
+      txSpy.cancel.and.returnValue(of(undefined));
+      component.onAction(repeated, 'skip');
+      expect(txSpy.cancel).toHaveBeenCalledWith(60);
+      expect(component.transactions().map(t => t.id)).toEqual([2]);
+      expect(snackSpy.open.calls.mostRecent().args[0]).toBe('"Corte de cabelo" pulado em dezembro. A repetição continua nos próximos meses.');
+    });
+  });
+
   describe('compra parcelada (#112)', () => {
     const parcel = tx(30, {
       description: 'TV', amount: 400, financialAccountId: 9, financialAccountName: 'Roxinho', status: 'PENDING', planningMonth: '2026-12',

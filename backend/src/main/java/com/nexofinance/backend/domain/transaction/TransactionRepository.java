@@ -125,6 +125,31 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long>,
             """)
     boolean hasActiveRefundsInInstallments(@Param("purchaseId") Long purchaseId);
 
+    // ===== Gasto planejado (#187) =====
+
+    /** Planejados ainda no teto de um mês que já acabou. */
+    @Query("""
+            SELECT t FROM Transaction t JOIN FETCH t.category
+            WHERE t.user.id = :userId AND t.planned = true AND t.planReleased = false
+              AND t.status <> com.nexofinance.backend.domain.transaction.TransactionStatus.CANCELED
+              AND t.planningMonth < :currentMonth
+            """)
+    java.util.List<Transaction> findPlansToRelease(@Param("userId") Long userId, @Param("currentMonth") String currentMonth);
+
+    /** Planejados ainda não confirmados do mês anterior e do atual, para a pergunta do fim do mês. */
+    @Query("""
+            SELECT t FROM Transaction t
+            JOIN FETCH t.category c
+            LEFT JOIN FETCH t.subcategory s
+            LEFT JOIN FETCH t.financialAccount fa
+            WHERE t.user.id = :userId AND t.planned = true
+              AND t.status <> com.nexofinance.backend.domain.transaction.TransactionStatus.CANCELED
+              AND t.planningMonth BETWEEN :previousMonth AND :currentMonth
+            ORDER BY t.referenceDate, t.id
+            """)
+    java.util.List<Transaction> findPlannedToAsk(@Param("userId") Long userId, @Param("previousMonth") String previousMonth,
+                                                 @Param("currentMonth") String currentMonth);
+
     // ===== Repetições (#125) =====
 
     /** Ocorrências a pagar de uma repetição, a partir de um mês, que não foram editadas à mão. */

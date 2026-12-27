@@ -74,12 +74,16 @@ export interface InvoicePurchase {
   /** Compra parcelada (#112). */
   installmentNumber?: number | null;
   installmentCount?: number | null;
+  /** Planejado cujo mês acabou sem confirmação ("Não feito", #187). */
+  planReleased?: boolean;
 }
 
 export interface InvoiceDetail {
   invoice: Invoice;
   purchases: InvoicePurchase[];
   payments: InvoicePayment[];
+  /** Gastos planejados com data nesta fatura (#187): à parte, fora do total a pagar. */
+  planned?: InvoicePurchase[];
 }
 
 export interface InvoicePaymentRequest {

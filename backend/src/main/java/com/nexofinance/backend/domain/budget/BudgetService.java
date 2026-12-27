@@ -63,11 +63,12 @@ public class BudgetService {
                 .stream()
                 .collect(Collectors.toMap(alert -> alert.getCategory().getId(), Function.identity()));
 
+        Map<Long, BigDecimal> planned = budgetCalculationService.plannedByCategory(userId, normalizedMonth);
         return budgets.stream()
                 .map(budget -> {
                     BigDecimal effectivePercentage = budgetCalculationService.effectiveAlertPercentage(budget, userDefaultPercentage);
                     CategoryAlert alert = alertsByCategoryId.get(budget.getCategory().getId());
-                    return BudgetDetailResponseDTO.of(budget, effectivePercentage, alert);
+                    return BudgetDetailResponseDTO.of(budget, effectivePercentage, alert, planned.get(budget.getCategory().getId()));
                 })
                 .toList();
     }

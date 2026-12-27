@@ -238,6 +238,28 @@ const REMOVE_REFUND_ACTION: SwipeAction = { id: 'delete-refund', label: 'Excluir
               }
             }
           </section>
+          @if (d.planned?.length) {
+            <section aria-labelledby="plannedTitle">
+              <h3 class="section-title" id="plannedTitle">Planejados</h3>
+              <p class="planned-note">Fora do total a pagar e do limite: contam só no teto até você confirmar a compra.</p>
+              <ul class="list" role="list">
+                @for (item of d.planned; track item.id) {
+                  <li class="list-item">
+                    <div class="item planned-item">
+                      <span class="item-text">
+                        <span class="item-title">{{ item.description }}</span>
+                        <span class="item-meta">{{ longDay(item.referenceDate) }}</span>
+                      </span>
+                      <span class="item-end">
+                        <span class="item-amount planned-amount">{{ hidden(money(item.amount)) }}</span>
+                        <span class="item-tag planned-tag">{{ item.planReleased ? 'Não feito' : 'Planejado' }}</span>
+                      </span>
+                    </div>
+                  </li>
+                }
+              </ul>
+            </section>
+          }
         } @else if (!detailError()) {
           <div class="state small" aria-busy="true"><mat-spinner diameter="22"></mat-spinner></div>
         } @else {
@@ -362,6 +384,10 @@ const REMOVE_REFUND_ACTION: SwipeAction = { id: 'delete-refund', label: 'Excluir
     .item-amount { font-weight: 700; font-size: 0.92rem; white-space: nowrap; }
     .item-amount.paid { color: var(--nexo-primary-text); }
     .item-end { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+    .planned-note { margin: 0 0 8px; font-size: 12px; color: var(--nexo-text-secondary); }
+    .planned-item { cursor: default; }
+    .planned-amount { color: var(--nexo-text-secondary); }
+    .planned-tag { color: var(--nexo-info-text) !important; background: var(--nexo-info-bg) !important; }
     .item-tag {
       padding: 1px 8px; font-size: 0.7rem; font-weight: 700; border-radius: 999px;
       color: var(--nexo-primary-text); background: var(--nexo-success-bg);

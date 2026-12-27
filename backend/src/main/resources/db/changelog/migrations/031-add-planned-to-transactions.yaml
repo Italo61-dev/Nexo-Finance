@@ -1,0 +1,37 @@
+databaseChangeLog:
+  - changeSet:
+      id: 031-add-planned-to-transactions
+      author: italo
+      comment: "Gasto planejado no cartão (Issue #187): conta no teto, mas não na fatura nem no limite."
+      changes:
+        - addColumn:
+            tableName: TRANSACTIONS
+            columns:
+              - column:
+                  name: IS_PLANNED
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  remarks: "Verdadeiro: gasto planejado, ainda não feito. Conta no teto, fica fora da fatura e do limite."
+                  constraints:
+                    nullable: false
+              - column:
+                  name: PLAN_RELEASED
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  remarks: "Verdadeiro: o mês do planejado acabou sem confirmação e o valor saiu do teto (Não feito)."
+                  constraints:
+                    nullable: false
+        - addColumn:
+            tableName: RECURRING_TRANSACTIONS
+            columns:
+              - column:
+                  name: IS_PLANNED
+                  type: BOOLEAN
+                  defaultValueBoolean: false
+                  remarks: "Verdadeiro: cada mês vira um gasto planejado no cartão."
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: >
+              CREATE INDEX IDX_TRANSACTIONS_PLANNED_OPEN ON TRANSACTIONS (USER_ID, PLANNING_MONTH)
+                WHERE IS_PLANNED AND NOT PLAN_RELEASED;

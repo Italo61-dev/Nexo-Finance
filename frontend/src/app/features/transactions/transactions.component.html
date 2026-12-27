@@ -171,9 +171,10 @@
                       <span class="row-meta">{{ meta(transaction) }}</span>
                     </span>
                     <span class="amount-col">
-                      <span class="amount" [class.income]="transaction.type === 'INCOME' || isRefund(transaction)">{{ signedAmount(transaction) }}</span>
+                      <span class="amount" [class.income]="transaction.type === 'INCOME' || isRefund(transaction)" [class.released]="transaction.planReleased">{{ signedAmount(transaction) }}</span>
                       @if (badge(transaction); as label) {
-                        <span class="badge" [class.card]="isCardPurchase(transaction) && !label.startsWith('Estorn')" [class.refund]="label.startsWith('Estorn')">{{ label }}</span>
+                        <span class="badge" [class.card]="isCardPurchase(transaction) && !label.startsWith('Estorn') && !transaction.planned" [class.refund]="label.startsWith('Estorn')"
+                              [class.planned]="transaction.planned && !transaction.planReleased" [class.released]="transaction.planReleased">{{ label }}</span>
                       }
                     </span>
                   </div>

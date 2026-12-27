@@ -85,6 +85,11 @@ describe('BudgetsComponent', () => {
     return ((fixture.nativeElement as HTMLElement).textContent ?? '').replace(/\s/g, ' ');
   }
 
+  it('separa o gasto do planejado no cartão (#187)', () => {
+    setup([{ ...detail(1, 10, 'Cabelo', 200, 140, 'NORMAL'), plannedAmount: 60 }, detail(2, 11, 'Mercado', 500, 100, 'NORMAL')]);
+    expect(text()).toContain('Gasto R$ 80,00 · Planejado R$ 60,00');
+  });
+
   it('lista os tetos do mais perto do limite, com quanto falta e a faixa', () => {
     setup([market, fun]);
     expect(budgetSpy.getSummary).toHaveBeenCalledWith('2026-12');

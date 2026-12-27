@@ -87,7 +87,8 @@ public interface FinancialAccountRepository extends JpaRepository<FinancialAccou
                    COALESCE((SELECT SUM(CASE WHEN t.is_refund THEN -t.amount ELSE t.amount END)
                              FROM transactions t
                              WHERE t.financial_account_id = a.id AND t.user_id = :userId
-                               AND t.type = 'EXPENSE' AND t.transaction_status <> 'CANCELED'), 0)
+                               AND t.type = 'EXPENSE' AND t.transaction_status <> 'CANCELED'
+                               AND NOT t.is_planned), 0)
                  - COALESCE((SELECT SUM(p.amount) FROM invoice_payments p
                              JOIN card_invoices i ON i.id = p.invoice_id
                              JOIN credit_cards c ON c.id = i.credit_card_id

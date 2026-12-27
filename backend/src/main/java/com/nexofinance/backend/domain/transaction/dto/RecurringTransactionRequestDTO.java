@@ -50,6 +50,15 @@ public record RecurringTransactionRequestDTO(
         String endMonth,
 
         /** Conta no mês anterior ao da data (#168, #178); não vale no cartão, que segue a fatura. */
-        Boolean countsForPreviousMonth
+        Boolean countsForPreviousMonth,
+
+        /** Cada mês vira um gasto planejado (#187); só no cartão. */
+        Boolean planned
 ) {
+    public RecurringTransactionRequestDTO(TransactionType type, String description, BigDecimal amount, Long categoryId,
+                                          Long subcategoryId, Long financialAccountId, PaymentMethod paymentMethod,
+                                          Integer dayOfMonth, String startMonth, String endMonth, Boolean countsForPreviousMonth) {
+        this(type, description, amount, categoryId, subcategoryId, financialAccountId, paymentMethod, dayOfMonth,
+                startMonth, endMonth, countsForPreviousMonth, null);
+    }
 }

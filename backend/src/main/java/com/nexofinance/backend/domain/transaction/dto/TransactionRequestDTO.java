@@ -51,8 +51,30 @@ public record TransactionRequestDTO(
         Integer installments,
 
         /** Estorno avulso no cartão (#116): desconta da fatura e libera o teto da categoria. */
-        Boolean refund
+        Boolean refund,
+
+        /** Gasto planejado no cartão (#187): conta no teto, fora da fatura e do limite. Nulo na edição = mantém. */
+        Boolean planned
 ) {
+    public TransactionRequestDTO(
+            TransactionType type,
+            String description,
+            BigDecimal amount,
+            LocalDate referenceDate,
+            LocalDate paymentDate,
+            Long categoryId,
+            Long subcategoryId,
+            Long financialAccountId,
+            PaymentMethod paymentMethod,
+            TransactionStatus status,
+            String planningMonth,
+            Integer installments,
+            Boolean refund
+    ) {
+        this(type, description, amount, referenceDate, paymentDate, categoryId, subcategoryId,
+                financialAccountId, paymentMethod, status, planningMonth, installments, refund, null);
+    }
+
     public TransactionRequestDTO(
             TransactionType type,
             String description,
