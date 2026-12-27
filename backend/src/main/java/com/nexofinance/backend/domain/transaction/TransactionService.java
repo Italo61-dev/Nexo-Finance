@@ -21,6 +21,7 @@ import com.nexofinance.backend.domain.category.exception.CategoryNotFoundExcepti
 import com.nexofinance.backend.domain.category.exception.SubcategoryNotFoundException;
 import com.nexofinance.backend.domain.transaction.dto.DayOrderRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.TransactionFilterRequestDTO;
+import com.nexofinance.backend.domain.transaction.dto.ConfirmPlannedRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.RefundOptionsDTO;
 import com.nexofinance.backend.domain.transaction.dto.RefundRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.RefundResultDTO;
@@ -402,12 +403,17 @@ public class TransactionService {
         if (refund) {
             validateStandaloneRefund(request, account);
         }
+        boolean planned = Boolean.TRUE.equals(request.planned());
+        if (planned) {
+            validatePlanned(request.type(), account, refund, request.installments());
+        }
         if (wantsInstallments(request.installments())) {
             return createInstallments(request, user, description, amount, category, subcategory, account);
         }
         String planningMonth = cardInvoicePlanningMonth(account, user.getId(), request.referenceDate())
                 .orElseGet(() -> resolvePlanningMonth(request.planningMonth(), request.referenceDate()));
         TransactionStatus status = refund ? TransactionStatus.PAID
+                : planned ? TransactionStatus.PENDING
                 : request.status() != null ? request.status() : TransactionStatus.PENDING;
 
         Transaction transaction = Transaction.builder()
@@ -424,6 +430,7 @@ public class TransactionService {
                 .paymentMethod(resolvePaymentMethod(account, request.paymentMethod()))
                 .status(status)
                 .refund(refund)
+                .planned(planned)
                 .recurringTransaction(recurring)
                 .recurrenceMonth(recurrenceMonth)
                 .build();
@@ -466,6 +473,10 @@ public class TransactionService {
                     existing.getFinancialAccount() != null ? existing.getFinancialAccount().getId() : null);
             validateStandaloneRefund(request, refundAccount);
         }
+        boolean planned = request.planned() != null ? request.planned() : existing.isPlanned();
+        if (planned && (existing.isInstallment() || wantsInstallments(request.installments()))) {
+            throw new IllegalArgumentException("Gasto planejado não pode ser parcelado. Lance à vista ou desmarque \"Planejado\".");
+        }
         if (existing.isInstallment() || wantsInstallments(request.installments())) {
             return updateInstallments(existing, request, userId, description, amount);
         }
@@ -500,7 +511,11 @@ public class TransactionService {
                         accountChanged ? null : existing.getReferenceDate(),
                         accountChanged ? null : existing.getPlanningMonth()
                 ));
+        if (planned) {
+            validatePlanned(request.type(), account, existing.isRefund(), request.installments());
+        }
         TransactionStatus newStatus = existing.isRefund() ? TransactionStatus.PAID
+                : planned ? TransactionStatus.PENDING
                 : request.status() != null ? request.status() : existing.getStatus();
 
         existing.setType(request.type());
@@ -514,6 +529,9 @@ public class TransactionService {
         existing.setFinancialAccount(account);
         existing.setPaymentMethod(resolvePaymentMethod(account, request.paymentMethod()));
         existing.setStatus(newStatus);
+        // Editado, o planejado volta a valer no teto; se o mês já passou, a liberação do fim do mês roda de novo.
+        existing.setPlanned(planned);
+        existing.setPlanReleased(false);
         if (existing.getRecurringTransaction() != null && !fromRecurrence) {
             existing.setManuallyEdited(true);
         }
@@ -590,6 +608,100 @@ public class TransactionService {
         if (today != null && request.referenceDate() != null && request.referenceDate().isAfter(today)) {
             throw new IllegalArgumentException("A data do estorno não pode ser no futuro.");
         }
+    }
+
+    /** Gasto planejado (#187): só despesa à vista no cartão de crédito. */
+    private void validatePlanned(TransactionType type, FinancialAccount account, boolean refund, Integer installments) {
+        if (type != TransactionType.EXPENSE || account == null || account.getType() != AccountType.CREDIT_CARD) {
+            throw new IllegalArgumentException("Gasto planejado só vale para despesa no cartão de crédito.");
+        }
+        if (refund) {
+            throw new IllegalArgumentException("Estorno não pode ser planejado.");
+        }
+        if (wantsInstallments(installments)) {
+            throw new IllegalArgumentException("Gasto planejado não pode ser parcelado. Lance à vista ou desmarque \"Planejado\".");
+        }
+    }
+
+    // ===== Gasto planejado (#187) =====
+
+    /**
+     * "Já comprei": o planejado vira compra de verdade, com a data e o valor reais, na fatura dessa data.
+     * O mesmo lançamento muda, então o teto troca o planejado pelo real sem contar duas vezes.
+     */
+    public TransactionResponseDTO confirmPlanned(Long id, ConfirmPlannedRequestDTO request, Long userId) {
+        return concurrencyRetryExecutor.executeInTransactionWithRetry(() -> confirmPlannedInTransaction(id, request, userId));
+    }
+
+    private TransactionResponseDTO confirmPlannedInTransaction(Long id, ConfirmPlannedRequestDTO request, Long userId) {
+        Transaction existing = transactionRepository.findForUpdate(id, userId)
+                .orElseThrow(() -> new TransactionNotFoundException(id));
+        if (!existing.isPlanned() || existing.getStatus() == TransactionStatus.CANCELED) {
+            throw new IllegalArgumentException("Este lançamento não é um gasto planejado.");
+        }
+        if (request.referenceDate() == null) {
+            throw new IllegalArgumentException("Informe a data da compra");
+        }
+        LocalDate today = invoiceService.billingToday();
+        if (today != null && request.referenceDate().isAfter(today)) {
+            throw new IllegalArgumentException("A data da compra não pode ser no futuro.");
+        }
+        BigDecimal amount = validateAndNormalizeAmount(request.amount());
+        String oldMonth = existing.getPlanningMonth();
+        String newMonth = cardInvoicePlanningMonth(existing.getFinancialAccount(), userId, request.referenceDate())
+                .orElseGet(() -> YearMonth.from(request.referenceDate()).toString());
+
+        existing.setPlanned(false);
+        existing.setPlanReleased(false);
+        existing.setAmount(amount);
+        existing.setReferenceDate(request.referenceDate());
+        existing.setPlanningMonth(newMonth);
+        if (existing.getRecurringTransaction() != null) {
+            existing.setManuallyEdited(true);
+        }
+        Transaction saved = transactionRepository.saveAndFlush(existing);
+        Long categoryId = saved.getCategory().getId();
+        budgetCalculationService.recalculateContexts(userId, List.of(
+                new PlanningContext(categoryId, oldMonth), new PlanningContext(categoryId, newMonth)));
+        log.info("Gasto planejado ID {} confirmado pelo usuário {} na fatura de planejamento {}", id, userId, newMonth);
+        return TransactionResponseDTO.fromEntity(saved);
+    }
+
+    /**
+     * Fim do mês sem confirmação (#187): o planejado de um mês que já acabou sai do teto e fica "Não feito".
+     * Ainda dá para confirmar depois com "Já comprei".
+     */
+    public void releaseExpiredPlans(Long userId) {
+        LocalDate today = invoiceService.billingToday();
+        String currentMonth = YearMonth.from(today).toString();
+        concurrencyRetryExecutor.executeInTransactionWithRetry(() -> {
+            List<Transaction> expired = transactionRepository.findPlansToRelease(userId, currentMonth);
+            if (expired.isEmpty()) return null;
+            List<PlanningContext> contexts = new ArrayList<>();
+            for (Transaction tx : expired) {
+                tx.setPlanReleased(true);
+                contexts.add(new PlanningContext(tx.getCategory().getId(), tx.getPlanningMonth()));
+            }
+            transactionRepository.saveAllAndFlush(expired);
+            budgetCalculationService.recalculateContexts(userId, contexts);
+            log.info("{} gasto(s) planejado(s) do usuário {} liberado(s) do teto no fim do mês", expired.size(), userId);
+            return null;
+        });
+    }
+
+    /**
+     * Planejados para perguntar "Você fez esse gasto?" (#187): os do mês atual nos últimos 3 dias do mês
+     * e os "Não feito" do mês anterior.
+     */
+    @Transactional(readOnly = true)
+    public List<TransactionResponseDTO> plannedToAsk(Long userId) {
+        LocalDate today = invoiceService.billingToday();
+        YearMonth current = YearMonth.from(today);
+        boolean monthEnding = !today.isBefore(current.atEndOfMonth().minusDays(2));
+        return transactionRepository.findPlannedToAsk(userId, current.minusMonths(1).toString(), current.toString()).stream()
+                .filter(tx -> tx.isPlanReleased() || (monthEnding && tx.getPlanningMonth().equals(current.toString())))
+                .map(TransactionResponseDTO::fromEntity)
+                .toList();
     }
 
     private boolean wantsInstallments(Integer installments) {

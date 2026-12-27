@@ -43,7 +43,11 @@ public record TransactionResponseDTO(
         /** Repetição que criou este lançamento (#125); nulo quando não se repete. */
         Long recurringTransactionId,
         /** Posição escolhida dentro do dia (#160); nulo quando não foi reordenado. */
-        Integer dayPosition
+        Integer dayPosition,
+        /** Gasto planejado no cartão (#187): conta no teto, não na fatura. */
+        boolean planned,
+        /** Planejado cujo mês acabou sem confirmação: saiu do teto ("Não feito"). */
+        boolean planReleased
 ) {
     public static TransactionResponseDTO fromEntity(Transaction transaction) {
         return fromEntity(transaction, BigDecimal.ZERO);
@@ -78,7 +82,9 @@ public record TransactionResponseDTO(
                 transaction.getInstallmentPurchase() != null ? transaction.getInstallmentPurchase().getPurchaseDate() : null,
                 transaction.isRefund(),
                 transaction.getRecurringTransaction() != null ? transaction.getRecurringTransaction().getId() : null,
-                transaction.getDayPosition()
+                transaction.getDayPosition(),
+                transaction.isPlanned(),
+                transaction.isPlanReleased()
         );
     }
 }

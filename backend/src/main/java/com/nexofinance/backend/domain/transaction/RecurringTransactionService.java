@@ -86,6 +86,7 @@ public class RecurringTransactionService {
                 .startMonth(start)
                 .endMonth(end)
                 .countsForPreviousMonth(countsForPreviousMonth(request, links))
+                .planned(planned(request, links))
                 .build());
         generate(recurring);
         log.info("Repetição ID {} criada pelo usuário {} a partir de {}", recurring.getId(), user.getId(), start);
@@ -115,14 +116,18 @@ public class RecurringTransactionService {
         recurring.setDayOfMonth(request.dayOfMonth());
         recurring.setEndMonth(end);
         recurring.setCountsForPreviousMonth(countsForPreviousMonth(request, links));
+        recurring.setPlanned(planned(request, links));
         recurringRepository.saveAndFlush(recurring);
 
+        LocalDate today = today();
         for (Long occurrenceId : transactionRepository.findRecurringToSync(recurring.getId(), current.toString())) {
             YearMonth month = YearMonth.parse(transactionRepository.findRecurrenceMonth(occurrenceId));
             if (end != null && month.isAfter(YearMonth.parse(end))) {
                 transactionService.cancelTransaction(occurrenceId, userId);
             } else {
-                transactionService.updateRecurringOccurrence(occurrenceId, occurrenceRequest(recurring, month), userId);
+                // Planejar ou deixar de planejar só muda os meses que ainda não aconteceram (#187)
+                Boolean planned = recurring.dateIn(month).isAfter(today) ? recurring.isPlanned() : null;
+                transactionService.updateRecurringOccurrence(occurrenceId, occurrenceRequest(recurring, month, planned), userId);
             }
         }
         generate(recurring);
@@ -148,6 +153,11 @@ public class RecurringTransactionService {
      * transação: se uma falhar (ex.: a categoria foi arquivada), as outras seguem e ela tenta de novo depois.
      */
     public void prepareForUser(Long userId) {
+        try {
+            transactionService.releaseExpiredPlans(userId);
+        } catch (RuntimeException ex) {
+            log.warn("Não foi possível liberar os gastos planejados do usuário {}: {}", userId, ex.getMessage());
+        }
         YearMonth horizon = horizon();
         for (Long id : recurringRepository.findDueIds(userId, horizon.toString(), horizon.plusMonths(1).toString())) {
             try {
@@ -170,7 +180,7 @@ public class RecurringTransactionService {
                 : horizon;
         boolean created = false;
         for (; !month.isAfter(last); month = month.plusMonths(1)) {
-            transactionService.createRecurringOccurrence(occurrenceRequest(recurring, month), recurring.getUser(),
+            transactionService.createRecurringOccurrence(occurrenceRequest(recurring, month, recurring.isPlanned()), recurring.getUser(),
                     recurring, month.toString());
             recurring.setGeneratedUntil(month.toString());
             created = true;
@@ -180,7 +190,7 @@ public class RecurringTransactionService {
         }
     }
 
-    private TransactionRequestDTO occurrenceRequest(RecurringTransaction r, YearMonth month) {
+    private TransactionRequestDTO occurrenceRequest(RecurringTransaction r, YearMonth month, Boolean planned) {
         return new TransactionRequestDTO(
                 r.getType(),
                 r.getDescription(),
@@ -192,8 +202,21 @@ public class RecurringTransactionService {
                 r.getFinancialAccount() != null ? r.getFinancialAccount().getId() : null,
                 r.getPaymentMethod(),
                 TransactionStatus.PENDING,
-                r.planningMonthFor(month).toString()
+                r.planningMonthFor(month).toString(),
+                null,
+                null,
+                planned
         );
+    }
+
+    /** Gasto planejado todo mês (#187): só no cartão, para despesa. */
+    private static boolean planned(RecurringTransactionRequestDTO request, TransactionService.RecurringLinks links) {
+        if (!Boolean.TRUE.equals(request.planned())) return false;
+        boolean card = links.account() != null && links.account().getType() == AccountType.CREDIT_CARD;
+        if (!card || request.type() != TransactionType.EXPENSE) {
+            throw new IllegalArgumentException("Gasto planejado só vale para despesa no cartão de crédito.");
+        }
+        return true;
     }
 
     /** Vale para entradas (#168) e contas a pagar (#178); no cartão, o mês é o da fatura. */

@@ -178,6 +178,11 @@ export class BudgetsComponent implements OnInit {
     return Math.min(100, Number(detail.budget.alertPercentage));
   }
 
+  /** Quanto do gasto ainda é planejado no cartão (#187). */
+  planned(detail: BudgetDetail): number {
+    return Number(detail.plannedAmount ?? 0);
+  }
+
   remaining(detail: BudgetDetail): string {
     const value = Number(detail.remainingAmount);
     return value < 0 ? `Passou ${this.money(-value)}` : `Faltam ${this.money(value)}`;

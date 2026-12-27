@@ -22,6 +22,7 @@ import { ReportOverview } from '../../core/models/report.models';
 import { InvoiceTileComponent } from '../../shared/components/invoice-tile/invoice-tile.component';
 import { InvoicesDialogComponent, InvoicesDialogData } from '../accounts/invoices-dialog.component';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
+import { ConfirmPlannedDialogComponent, ConfirmPlannedDialogData } from '../transactions/confirm-planned-dialog.component';
 
 export interface UpcomingInvoice {
   card: CreditCard;
@@ -91,6 +92,9 @@ export class HomeComponent {
   readonly accounts = signal<FinancialAccount[]>([]);
   readonly cards = signal<CreditCard[]>([]);
   readonly transactions = signal<Transaction[]>([]);
+  /** Planejados para a pergunta "Você fez esse gasto?" do fim do mês (#187). */
+  readonly plansToAsk = signal<Transaction[]>([]);
+  readonly planBusy = signal<number | null>(null);
   readonly budgetSummary = signal<MonthlyPlanningSummary | null>(null);
   /** Próximos meses já comprometidos (#86); null se não carregou. */
   readonly commitments = signal<CommitmentMonth[] | null>(null);
@@ -227,6 +231,52 @@ export class HomeComponent {
 
   constructor() {
     this.load();
+    this.loadPlans();
+  }
+
+  private loadPlans(): void {
+    this.transactionService.plannedToAsk().pipe(catchError(() => of([] as Transaction[])))
+      .subscribe(list => this.plansToAsk.set(list));
+  }
+
+  planText(plan: Transaction): string {
+    return plan.planReleased
+      ? `Não feito: saiu do teto de ${monthName(plan.planningMonth)}.`
+      : `Planejado para ${monthName(plan.planningMonth)}, ainda sem confirmação.`;
+  }
+
+  /** "Sim, já comprei": pede data e valor reais; a compra entra na fatura da data. */
+  confirmPlan(plan: Transaction): void {
+    this.dialog.open(ConfirmPlannedDialogComponent, {
+      data: { planned: plan } satisfies ConfirmPlannedDialogData,
+      width: '440px',
+      maxWidth: '100vw',
+      panelClass: 'nexo-sheet',
+      autoFocus: 'dialog',
+      ariaLabelledBy: 'confirmPlannedTitle'
+    }).afterClosed().subscribe(result => {
+      if (result === DIALOG_UNAUTHORIZED) return this.toLogin();
+      if (!result || typeof result !== 'object') return;
+      this.plansToAsk.update(list => list.filter(p => p.id !== plan.id));
+      this.loadMonth();
+    });
+  }
+
+  /** "Não fiz": tira o planejado; na repetição, só deste mês. */
+  dropPlan(plan: Transaction): void {
+    if (this.planBusy() !== null) return;
+    this.planBusy.set(plan.id);
+    this.transactionService.cancel(plan.id).subscribe({
+      next: () => {
+        this.planBusy.set(null);
+        this.plansToAsk.update(list => list.filter(p => p.id !== plan.id));
+        this.loadMonth();
+      },
+      error: error => {
+        this.planBusy.set(null);
+        if (isUnauthorized(error)) this.toLogin();
+      }
+    });
   }
 
   /** Troca o mês: só os painéis do mês recarregam, e a resposta de um mês já deixado para trás é ignorada. */

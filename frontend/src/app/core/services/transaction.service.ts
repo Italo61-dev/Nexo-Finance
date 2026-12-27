@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { EMPTY, Observable, expand, map, reduce } from 'rxjs';
-import { Page, Transaction, TransactionRequest, RefundRequest, RefundOptions, RefundResult } from '../models/transaction.models';
+import { Page, Transaction, TransactionRequest, RefundRequest, RefundOptions, RefundResult, ConfirmPlannedRequest } from '../models/transaction.models';
 
 const PAGE_SIZE = 100;
 
@@ -53,6 +53,16 @@ export class TransactionService {
   }
 
   /** Cancela o lançamento: ele deixa de contar nos totais e nos tetos. */
+  /** "Já comprei" (#187): o planejado vira compra de verdade, na fatura da data real. */
+  confirmPlanned(id: number, request: ConfirmPlannedRequest): Observable<Transaction> {
+    return this.http.post<Transaction>(`${this.url}/${id}/confirm`, request);
+  }
+
+  /** Planejados para a pergunta "Você fez esse gasto?" do fim do mês (#187). */
+  plannedToAsk(): Observable<Transaction[]> {
+    return this.http.get<Transaction[]>(`${this.url}/planned/ask`);
+  }
+
   cancel(id: number): Observable<void> {
     return this.http.delete<void>(`${this.url}/${id}`);
   }

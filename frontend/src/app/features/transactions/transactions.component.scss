@@ -236,6 +236,23 @@
   color: var(--nexo-text-secondary);
 }
 
+/* Gasto planejado no cartão (#187): reserva no teto, fora da fatura */
+.badge.planned {
+  color: var(--nexo-info-text);
+  background: var(--nexo-info-bg);
+  border: 1px dashed currentColor;
+}
+
+.badge.released {
+  color: var(--nexo-text-muted);
+  background: var(--nexo-surface-secondary);
+}
+
+.amount.released {
+  color: var(--nexo-text-muted);
+  text-decoration: line-through;
+}
+
 .badge.transfer {
   color: var(--nexo-text-secondary);
   background: var(--nexo-surface-secondary);

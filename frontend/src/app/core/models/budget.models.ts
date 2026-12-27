@@ -52,6 +52,8 @@ export interface BudgetDetail {
   reachedPercentage: number;
   alertStatus: AlertStatus;
   alert: BudgetAlert | null;
+  /** Parte de spentAmount que ainda é gasto planejado no cartão (#187). */
+  plannedAmount?: number;
 }
 
 /** Espelha MonthlyPlanningSummaryResponseDTO da API. */

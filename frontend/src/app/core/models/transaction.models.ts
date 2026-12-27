@@ -42,6 +42,10 @@ export interface Transaction {
   recurringTransactionId?: number | null;
   /** Posição escolhida dentro do dia (#160); nulo quando não foi reordenado. */
   dayPosition?: number | null;
+  /** Gasto planejado no cartão (#187): conta no teto, fora da fatura e do limite até "Já comprei". */
+  planned?: boolean;
+  /** Planejado cujo mês acabou sem confirmação: saiu do teto ("Não feito"). */
+  planReleased?: boolean;
 }
 
 /**
@@ -151,6 +155,14 @@ export interface TransactionRequest {
   refund?: boolean | null;
   /** Mês em que a entrada (#168) ou a conta a pagar (#178) conta. No cartão não vai: a API decide pela fatura. */
   planningMonth?: string | null;
+  /** Gasto planejado no cartão (#187). */
+  planned?: boolean | null;
+}
+
+/** "Já comprei" (#187): a data e o valor real do gasto planejado. */
+export interface ConfirmPlannedRequest {
+  referenceDate: string;
+  amount: number;
 }
 
 /** Página do Spring Data. */
@@ -187,6 +199,7 @@ export function toTransactionRequest(transaction: Transaction, changes: Partial<
     financialAccountId: transaction.financialAccountId,
     paymentMethod: transaction.paymentMethod,
     status: transaction.status,
+    planned: transaction.planned || null,
     ...(choosesPlanningMonth(transaction) ? { planningMonth: transaction.planningMonth } : {}),
     ...changes
   };

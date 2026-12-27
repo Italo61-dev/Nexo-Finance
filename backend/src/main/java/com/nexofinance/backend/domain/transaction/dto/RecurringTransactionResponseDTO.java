@@ -25,7 +25,9 @@ public record RecurringTransactionResponseDTO(
         /** Próxima data em que o lançamento acontece; nulo quando a repetição já terminou. */
         LocalDate nextDate,
         /** Conta no mês anterior ao da data (#168). */
-        boolean countsForPreviousMonth
+        boolean countsForPreviousMonth,
+        /** Cada mês vira um gasto planejado no cartão (#187). */
+        boolean planned
 ) {
     public static RecurringTransactionResponseDTO from(RecurringTransaction r, LocalDate nextDate) {
         return new RecurringTransactionResponseDTO(
@@ -44,7 +46,8 @@ public record RecurringTransactionResponseDTO(
                 r.getStartMonth(),
                 r.getEndMonth(),
                 nextDate,
-                r.isCountsForPreviousMonth()
+                r.isCountsForPreviousMonth(),
+                r.isPlanned()
         );
     }
 }

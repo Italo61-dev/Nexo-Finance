@@ -826,6 +826,42 @@
   color: var(--nexo-text-secondary);
 }
 
+/* Pergunta do fim do mês sobre os planejados (#187) */
+.panel.plans {
+  grid-column: 1 / -1;
+  border-color: var(--nexo-info);
+  background: var(--nexo-info-bg);
+}
+
+.plan-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plan {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.plan-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.plan-title { font-weight: 600; }
+.plan-meta { font-size: 13px; color: var(--nexo-text-secondary); }
+.plan-actions { display: flex; gap: 8px; }
+.primary-btn.small, .ghost-btn.small { padding: 6px 12px; font-size: 13px; }
+
 .ghost-btn {
   padding: 8px 14px;
   border-radius: var(--nexo-radius-md);

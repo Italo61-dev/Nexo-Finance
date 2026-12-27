@@ -25,6 +25,7 @@ describe('HomeComponent', () => {
   let txSpy: jasmine.SpyObj<TransactionService>;
   let budgetSpy: jasmine.SpyObj<BudgetService>;
   let reportSpy: jasmine.SpyObj<ReportService>;
+  let plans: Transaction[] = [];
   const emptyMonths = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'].map(month => ({ month, income: 0, expense: 0 }));
   let report: ReportOverview | null = null;
   const now = '2026-12-17T10:00:00';
@@ -44,8 +45,10 @@ describe('HomeComponent', () => {
     cardSpy = jasmine.createSpyObj<CreditCardService>('CreditCardService', ['getCards']);
     accountSpy.getAccounts.and.returnValue(of(accounts));
     cardSpy.getCards.and.returnValue(of(cards));
-    txSpy = jasmine.createSpyObj<TransactionService>('TransactionService', ['getMonth']);
+    txSpy = jasmine.createSpyObj<TransactionService>('TransactionService', ['getMonth', 'plannedToAsk', 'cancel']);
     txSpy.getMonth.and.returnValue(of(transactions));
+    txSpy.plannedToAsk.and.returnValue(of(plans));
+    txSpy.cancel.and.returnValue(of(undefined));
     budgetSpy = jasmine.createSpyObj<BudgetService>('BudgetService', ['getSummary', 'getCommitments']);
     budgetSpy.getCommitments.and.returnValue(of(commitments));
     const limit = budgets.reduce((sum, d) => sum + d.budget.limitAmount, 0);
@@ -76,6 +79,38 @@ describe('HomeComponent', () => {
   afterEach(() => {
     jasmine.clock().uninstall();
     report = null;
+    plans = [];
+  });
+
+  describe('fim do mês (#187)', () => {
+    const plan = (id: number, released: boolean) => ({
+      id, description: 'Corte de cabelo', amount: 60, planningMonth: released ? '2026-11' : '2026-12', referenceDate: '2026-12-28',
+      type: 'EXPENSE', status: 'PENDING', categoryId: 1, categoryName: 'Cabelo', planned: true, planReleased: released
+    } as Transaction);
+
+    it('pergunta "Você fez esse gasto?" sobre os planejados sem confirmação', () => {
+      plans = [plan(70, false), plan(71, true)];
+      setup([account(1, 'Roxinho', 'CREDIT_CARD')], [card(1, 'Roxinho', '2027-01-03', '2027-01-11')]);
+      const page = text().replace(/\s+/g, ' ');
+      expect(page).toContain('Você fez esse gasto?');
+      expect(page).toContain('Planejado para dezembro, ainda sem confirmação.');
+      expect(page).toContain('Não feito: saiu do teto de novembro.');
+      expect(page).toContain('Sim, já comprei');
+    });
+
+    it('"Não fiz" tira o planejado da pergunta', () => {
+      plans = [plan(70, false)];
+      setup([account(1, 'Roxinho', 'CREDIT_CARD')], [card(1, 'Roxinho', '2027-01-03', '2027-01-11')]);
+      component.dropPlan(component.plansToAsk()[0]);
+      fixture.detectChanges();
+      expect(txSpy.cancel).toHaveBeenCalledWith(70);
+      expect(text()).not.toContain('Você fez esse gasto?');
+    });
+
+    it('sem planejados pendentes, não pergunta nada', () => {
+      setup([account(1, 'Roxinho', 'CREDIT_CARD')], [card(1, 'Roxinho', '2027-01-03', '2027-01-11')]);
+      expect(text()).not.toContain('Você fez esse gasto?');
+    });
   });
 
   function text(): string {

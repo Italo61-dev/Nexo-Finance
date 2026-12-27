@@ -85,6 +85,7 @@ public interface CategoryBudgetRepository extends JpaRepository<CategoryBudget, 
               AND t.planning_month = :planningMonth
               AND t.type = 'EXPENSE'
               AND t.transaction_status <> 'CANCELED'
+              AND NOT t.plan_released
             """, nativeQuery = true)
     BigDecimal sumExpenseAmountByUserAndCategoryAndPlanningMonth(
             @Param("userId") Long userId,
@@ -99,12 +100,32 @@ public interface CategoryBudgetRepository extends JpaRepository<CategoryBudget, 
               AND t.planning_month = :planningMonth
               AND t.type = :transactionType
               AND t.transaction_status <> 'CANCELED'
+              AND NOT t.plan_released
             """, nativeQuery = true)
     BigDecimal sumTransactionAmountByUserAndPlanningMonthAndType(
             @Param("userId") Long userId,
             @Param("planningMonth") String planningMonth,
             @Param("transactionType") String transactionType
     );
+
+    /** Linha agregada: quanto do gasto de uma categoria no mês ainda é planejado (#187). */
+    interface PlannedRow {
+        Long getCategoryId();
+        BigDecimal getAmount();
+    }
+
+    /** Gastos planejados ainda valendo no mês, por categoria (#187): parte do que conta no teto. */
+    @Query(value = """
+            SELECT t.category_id AS categoryId, COALESCE(SUM(t.amount), 0) AS amount
+            FROM transactions t
+            WHERE t.user_id = :userId
+              AND t.planning_month = :planningMonth
+              AND t.type = 'EXPENSE'
+              AND t.transaction_status <> 'CANCELED'
+              AND t.is_planned AND NOT t.plan_released
+            GROUP BY t.category_id
+            """, nativeQuery = true)
+    java.util.List<PlannedRow> sumPlannedByCategory(@Param("userId") Long userId, @Param("planningMonth") String planningMonth);
 
     // ===== Compromissos futuros (Issue #86) =====
 
@@ -134,6 +155,7 @@ public interface CategoryBudgetRepository extends JpaRepository<CategoryBudget, 
             WHERE t.user_id = :userId
               AND t.type = 'EXPENSE'
               AND t.transaction_status <> 'CANCELED'
+              AND NOT t.plan_released
               AND t.planning_month BETWEEN :fromMonth AND :untilMonth
             GROUP BY t.planning_month, c.id, c.name
             ORDER BY t.planning_month, amount DESC, c.name

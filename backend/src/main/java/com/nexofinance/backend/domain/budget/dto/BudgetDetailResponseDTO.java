@@ -12,12 +12,28 @@ public record BudgetDetailResponseDTO(
         BigDecimal remainingAmount,
         BigDecimal reachedPercentage,
         AlertStatus alertStatus,
-        AlertResponseDTO alert
+        AlertResponseDTO alert,
+        /** Parte de {@code spentAmount} que ainda é gasto planejado no cartão (#187). */
+        BigDecimal plannedAmount
 ) {
+    public BudgetDetailResponseDTO(BudgetResponseDTO budget, BigDecimal spentAmount, BigDecimal remainingAmount,
+                                   BigDecimal reachedPercentage, AlertStatus alertStatus, AlertResponseDTO alert) {
+        this(budget, spentAmount, remainingAmount, reachedPercentage, alertStatus, alert, BigDecimal.ZERO.setScale(2));
+    }
+
     public static BudgetDetailResponseDTO of(
             CategoryBudget budget,
             BigDecimal effectiveAlertPercentage,
             CategoryAlert alert
+    ) {
+        return of(budget, effectiveAlertPercentage, alert, null);
+    }
+
+    public static BudgetDetailResponseDTO of(
+            CategoryBudget budget,
+            BigDecimal effectiveAlertPercentage,
+            CategoryAlert alert,
+            BigDecimal plannedAmount
     ) {
         BudgetResponseDTO budgetDTO = BudgetResponseDTO.fromEntity(budget, effectiveAlertPercentage);
         BigDecimal spent = alert != null && alert.getSpentAmount() != null
@@ -38,7 +54,8 @@ public record BudgetDetailResponseDTO(
                 remaining,
                 reached,
                 status,
-                alertDTO
+                alertDTO,
+                (plannedAmount != null ? plannedAmount : BigDecimal.ZERO).setScale(2, java.math.RoundingMode.HALF_UP)
         );
     }
 }

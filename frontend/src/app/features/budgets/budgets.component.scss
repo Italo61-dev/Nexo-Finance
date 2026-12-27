@@ -179,6 +179,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Gasto planejado no cartão (#187): parte do que conta no teto */
+.planned-split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--nexo-text-secondary);
+
+  .planned { color: var(--nexo-info-text); font-weight: 600; }
+}
+
 .spent {
   font-weight: 700;
 

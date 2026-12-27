@@ -108,6 +108,11 @@
                       <span class="spent">{{ money(detail.spentAmount) }} <span class="of">de {{ money(detail.budget.limitAmount) }}</span></span>
                       <span class="left">{{ remaining(detail) }}</span>
                     </div>
+                    @if (planned(detail) > 0) {
+                      <p class="planned-split">
+                        <span>Gasto {{ money(detail.spentAmount - planned(detail)) }}</span> · <span class="planned">Planejado {{ money(planned(detail)) }}</span>
+                      </p>
+                    }
                   </div>
                 </nexo-swipe-row>
               </li>

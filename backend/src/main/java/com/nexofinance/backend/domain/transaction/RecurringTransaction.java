@@ -99,6 +99,11 @@ public class RecurringTransaction {
     @Column(name = "COUNTS_FOR_PREVIOUS_MONTH", nullable = false)
     private boolean countsForPreviousMonth = false;
 
+    /** Cada mês vira um gasto planejado no cartão (#187). */
+    @Builder.Default
+    @Column(name = "IS_PLANNED", nullable = false)
+    private boolean planned = false;
+
     @Builder.Default
     @Column(name = "ACTIVE", nullable = false)
     private boolean active = true;

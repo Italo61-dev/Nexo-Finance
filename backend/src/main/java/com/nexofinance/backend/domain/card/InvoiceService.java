@@ -298,11 +298,16 @@ public class InvoiceService {
                 .toList();
         Map<Long, BigDecimal> refunded = transactionRepository.refundTotals(cyclePurchases);
         List<TransactionResponseDTO> purchases = cyclePurchases.stream()
+                .filter(tx -> !tx.isPlanned())
                 .map(tx -> TransactionResponseDTO.fromEntity(tx, refunded.get(tx.getId())))
+                .toList();
+        List<TransactionResponseDTO> planned = cyclePurchases.stream()
+                .filter(Transaction::isPlanned)
+                .map(TransactionResponseDTO::fromEntity)
                 .toList();
         List<InvoicePaymentDTO> payments = step.id() == null ? List.of()
                 : paymentRepository.findByInvoiceId(step.id()).stream().map(InvoicePaymentDTO::from).toList();
-        return new InvoiceDetailResponseDTO(responseFor(card, step, today()), purchases, payments);
+        return new InvoiceDetailResponseDTO(responseFor(card, step, today()), purchases, payments, planned);
     }
 
     /** Full, partial or early payment (decision 9). Never above what is left to pay. */

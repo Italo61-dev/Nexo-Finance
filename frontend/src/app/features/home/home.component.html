@@ -35,6 +35,29 @@
     </section>
   } @else {
     <div class="grid">
+      <!-- Fim do mês (#187): planejados sem confirmação -->
+      @if (plansToAsk().length > 0) {
+        <section class="panel plans" aria-labelledby="plansTitle">
+          <div class="panel-head">
+            <h2 id="plansTitle">Você fez esse gasto?</h2>
+          </div>
+          <ul class="plan-list" role="list">
+            @for (plan of plansToAsk(); track plan.id) {
+              <li class="plan">
+                <div class="plan-text">
+                  <span class="plan-title">{{ plan.description }} · {{ money(plan.amount) }}</span>
+                  <span class="plan-meta">{{ planText(plan) }}</span>
+                </div>
+                <div class="plan-actions">
+                  <button type="button" class="primary-btn small" (click)="confirmPlan(plan)" [disabled]="planBusy() === plan.id">Sim, já comprei</button>
+                  <button type="button" class="ghost-btn small" (click)="dropPlan(plan)" [disabled]="planBusy() === plan.id">Não fiz</button>
+                </div>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+
       <!-- Tetos: a resposta principal da tela -->
       <section class="panel budgets" [class.busy]="monthLoading()" [attr.aria-busy]="monthLoading()" aria-labelledby="budgetsTitle">
         <div class="panel-head">
