@@ -259,12 +259,14 @@ describe('TransactionsComponent', () => {
       component.transactions.set([parcel]);
       const alerts = spyOn(TestBed.inject(BudgetAlertStore), 'checkChanges').and.returnValue(of([]));
       const loads = txSpy.getMonth.calls.count();
-      dialogSpy.open.and.returnValue({ afterClosed: () => of({ refund: tx(40, { ...parcel, id: 40, refundOfId: 30 }), parcels: 3 }) } as never);
+      // O fechamento pulou janeiro: os meses vêm do back-end, não da contagem mês a mês (#192)
+      const refund = { ...tx(40, { ...parcel, id: 40, refundOfId: 30 }), refundMonths: ['2026-12', '2027-02', '2027-03'] };
+      dialogSpy.open.and.returnValue({ afterClosed: () => of({ refund, parcels: 3 }) } as never);
       component.onAction(parcel, 'refund');
       expect(txSpy.getMonth.calls.count()).toBe(loads + 1);
       expect(snackSpy.open.calls.mostRecent().args[0]).toBe('Estorno registrado em 3 parcelas.');
       const months = (alerts.calls.mostRecent().args[0] as { month: string }[]).map(c => c.month).sort();
-      expect(months).toEqual(['2026-11', '2026-12', '2027-01']);
+      expect(months).toEqual(['2026-12', '2027-02', '2027-03']);
     });
 
     it('excluir uma parcela pede confirmação com o número de parcelas; cancelar não apaga (#183)', () => {

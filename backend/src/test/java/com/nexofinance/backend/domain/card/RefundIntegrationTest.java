@@ -245,7 +245,9 @@ class RefundIntegrationTest {
         scoped(first, null, "2026-06-12", "PURCHASE")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.refundOfId").value(first))
-                .andExpect(jsonPath("$.description").value("Estorno: Parcelada (1/3)"));
+                .andExpect(jsonPath("$.description").value("Estorno: Parcelada (1/3)"))
+                // #192: meses em que os estornos entraram; as parcelas 2 e 3 ficam na fatura delas
+                .andExpect(jsonPath("$.refundMonths", org.hamcrest.Matchers.containsInAnyOrder("2026-06", "2026-07", "2026-08")));
 
         invoices()
                 .andExpect(jsonPath("$[?(@.dueMonth == '2026-07')].totalAmount").value(0.0))

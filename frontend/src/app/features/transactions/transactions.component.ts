@@ -16,7 +16,7 @@ import { BudgetAlertStore, alertMessage } from '../../core/services/budget-alert
 import { DueAlertStore } from '../../core/services/due-alert.store';
 import { FinancialAccount } from '../../core/models/account.models';
 import { Category } from '../../core/models/category.models';
-import { Transaction, TransactionType, compareWithinDay, countsInAnotherMonth, expenseValue, paymentDateFor, installmentLabel, isRefund, isStandaloneRefund, refundLabel, refundableAmount, toTransactionRequest } from '../../core/models/transaction.models';
+import { RefundResult, Transaction, TransactionType, compareWithinDay, countsInAnotherMonth, expenseValue, paymentDateFor, installmentLabel, isRefund, isStandaloneRefund, refundLabel, refundableAmount, toTransactionRequest } from '../../core/models/transaction.models';
 import { dayMonth, formatCurrency, isoDate, longDay, monthLabel, monthName } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
@@ -311,7 +311,7 @@ export class TransactionsComponent implements OnInit {
         // Estorno de várias parcelas (#183): cada uma ganha o seu, em faturas diferentes; recarrega o mês.
         this.loadMonth();
         this.notify(`Estorno registrado em ${parcels} parcelas.`);
-        this.alertStore.checkChanges(this.installmentMonths(purchase, refund)).subscribe();
+        this.alertStore.checkChanges(this.refundMonths(refund)).subscribe();
         return;
       }
       const refunded = Math.round((Number(purchase.refundedAmount ?? 0) + Number(refund.amount)) * 100) / 100;
@@ -540,19 +540,12 @@ export class TransactionsComponent implements OnInit {
   }
 
   /**
-   * Meses que um estorno de várias parcelas pode mudar (#183): o de cada parcela (uma por fatura, em meses
-   * seguidos) e o da data do estorno. Conferir um mês a mais não faz mal; deixar um de fora deixa alerta velho.
+   * Meses em que entraram os estornos de várias parcelas (#183), como o back-end gravou (#192): o fechamento
+   * pode pular ou repetir um mês, então contar mês a mês deixaria alerta velho.
    */
-  private installmentMonths(purchase: Transaction, refund: Transaction): { categoryId: number; month: string }[] {
-    const count = purchase.installmentCount ?? 1;
-    const number = purchase.installmentNumber ?? 1;
-    const [year, month] = purchase.planningMonth.split('-').map(Number);
-    const months = new Set<string>([refund.planningMonth]);
-    for (let i = 1; i <= count; i++) {
-      const d = new Date(year, month - 1 + (i - number), 1);
-      months.add(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
-    }
-    return [...months].map(m => ({ categoryId: refund.categoryId, month: m }));
+  private refundMonths(refund: RefundResult): { categoryId: number; month: string }[] {
+    const months = new Set<string>([refund.planningMonth, ...(refund.refundMonths ?? [])]);
+    return [...months].map(month => ({ categoryId: refund.categoryId, month }));
   }
 
   /** Excluir uma parcela apaga a compra inteira (#112): pede confirmação dizendo quantas parcelas saem (#183). */

@@ -4,7 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { TransactionService } from '../../core/services/transaction.service';
-import { RefundOptions, RefundScope, Transaction, installmentLabel, refundableAmount } from '../../core/models/transaction.models';
+import { RefundOptions, RefundResult, RefundScope, Transaction, installmentLabel, refundableAmount } from '../../core/models/transaction.models';
 import { dayMonth, formatCurrency, isoDate, parseMoney, formatMoneyInput } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { DatePickerComponent } from '../../shared/components/date-picker/date-picker.component';
@@ -17,7 +17,7 @@ export interface RefundDialogData {
 
 /** O estorno salvo e quantas parcelas ele cobriu (1 na compra à vista ou na parcela única). */
 export interface RefundDialogResult {
-  refund: Transaction;
+  refund: RefundResult;
   parcels: number;
 }
 

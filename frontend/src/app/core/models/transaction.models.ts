@@ -3,6 +3,9 @@ export type TransactionStatus = 'PENDING' | 'PAID' | 'CANCELED';
 export type PaymentMethod = 'CASH' | 'PIX' | 'DEBIT_CARD' | 'CREDIT_CARD' | 'BOLETO' | 'TRANSFER' | 'OTHER';
 
 /** Espelha TransactionResponseDTO da API. */
+/** Resposta do estorno: o lançamento de estorno e os meses de planejamento em que os estornos entraram (#192). */
+export type RefundResult = Transaction & { refundMonths?: string[] };
+
 export interface Transaction {
   id: number;
   userId: number;

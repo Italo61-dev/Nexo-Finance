@@ -23,6 +23,7 @@ import com.nexofinance.backend.domain.transaction.dto.DayOrderRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.TransactionFilterRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.RefundOptionsDTO;
 import com.nexofinance.backend.domain.transaction.dto.RefundRequestDTO;
+import com.nexofinance.backend.domain.transaction.dto.RefundResultDTO;
 import com.nexofinance.backend.domain.transaction.dto.RefundScope;
 import com.nexofinance.backend.domain.transaction.dto.TransactionRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.TransactionResponseDTO;
@@ -207,7 +208,7 @@ public class TransactionService {
      * Na compra parcelada (#183), cada parcela estornada ganha o seu estorno; a parcela de uma fatura
      * futura é estornada na própria fatura, que fica zerada.
      */
-    public TransactionResponseDTO refundTransaction(Long id, RefundRequestDTO request, User user) {
+    public RefundResultDTO refundTransaction(Long id, RefundRequestDTO request, User user) {
         return concurrencyRetryExecutor.executeInTransactionWithRetry(() -> refundInTransaction(id, request, user));
     }
 
@@ -254,11 +255,15 @@ public class TransactionService {
         return parcels.stream().map(Refundable::left).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
-    private TransactionResponseDTO refundInTransaction(Long id, RefundRequestDTO request, User user) {
+    private RefundResultDTO refundInTransaction(Long id, RefundRequestDTO request, User user) {
         // Na parcelada, trava antes a compra toda (mesma ordem de editar e excluir): estornos, edições e
-        // exclusões da mesma compra passam um de cada vez.
+        // exclusões da mesma compra passam um de cada vez. Depois trava o cartão, antes de ler as parcelas:
+        // a troca de vencimento muda as datas delas e não se cruza com o estorno (#192).
         Optional<Long> group = transactionRepository.findInstallmentPurchaseId(id, user.getId());
-        group.ifPresent(installmentPurchaseRepository::lockById);
+        if (group.isPresent()) {
+            installmentPurchaseRepository.lockById(group.get());
+            creditCardRepository.findIdByTransaction(id, user.getId()).ifPresent(creditCardRepository::lockById);
+        }
         Transaction purchase = transactionRepository.findForUpdate(id, user.getId())
                 .orElseThrow(() -> new TransactionNotFoundException(id));
         List<Transaction> parcels = purchase.isInstallment()
@@ -295,17 +300,19 @@ public class TransactionService {
                         purchase.isInstallment() ? "parcela" : "compra",
                         available.setScale(2, RoundingMode.HALF_UP).toPlainString().replace('.', ',')));
             }
-            Transaction saved = saveRefund(purchase, amount, refundDate, user);
+            Transaction saved = saveRefund(purchase, amount, refundDate, refundMonth(purchase, refundDate, user), user);
             budgetCalculationService.recalculateContexts(user.getId(), List.of(
                     new PlanningContext(purchase.getCategory().getId(), saved.getPlanningMonth())));
-            return TransactionResponseDTO.fromEntity(saved);
+            return new RefundResultDTO(TransactionResponseDTO.fromEntity(saved), List.of(saved.getPlanningMonth()));
         }
 
         // Várias parcelas: cada uma é estornada pelo que ainda falta, e o total nunca passa da compra.
         List<PlanningContext> contexts = new ArrayList<>();
         Transaction answer = null;
+        // O mês da fatura do dia do estorno é o mesmo para todas as parcelas já lançadas: calcula uma vez só.
+        String refundMonth = refundMonth(purchase, refundDate, user);
         for (Refundable item : refundableParcels(purchase, parcels, scope)) {
-            Transaction saved = saveRefund(item.parcel(), item.left(), refundDate, user);
+            Transaction saved = saveRefund(item.parcel(), item.left(), refundDate, refundMonth, user);
             contexts.add(new PlanningContext(item.parcel().getCategory().getId(), saved.getPlanningMonth()));
             if (answer == null || item.parcel().getId().equals(id)) answer = saved;
         }
@@ -317,7 +324,14 @@ public class TransactionService {
         budgetCalculationService.recalculateContexts(user.getId(), contexts);
         log.info("Estorno de {} parcelas da compra parcelada ID {} registrado pelo usuário {}",
                 contexts.size(), purchase.getInstallmentPurchase().getId(), user.getId());
-        return TransactionResponseDTO.fromEntity(answer);
+        List<String> months = contexts.stream().map(PlanningContext::planningMonth).distinct().toList();
+        return new RefundResultDTO(TransactionResponseDTO.fromEntity(answer), months);
+    }
+
+    /** Mês de planejamento da fatura em que entra um estorno feito em {@code refundDate}. */
+    private String refundMonth(Transaction purchase, LocalDate refundDate, User user) {
+        return cardInvoicePlanningMonth(purchase.getFinancialAccount(), user.getId(), refundDate)
+                .orElseGet(() -> YearMonth.from(refundDate).toString());
     }
 
     private void validateRefundable(Transaction purchase) {
@@ -341,12 +355,11 @@ public class TransactionService {
      * Grava o estorno de uma compra ou parcela. A parcela de uma fatura futura é estornada na própria
      * fatura (#183); as demais entram na fatura da data do estorno.
      */
-    private Transaction saveRefund(Transaction purchase, BigDecimal amount, LocalDate refundDate, User user) {
+    private Transaction saveRefund(Transaction purchase, BigDecimal amount, LocalDate refundDate, String refundMonth, User user) {
         FinancialAccount account = purchase.getFinancialAccount();
         boolean futureParcel = purchase.isInstallment() && purchase.getReferenceDate().isAfter(refundDate);
         LocalDate date = futureParcel ? purchase.getReferenceDate() : refundDate;
-        String planningMonth = futureParcel ? purchase.getPlanningMonth()
-                : cardInvoicePlanningMonth(account, user.getId(), refundDate).orElseGet(() -> YearMonth.from(refundDate).toString());
+        String planningMonth = futureParcel ? purchase.getPlanningMonth() : refundMonth;
         String description = "Estorno: " + purchase.getDescription();
         if (purchase.isInstallment()) {
             description += " (" + installmentNumber(purchase) + "/" + purchase.getInstallmentPurchase().getInstallmentCount() + ")";

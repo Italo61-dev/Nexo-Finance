@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { EMPTY, Observable, expand, map, reduce } from 'rxjs';
-import { Page, Transaction, TransactionRequest, RefundRequest, RefundOptions } from '../models/transaction.models';
+import { Page, Transaction, TransactionRequest, RefundRequest, RefundOptions, RefundResult } from '../models/transaction.models';
 
 const PAGE_SIZE = 100;
 
@@ -43,8 +43,8 @@ export class TransactionService {
   }
 
   /** Registra o estorno de uma compra no cartão (#106); na parcelada, com o alcance escolhido (#183). */
-  refund(id: number, request: RefundRequest): Observable<Transaction> {
-    return this.http.post<Transaction>(`${this.url}/${id}/refunds`, request);
+  refund(id: number, request: RefundRequest): Observable<RefundResult> {
+    return this.http.post<RefundResult>(`${this.url}/${id}/refunds`, request);
   }
 
   /** Guarda a nova ordem dos lançamentos de um dia (#160): o primeiro id fica em cima. */
