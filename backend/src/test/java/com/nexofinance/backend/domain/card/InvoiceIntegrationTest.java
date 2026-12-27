@@ -21,8 +21,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -53,6 +57,8 @@ class InvoiceIntegrationTest {
     private UserRepository userRepository;
     @Autowired
     private CategoryRepository categoryRepository;
+    @Autowired
+    private ObjectMapper objectMapper;
 
     private String token1;
     private String token2;
@@ -151,8 +157,9 @@ class InvoiceIntegrationTest {
     }
 
     @Test
-    @DisplayName("Mudar o fechamento não altera a fatura aberta; vale para as próximas e move as compras futuras")
+    @DisplayName("Mudar o fechamento não altera a fatura aberta com compras; vale para as próximas e move as compras futuras")
     void settingsChangeKeepsOpenInvoice() throws Exception {
+        purchase(LocalDate.now(ZoneId.of("America/Sao_Paulo")).toString(), "10.00");
         String openMonth = invoiceMonthOpenToday();
         String openClosing = mockMvc.perform(get("/api/v1/credit-cards/" + accountId + "/invoices").contextPath("/api/v1").header(HttpHeaders.AUTHORIZATION, token1))
                 .andReturn().getResponse().getContentAsString()
@@ -177,6 +184,78 @@ class InvoiceIntegrationTest {
                 .andExpect(jsonPath("$[?(@.dueMonth == '" + nextMonth + "')].totalAmount").value(30.00));
         mockMvc.perform(get("/api/v1/transactions/" + txId).contextPath("/api/v1").header(HttpHeaders.AUTHORIZATION, token1))
                 .andExpect(jsonPath("$.planningMonth").value(java.time.YearMonth.from(nextDue.minusDays(5)).toString()));
+    }
+
+    @Test
+    @DisplayName("#184: fatura aberta sem compras segue o novo vencimento ao salvar, sem buracos entre as faturas")
+    void emptyOpenInvoiceFollowsNewSettings() throws Exception {
+        LocalDate today = LocalDate.now(ZoneId.of("America/Sao_Paulo"));
+        purchase(today.minusMonths(2).toString(), "40.00");
+        JsonNode before = currentInvoice();
+        List<JsonNode> closedBefore = closedInvoices();
+
+        JsonNode preview = preview(15, 5);
+        org.assertj.core.api.Assertions.assertThat(preview.get("currentKept").asBoolean()).isFalse();
+        JsonNode promised = preview.get("cycles").get(0);
+
+        mockMvc.perform(json(put("/api/v1/credit-cards/" + accountId), token1, settings(15, 5))).andExpect(status().isOk());
+
+        JsonNode open = currentInvoice();
+        LocalDate due = LocalDate.parse(open.get("dueDate").asString());
+        LocalDate closing = LocalDate.parse(open.get("closingDate").asString());
+        org.assertj.core.api.Assertions.assertThat(due).isEqualTo(BillingCycleTestDates.dueDate(java.time.YearMonth.from(due), 15));
+        org.assertj.core.api.Assertions.assertThat(closing).isEqualTo(due.minusDays(5)).isAfter(today);
+        org.assertj.core.api.Assertions.assertThat(open.get("purchasesFrom").asString()).isEqualTo(before.get("purchasesFrom").asString());
+        // O resumo, a tela do cartão e o novo lançamento mostram a mesma data
+        org.assertj.core.api.Assertions.assertThat(promised.get("dueDate").asString()).isEqualTo(due.toString());
+        org.assertj.core.api.Assertions.assertThat(promised.get("closingDate").asString()).isEqualTo(closing.toString());
+        org.assertj.core.api.Assertions.assertThat(read(get("/api/v1/credit-cards/" + accountId + "/cycle").param("date", today.toString()))
+                .get("dueDate").asString()).isEqualTo(due.toString());
+        org.assertj.core.api.Assertions.assertThat(read(get("/api/v1/credit-cards/" + accountId))
+                .get("openCycle").get("dueDate").asString()).isEqualTo(due.toString());
+        org.assertj.core.api.Assertions.assertThat(closedInvoices()).isEqualTo(closedBefore);
+        assertContiguous();
+    }
+
+    @Test
+    @DisplayName("#184: fatura aberta com compras mantém vencimento, fechamento e compras; o novo dia vale na seguinte")
+    void openInvoiceWithPurchasesKeepsDates() throws Exception {
+        LocalDate today = LocalDate.now(ZoneId.of("America/Sao_Paulo"));
+        purchase(today.toString(), "25.00");
+        JsonNode before = currentInvoice();
+
+        JsonNode preview = preview(15, 5);
+        org.assertj.core.api.Assertions.assertThat(preview.get("currentKept").asBoolean()).isTrue();
+        org.assertj.core.api.Assertions.assertThat(preview.get("cycles").get(0).get("dueDate").asString()).isEqualTo(before.get("dueDate").asString());
+        JsonNode promisedNext = preview.get("cycles").get(1);
+
+        mockMvc.perform(json(put("/api/v1/credit-cards/" + accountId), token1, settings(15, 5))).andExpect(status().isOk());
+
+        // Reabrir a edição sem mudar o vencimento não avisa de novo, mesmo com a aberta ainda nas datas antigas
+        org.assertj.core.api.Assertions.assertThat(preview(15, 5).get("currentKept").asBoolean()).isFalse();
+        org.assertj.core.api.Assertions.assertThat(preview(15, 5).get("cycles").get(0).get("dueDate").asString()).isEqualTo(before.get("dueDate").asString());
+
+        JsonNode open = currentInvoice();
+        for (String field : List.of("dueMonth", "purchasesFrom", "closingDate", "dueDate", "totalAmount", "purchaseCount")) {
+            org.assertj.core.api.Assertions.assertThat(open.get(field)).as(field).isEqualTo(before.get(field));
+        }
+        JsonNode next = read(get("/api/v1/credit-cards/" + accountId + "/cycles").param("count", "2")).get(1);
+        LocalDate nextDue = LocalDate.parse(next.get("dueDate").asString());
+        org.assertj.core.api.Assertions.assertThat(nextDue).isEqualTo(BillingCycleTestDates.dueDate(java.time.YearMonth.from(nextDue), 15));
+        org.assertj.core.api.Assertions.assertThat(next.get("purchasesFrom").asString()).isEqualTo(open.get("closingDate").asString());
+        org.assertj.core.api.Assertions.assertThat(promisedNext.get("dueDate").asString()).isEqualTo(nextDue.toString());
+        assertContiguous();
+    }
+
+    @Test
+    @DisplayName("#184: prévia de configuração só vale para o dono do cartão")
+    void previewIsolation() throws Exception {
+        mockMvc.perform(get("/api/v1/credit-cards/" + accountId + "/cycles/preview").param("dueDay", "15").param("closingDaysBeforeDue", "5")
+                        .contextPath("/api/v1").header(HttpHeaders.AUTHORIZATION, token2))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/v1/credit-cards/" + accountId + "/cycles/preview").param("dueDay", "40").param("closingDaysBeforeDue", "5")
+                        .contextPath("/api/v1").header(HttpHeaders.AUTHORIZATION, token1))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -253,6 +332,43 @@ class InvoiceIntegrationTest {
                 .andExpect(jsonPath("$[?(@.dueMonth == '2026-08')].previousCredit").value(0.0))
                 .andExpect(jsonPath("$[?(@.dueMonth == '2026-08')].remainingAmount").value(100.00))
                 .andExpect(jsonPath("$[?(@.dueMonth == '2026-08')].status").value("CLOSED"));
+    }
+
+    private String settings(int dueDay, int closingDays) {
+        return CARD.replace("\"dueDay\":1,", "\"dueDay\":" + dueDay + ",").formatted(closingDays);
+    }
+
+    private JsonNode read(org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder request) throws Exception {
+        String body = mockMvc.perform(request.contextPath("/api/v1").header(HttpHeaders.AUTHORIZATION, token1))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return objectMapper.readTree(body);
+    }
+
+    private JsonNode preview(int dueDay, int closingDays) throws Exception {
+        return read(get("/api/v1/credit-cards/" + accountId + "/cycles/preview")
+                .param("dueDay", String.valueOf(dueDay)).param("closingDaysBeforeDue", String.valueOf(closingDays)));
+    }
+
+    private List<JsonNode> invoiceList() throws Exception {
+        List<JsonNode> list = new java.util.ArrayList<>();
+        read(get("/api/v1/credit-cards/" + accountId + "/invoices")).forEach(list::add);
+        return list;
+    }
+
+    private JsonNode currentInvoice() throws Exception {
+        return invoiceList().stream().filter(invoice -> invoice.get("current").asBoolean()).findFirst().orElseThrow();
+    }
+
+    private List<JsonNode> closedInvoices() throws Exception {
+        return invoiceList().stream().filter(invoice -> !"OPEN".equals(invoice.get("status").asString())).toList();
+    }
+
+    /** Cada fatura começa no dia em que a anterior fecha: nenhum dia fica de fora nem em duas faturas. */
+    private void assertContiguous() throws Exception {
+        List<JsonNode> list = invoiceList();
+        for (int i = 1; i < list.size(); i++) {
+            org.assertj.core.api.Assertions.assertThat(list.get(i).get("purchasesFrom")).isEqualTo(list.get(i - 1).get("closingDate"));
+        }
     }
 
     private long idOf(ResultActions result) throws Exception {

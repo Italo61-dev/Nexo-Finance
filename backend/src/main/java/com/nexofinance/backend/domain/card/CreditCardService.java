@@ -6,6 +6,7 @@ import com.nexofinance.backend.domain.account.FinancialAccountRepository;
 import com.nexofinance.backend.domain.account.exception.FinancialAccountAlreadyExistsException;
 import com.nexofinance.backend.domain.account.exception.FinancialAccountNotFoundException;
 import com.nexofinance.backend.domain.card.dto.BillingCycleDTO;
+import com.nexofinance.backend.domain.card.dto.CardSettingsPreviewDTO;
 import com.nexofinance.backend.domain.card.dto.CreditCardRequestDTO;
 import com.nexofinance.backend.domain.card.dto.CreditCardResponseDTO;
 import com.nexofinance.backend.domain.card.exception.CreditCardNotFoundException;
@@ -99,7 +100,8 @@ public class CreditCardService {
             created.setAccount(account);
             return created;
         });
-        // A fatura aberta guarda as datas atuais; a nova configuração vale a partir da seguinte (#86, decisão 6)
+        // A fatura aberta com movimento guarda as datas atuais; a nova configuração vale a partir da seguinte
+        // (#86, decisão 6). Sem movimento, ela já segue a nova (#184).
         boolean existing = card.getId() != null;
         boolean settingsChanged = existing && (!Objects.equals(card.getDueDay(), request.dueDay())
                 || !Objects.equals(card.getClosingDaysBeforeDue(), request.closingDaysBeforeDue()));
@@ -134,6 +136,13 @@ public class CreditCardService {
         CreditCard card = findOwnedCard(accountId, userId);
         LocalDate date = purchaseDate != null ? purchaseDate : today();
         return BillingCycleDTO.from(invoiceService.cycleFor(card, date));
+    }
+
+    /** Faturas deste cartão com uma configuração ainda não salva, usadas na edição antes de salvar (#184). */
+    @Transactional
+    public CardSettingsPreviewDTO previewSettings(Long accountId, Long userId, int dueDay, int closingDaysBeforeDue, int count) {
+        CreditCard card = findOwnedCard(accountId, userId);
+        return invoiceService.previewSettings(card, dueDay, closingDaysBeforeDue, count);
     }
 
     /** Cycles for a configuration not saved yet, used by the registration flow before confirming. */

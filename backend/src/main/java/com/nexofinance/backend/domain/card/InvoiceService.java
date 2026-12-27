@@ -2,6 +2,8 @@ package com.nexofinance.backend.domain.card;
 
 import com.nexofinance.backend.domain.budget.BudgetCalculationService;
 import com.nexofinance.backend.domain.budget.PlanningContext;
+import com.nexofinance.backend.domain.card.dto.BillingCycleDTO;
+import com.nexofinance.backend.domain.card.dto.CardSettingsPreviewDTO;
 import com.nexofinance.backend.domain.card.dto.InvoiceDetailResponseDTO;
 import com.nexofinance.backend.domain.card.dto.InvoicePaymentDTO;
 import com.nexofinance.backend.domain.card.dto.InvoicePaymentRequestDTO;
@@ -134,6 +136,35 @@ public class InvoiceService {
         return current != null ? current : all.get(all.size() - 1);
     }
 
+    /**
+     * Como as faturas ficam se a configuração mudar para {@code dueDay} e {@code closingDaysBeforeDue} (#184):
+     * a aberta sem movimento é recalculada, a com movimento continua igual.
+     */
+    @Transactional
+    public CardSettingsPreviewDTO previewSettings(CreditCard card, int dueDay, int closingDaysBeforeDue, int count) {
+        if (count < 1 || count > 24) {
+            throw new IllegalArgumentException("A quantidade de faturas deve estar entre 1 e 24.");
+        }
+        CreditCard draft = new CreditCard();
+        draft.setAccount(card.getAccount());
+        draft.setDueDay(dueDay);
+        draft.setClosingDaysBeforeDue(closingDaysBeforeDue);
+        LocalDate today = today();
+        List<Step> chain = prepare(card, today);
+        Step open = chain.get(chain.size() - 1);
+        Step moved = reopened(draft, chain, today);
+        // Só avisa quando a configuração muda de fato: a aberta pode já estar com as datas de uma mudança anterior.
+        boolean changed = dueDay != card.getDueDay() || closingDaysBeforeDue != card.getClosingDaysBeforeDue();
+        boolean kept = changed && !moved.equals(open) && hasActivity(card, open);
+        Step step = changed && !kept ? moved : open;
+        List<BillingCycleDTO> cycles = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            cycles.add(BillingCycleDTO.from(step.toCycle()));
+            step = forward(draft, step);
+        }
+        return new CardSettingsPreviewDTO(kept, cycles);
+    }
+
     /** Freezes the open invoice with the current settings. Call it before the settings change. */
     @Transactional
     public void freezeOpenInvoice(CreditCard card) {
@@ -147,8 +178,22 @@ public class InvoiceService {
     @Transactional
     public void applySettingsChange(CreditCard card) {
         Long userId = card.getAccount().getUser().getId();
-        List<Step> chain = prepare(card, today());
-        LocalDate lastClosing = chain.get(chain.size() - 1).closing();
+        LocalDate today = today();
+        List<Step> chain = prepare(card, today);
+        Step open = chain.get(chain.size() - 1);
+        LocalDate lastClosing = open.closing();
+        // Sem movimento, a fatura aberta já segue a configuração nova (#184); com movimento, ela fica como está.
+        Step moved = reopened(card, chain, today);
+        if (!moved.equals(open) && !hasActivity(card, open)) {
+            CardInvoice invoice = invoiceRepository.findById(open.id()).orElseThrow();
+            invoice.setDueMonth(moved.dueMonth().toString());
+            invoice.setClosingDate(moved.closing());
+            invoice.setDueDate(moved.due());
+            invoice.setPlanningMonth(YearMonth.from(moved.closing()).toString());
+            invoiceRepository.saveAndFlush(invoice);
+            chain.set(chain.size() - 1, moved);
+            lastClosing = open.from();
+        }
         rescheduleInstallments(card, chain, userId, lastClosing);
         List<PlanningContext> contexts = new ArrayList<>();
         for (Transaction tx : transactionRepository.findCardPurchases(userId, card.getAccount().getId(), lastClosing, LocalDate.of(9999, 1, 1))) {
@@ -402,6 +447,36 @@ public class InvoiceService {
             from = next.from().minusMonths(1);
         }
         return new Step(null, dueMonth, from, next.from(), due.isBefore(next.from()) ? next.from() : due);
+    }
+
+    /**
+     * A fatura aberta (a última da cadeia) com a configuração de {@code settings}: começa no mesmo dia e fecha no
+     * primeiro fechamento novo depois de hoje, então o ciclo pode ficar mais curto ou mais longo (#184).
+     */
+    private Step reopened(CreditCard settings, List<Step> chain, LocalDate today) {
+        Step open = chain.get(chain.size() - 1);
+        int dueDay = settings.getDueDay();
+        int closingDays = settings.getClosingDaysBeforeDue();
+        if (chain.size() == 1) {
+            Step fresh = initial(settings, today);
+            return new Step(open.id(), fresh.dueMonth(), open.from(), fresh.closing(), fresh.due());
+        }
+        YearMonth dueMonth = chain.get(chain.size() - 2).dueMonth().plusMonths(1);
+        LocalDate closing = calculator.closingDate(dueMonth, dueDay, closingDays);
+        for (int i = 0; i < MAX_STEPS && !closing.isAfter(today); i++) {
+            dueMonth = dueMonth.plusMonths(1);
+            closing = calculator.closingDate(dueMonth, dueDay, closingDays);
+        }
+        return new Step(open.id(), dueMonth, open.from(), closing, calculator.dueDate(dueMonth, dueDay));
+    }
+
+    /** A fatura tem compra, estorno ou pagamento. */
+    private boolean hasActivity(CreditCard card, Step step) {
+        Long userId = card.getAccount().getUser().getId();
+        Long accountId = card.getAccount().getId();
+        if (invoiceRepository.countPurchases(userId, accountId, step.from(), step.closing()) > 0) return true;
+        if (scale(invoiceRepository.sumPurchases(userId, accountId, step.from(), step.closing())).signum() != 0) return true;
+        return step.id() != null && scale(paymentRepository.sumByInvoiceId(step.id())).signum() != 0;
     }
 
     private Step save(CreditCard card, Step step) {
