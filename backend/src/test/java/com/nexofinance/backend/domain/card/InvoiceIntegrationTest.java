@@ -197,6 +197,68 @@ class InvoiceIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    @Test
+    @DisplayName("#188: pagou R$ 300 e estornou a compra: a sobra vira crédito e desconta das faturas seguintes")
+    void overpaymentBecomesCreditForNextInvoices() throws Exception {
+        long id = idOf(purchase("2026-06-10", "300.00"));
+        pay("2026-07", "300.00", "2026-07-01").andExpect(status().isCreated());
+        mockMvc.perform(json(post("/api/v1/transactions/" + id + "/refunds"), token1, "{\"amount\":300.00,\"refundDate\":\"2026-06-15\"}"))
+                .andExpect(status().isCreated());
+        purchase("2026-07-05", "100.00");
+        purchase("2026-08-05", "250.00");
+
+        invoices()
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-07')].status").value("PAID"))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-07')].totalAmount").value(0.0))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-07')].creditLeft").value(300.00))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-08')].previousCredit").value(100.00))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-08')].remainingAmount").value(0.0))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-08')].status").value("PAID"))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-08')].creditLeft").value(200.00))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-09')].previousCredit").value(200.00))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-09')].remainingAmount").value(50.00))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-09')].creditLeft").value(0.0));
+        pay("2026-08", "1.00", "2026-08-01")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Esta fatura não tem valor a pagar."));
+        pay("2026-09", "50.01", "2026-09-01").andExpect(status().isBadRequest());
+        // Limite e faturas batem: R$ 50 a pagar, R$ 50 do limite usados.
+        mockMvc.perform(get("/api/v1/credit-cards/" + accountId).contextPath("/api/v1").header(HttpHeaders.AUTHORIZATION, token1))
+                .andExpect(jsonPath("$.usedLimit").value(50.00))
+                .andExpect(jsonPath("$.availableLimit").value(4950.00));
+    }
+
+    @Test
+    @DisplayName("#188: excluir a compra paga gera crédito; apagar o pagamento desfaz o crédito")
+    void deletingPaidPurchaseAndUndoingPayment() throws Exception {
+        long id = idOf(purchase("2026-06-10", "300.00"));
+        String body = pay("2026-07", "300.00", "2026-07-01").andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        mockMvc.perform(delete("/api/v1/transactions/" + id).contextPath("/api/v1").header(HttpHeaders.AUTHORIZATION, token1))
+                .andExpect(status().isNoContent());
+        purchase("2026-07-05", "100.00");
+
+        invoices()
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-07')].creditLeft").value(300.00))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-08')].previousCredit").value(100.00))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-08')].remainingAmount").value(0.0))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-08')].creditLeft").value(200.00));
+
+        long paymentId = Long.parseLong(body.replaceAll("(?s).*\"payments\":\\[\\{\"id\":(\\d+).*", "$1"));
+        mockMvc.perform(delete("/api/v1/credit-cards/" + accountId + "/invoices/payments/" + paymentId)
+                        .contextPath("/api/v1").header(HttpHeaders.AUTHORIZATION, token1))
+                .andExpect(status().isNoContent());
+        invoices()
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-07')].creditLeft").value(0.0))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-08')].previousCredit").value(0.0))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-08')].remainingAmount").value(100.00))
+                .andExpect(jsonPath("$[?(@.dueMonth == '2026-08')].status").value("CLOSED"));
+    }
+
+    private long idOf(ResultActions result) throws Exception {
+        return Long.parseLong(result.andReturn().getResponse().getContentAsString().replaceAll("(?s)^\\{\"id\":(\\d+).*", "$1"));
+    }
+
     private String invoiceMonthOpenToday() throws Exception {
         return invoices().andReturn().getResponse().getContentAsString()
                 .replaceAll("(?s).*\"dueMonth\":\"([0-9-]+)\"[^}]*\"current\":true.*", "$1");
