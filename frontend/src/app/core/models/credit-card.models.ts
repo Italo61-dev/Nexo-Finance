@@ -14,6 +14,13 @@ export interface BillingCycle {
   planningMonth: string;
 }
 
+/** Faturas de um cartão já salvo com um vencimento ainda não salvo (#184). */
+export interface CardSettingsPreview {
+  /** A fatura aberta tem movimento e continua com as datas atuais; o novo dia vale a partir da seguinte. */
+  currentKept: boolean;
+  cycles: BillingCycle[];
+}
+
 export type InvoiceStatus = 'OPEN' | 'CLOSED' | 'PAID';
 
 /** Espelha InvoiceResponseDTO da API. `id` vem nulo nas próximas faturas, que ainda são previsão. */

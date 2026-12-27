@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { BillingCycle, Invoice, InvoiceDetail, InvoicePaymentRequest, CreditCard, CreditCardRequest } from '../models/credit-card.models';
+import { BillingCycle, CardSettingsPreview, Invoice, InvoiceDetail, InvoicePaymentRequest, CreditCard, CreditCardRequest } from '../models/credit-card.models';
 
 @Injectable({
   providedIn: 'root'
@@ -43,6 +43,11 @@ export class CreditCardService {
   /** Próximas faturas para uma configuração ainda não salva (etapa do ciclo). */
   previewCycles(dueDay: number, closingDaysBeforeDue: number, count = 3): Observable<BillingCycle[]> {
     return this.http.get<BillingCycle[]>(`${this.url}/cycles/preview`, { params: { dueDay, closingDaysBeforeDue, count } });
+  }
+
+  /** Como as faturas de um cartão já salvo ficam com outro vencimento ou fechamento, antes de salvar (#184). */
+  previewSettings(accountId: number, dueDay: number, closingDaysBeforeDue: number, count = 3): Observable<CardSettingsPreview> {
+    return this.http.get<CardSettingsPreview>(`${this.url}/${accountId}/cycles/preview`, { params: { dueDay, closingDaysBeforeDue, count } });
   }
 
   /** Faturas recentes, a aberta e as duas próximas, da mais antiga para a mais nova. */

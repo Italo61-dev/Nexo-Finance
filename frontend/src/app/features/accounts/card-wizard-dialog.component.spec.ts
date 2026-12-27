@@ -24,8 +24,9 @@ describe('CardWizardDialogComponent', () => {
     dialogRefSpy = jasmine.createSpyObj('MatDialogRef', ['close', 'backdropClick', 'keydownEvents']);
     dialogRefSpy.backdropClick.and.returnValue(new Subject<MouseEvent>());
     dialogRefSpy.keydownEvents.and.returnValue(new Subject<KeyboardEvent>());
-    serviceSpy = jasmine.createSpyObj<CreditCardService>('CreditCardService', ['previewCycles', 'createCard', 'updateCard']);
+    serviceSpy = jasmine.createSpyObj<CreditCardService>('CreditCardService', ['previewCycles', 'previewSettings', 'createCard', 'updateCard']);
     serviceSpy.previewCycles.and.returnValue(of(cycles));
+    serviceSpy.previewSettings.and.returnValue(of({ currentKept: false, cycles }));
     serviceSpy.createCard.and.returnValue(of(saved));
     serviceSpy.updateCard.and.returnValue(of(saved));
 
@@ -162,6 +163,67 @@ describe('CardWizardDialogComponent', () => {
     component.next();
     expect(serviceSpy.updateCard).toHaveBeenCalledWith(5, jasmine.objectContaining({ bank: 'OTHER', otherBankName: 'Sicredi', color: 'GOLD', creditLimit: 2500.5 }));
   }));
+
+  describe('#184: editar o vencimento', () => {
+    const card = {
+      accountId: 5, name: 'Roxinho', bank: 'NUBANK', bankName: 'Nubank', lastFourDigits: '4321',
+      creditLimit: 2500, dueDay: 20, closingDaysBeforeDue: 7
+    } as CreditCard;
+    const kept: BillingCycle[] = [
+      { purchasesFrom: '2026-12-13', purchasesUntil: '2027-01-12', closingDate: '2027-01-13', dueDate: '2027-01-20', planningMonth: '2027-01' },
+      { purchasesFrom: '2027-01-13', purchasesUntil: '2027-02-02', closingDate: '2027-02-03', dueDate: '2027-02-10', planningMonth: '2027-02' }
+    ];
+
+    function openSummary(): void {
+      component.pickDueDay(10);
+      tick(200);
+      component.step.set(4);
+      fixture.detectChanges();
+    }
+
+    it('usa a prévia do próprio cartão, que conhece a fatura aberta', fakeAsync(() => {
+      setup({ accountId: 5, card });
+      tick(200);
+      expect(serviceSpy.previewSettings).toHaveBeenCalledWith(5, 20, 7, 3);
+      expect(serviceSpy.previewCycles).not.toHaveBeenCalled();
+    }));
+
+    it('com compras na fatura aberta, o resumo avisa que ela continua vencendo no dia antigo', fakeAsync(() => {
+      setup({ accountId: 5, card });
+      serviceSpy.previewSettings.and.returnValue(of({ currentKept: true, cycles: kept }));
+      openSummary();
+      expect(serviceSpy.previewSettings).toHaveBeenCalledWith(5, 10, 7, 3);
+      expect(text()).toContain('Sua fatura atual continua vencendo em 20/01. O dia 10 vale a partir de fevereiro.');
+      expect(text()).toContain('Vence 20/01');
+    }));
+
+    it('só o fechamento mudou: avisa a data de fechamento que fica', fakeAsync(() => {
+      setup({ accountId: 5, card });
+      serviceSpy.previewSettings.and.returnValue(of({ currentKept: true, cycles: kept }));
+      component.changeClosingDays(1);
+      tick(200);
+      component.step.set(4);
+      fixture.detectChanges();
+      expect(text()).toContain('Sua fatura atual continua fechando em 13/01. O novo fechamento vale a partir da fatura de fevereiro.');
+    }));
+
+    it('sem mudar vencimento nem fechamento, não avisa', fakeAsync(() => {
+      setup({ accountId: 5, card });
+      serviceSpy.previewSettings.and.returnValue(of({ currentKept: true, cycles: kept }));
+      component.pickDueDay(20);
+      tick(200);
+      component.step.set(4);
+      fixture.detectChanges();
+      expect(text()).not.toContain('Sua fatura atual continua');
+    }));
+
+    it('sem compras na fatura aberta, mostra o novo vencimento sem aviso', fakeAsync(() => {
+      setup({ accountId: 5, card });
+      openSummary();
+      expect(text()).not.toContain('Sua fatura atual continua');
+      expect(text()).toContain('Vence 11/01');
+    }));
+  });
 
   it('mostra o erro da API e mantém o passo a passo aberto', fakeAsync(() => {
     setup();
