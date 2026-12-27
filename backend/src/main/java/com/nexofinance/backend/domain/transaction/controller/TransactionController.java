@@ -6,6 +6,7 @@ import com.nexofinance.backend.domain.transaction.TransactionType;
 import com.nexofinance.backend.domain.transaction.dto.TransactionFilterRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.RefundOptionsDTO;
 import com.nexofinance.backend.domain.transaction.dto.RefundRequestDTO;
+import com.nexofinance.backend.domain.transaction.dto.RefundResultDTO;
 import com.nexofinance.backend.domain.transaction.dto.TransactionRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.TransactionResponseDTO;
 import com.nexofinance.backend.domain.user.User;
@@ -116,16 +117,16 @@ public class TransactionController {
 
     /** Estorno de compra no cartão (#106); na parcelada, com o alcance escolhido (#183). */
     @PostMapping("/{id}/refunds")
-    public ResponseEntity<TransactionResponseDTO> refundTransaction(
+    public ResponseEntity<RefundResultDTO> refundTransaction(
             @PathVariable Long id,
             @Valid @RequestBody RefundRequestDTO request,
             @AuthenticationPrincipal UserDetails principal
     ) {
         User user = resolveCurrentUser(principal);
-        TransactionResponseDTO refund = transactionService.refundTransaction(id, request, user);
+        RefundResultDTO refund = transactionService.refundTransaction(id, request, user);
         URI location = ServletUriComponentsBuilder.fromCurrentContextPath()
                 .path("/transactions/{refundId}")
-                .buildAndExpand(refund.id())
+                .buildAndExpand(refund.refund().id())
                 .toUri();
         return ResponseEntity.created(location).body(refund);
     }
