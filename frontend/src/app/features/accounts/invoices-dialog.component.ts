@@ -79,14 +79,23 @@ const REMOVE_REFUND_ACTION: SwipeAction = { id: 'delete-refund', label: 'Excluir
           <p class="position" aria-live="polite">{{ position() }} · vence em {{ dueMonthTitle(invoice) }}</p>
           <nexo-invoice-tile [card]="data.card" [invoice]="invoice" [hideValues]="hideValues()" />
 
-          @if (invoice.paidAmount > 0) {
+          @if (invoice.paidAmount > 0 || credit(invoice) > 0) {
             <div class="paid">
               <div class="bar" aria-hidden="true"><span [style.width.%]="paidPercent(invoice)"></span></div>
               <p class="paid-line">
-                <span>Pago {{ money(invoice.paidAmount) }}</span>
+                @if (invoice.paidAmount > 0) { <span>Pago {{ money(invoice.paidAmount) }}</span> }
                 @if (invoice.remainingAmount > 0) { <span>Falta {{ money(invoice.remainingAmount) }}</span> }
               </p>
+              @if (credit(invoice) > 0) {
+                <p class="credit-line">Crédito da fatura anterior: − {{ money(credit(invoice)) }}</p>
+              }
             </div>
+          }
+          @if (creditLeft(invoice) > 0) {
+            <p class="credit-left">
+              <mat-icon aria-hidden="true">savings</mat-icon>
+              Sobrou {{ money(creditLeft(invoice)) }} de crédito, que desconta da próxima fatura.
+            </p>
           }
           @if (invoice.upcoming) {
             <p class="note">Previsão: as datas podem mudar se você alterar o vencimento ou o fechamento do cartão.</p>
@@ -229,6 +238,28 @@ const REMOVE_REFUND_ACTION: SwipeAction = { id: 'delete-refund', label: 'Excluir
               }
             }
           </section>
+          @if (d.planned?.length) {
+            <section aria-labelledby="plannedTitle">
+              <h3 class="section-title" id="plannedTitle">Planejados</h3>
+              <p class="planned-note">Fora do total a pagar e do limite: contam só no teto até você confirmar a compra.</p>
+              <ul class="list" role="list">
+                @for (item of d.planned; track item.id) {
+                  <li class="list-item">
+                    <div class="item planned-item">
+                      <span class="item-text">
+                        <span class="item-title">{{ item.description }}</span>
+                        <span class="item-meta">{{ longDay(item.referenceDate) }}</span>
+                      </span>
+                      <span class="item-end">
+                        <span class="item-amount planned-amount">{{ hidden(money(item.amount)) }}</span>
+                        <span class="item-tag planned-tag">{{ item.planReleased ? 'Não feito' : 'Planejado' }}</span>
+                      </span>
+                    </div>
+                  </li>
+                }
+              </ul>
+            </section>
+          }
         } @else if (!detailError()) {
           <div class="state small" aria-busy="true"><mat-spinner diameter="22"></mat-spinner></div>
         } @else {
@@ -270,6 +301,12 @@ const REMOVE_REFUND_ACTION: SwipeAction = { id: 'delete-refund', label: 'Excluir
     .bar { height: 6px; border-radius: 999px; background: var(--nexo-border); overflow: hidden; }
     .bar span { display: block; height: 100%; border-radius: inherit; background: var(--nexo-primary); }
     .paid-line { display: flex; justify-content: space-between; margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--nexo-text-secondary); }
+    .credit-line { margin: 0; font-size: 0.85rem; font-weight: 600; color: var(--nexo-primary-text); }
+    .credit-left {
+      display: flex; align-items: center; gap: 6px; margin: 0; padding: 0.55rem 0.75rem; font-size: 0.85rem; font-weight: 600;
+      color: var(--nexo-primary-text); background: var(--nexo-success-bg); border-radius: var(--nexo-radius-md);
+    }
+    .credit-left mat-icon { font-size: 18px; width: 18px; height: 18px; flex-shrink: 0; }
     .note { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 0.8rem; color: var(--nexo-text-muted); line-height: 1.4; }
     .note mat-icon { font-size: 17px; width: 17px; height: 17px; flex-shrink: 0; margin-top: 1px; }
     .pay-btn {
@@ -347,6 +384,10 @@ const REMOVE_REFUND_ACTION: SwipeAction = { id: 'delete-refund', label: 'Excluir
     .item-amount { font-weight: 700; font-size: 0.92rem; white-space: nowrap; }
     .item-amount.paid { color: var(--nexo-primary-text); }
     .item-end { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex-shrink: 0; }
+    .planned-note { margin: 0 0 8px; font-size: 12px; color: var(--nexo-text-secondary); }
+    .planned-item { cursor: default; }
+    .planned-amount { color: var(--nexo-text-secondary); }
+    .planned-tag { color: var(--nexo-info-text) !important; background: var(--nexo-info-bg) !important; }
     .item-tag {
       padding: 1px 8px; font-size: 0.7rem; font-weight: 700; border-radius: 999px;
       color: var(--nexo-primary-text); background: var(--nexo-success-bg);
@@ -715,9 +756,20 @@ export class InvoicesDialogComponent {
     this.dialogRef.close(this.changed);
   }
 
+  /** Pago mais o crédito das faturas anteriores (#188), sobre o total. */
   paidPercent(invoice: Invoice): number {
     const total = Number(invoice.totalAmount);
-    return total > 0 ? Math.min(100, (Number(invoice.paidAmount) / total) * 100) : 100;
+    return total > 0 ? Math.min(100, ((Number(invoice.paidAmount) + this.credit(invoice)) / total) * 100) : 100;
+  }
+
+  /** Crédito de faturas anteriores usado nesta (#188). */
+  credit(invoice: Invoice): number {
+    return Number(invoice.previousCredit ?? 0);
+  }
+
+  /** O que sobrou desta fatura como crédito para a seguinte (#188). */
+  creditLeft(invoice: Invoice): number {
+    return Number(invoice.creditLeft ?? 0);
   }
 
   dueMonthTitle(invoice: Invoice): string {

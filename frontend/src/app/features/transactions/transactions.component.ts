@@ -16,15 +16,17 @@ import { BudgetAlertStore, alertMessage } from '../../core/services/budget-alert
 import { DueAlertStore } from '../../core/services/due-alert.store';
 import { FinancialAccount } from '../../core/models/account.models';
 import { Category } from '../../core/models/category.models';
-import { Transaction, TransactionType, compareWithinDay, countsInAnotherMonth, expenseValue, paymentDateFor, installmentLabel, isRefund, isStandaloneRefund, refundLabel, refundableAmount, toTransactionRequest } from '../../core/models/transaction.models';
+import { RefundResult, Transaction, TransactionType, compareWithinDay, countsInAnotherMonth, expenseValue, paymentDateFor, installmentLabel, isRefund, isStandaloneRefund, refundLabel, refundableAmount, toTransactionRequest } from '../../core/models/transaction.models';
 import { dayMonth, formatCurrency, isoDate, longDay, monthLabel, monthName } from '../../core/utils/date-format.util';
 import { isUnauthorized, resolveHttpErrorMessage } from '../../core/utils/http-error.util';
 import { EmptyStateComponent } from '../../shared/components/empty-state/empty-state.component';
+import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import { SkeletonLoaderComponent } from '../../shared/components/skeleton-loader/skeleton-loader.component';
 import { MonthSwitchComponent } from '../../shared/components/month-switch/month-switch.component';
 import { SwipeAction, SwipeRowComponent } from '../../shared/components/swipe-row/swipe-row.component';
 import { DIALOG_UNAUTHORIZED } from '../categories/category-form-dialog.component';
-import { RefundDialogComponent, RefundDialogData } from './refund-dialog.component';
+import { RefundDialogComponent, RefundDialogData, RefundDialogResult } from './refund-dialog.component';
+import { ConfirmPlannedDialogComponent, ConfirmPlannedDialogData } from './confirm-planned-dialog.component';
 import { OPEN_CATEGORIES, OPEN_TRANSFER, TransactionFormDialogComponent, TransactionFormDialogData } from './transaction-form-dialog.component';
 import { TransferDialogComponent, TransferDialogData } from './transfer-dialog.component';
 import { TransferService } from '../../core/services/transfer.service';
@@ -60,6 +62,8 @@ const MARK_PAID: SwipeAction = { id: 'paid', label: 'Pago', icon: 'check_circle'
 const MARK_PENDING: SwipeAction = { id: 'pending', label: 'Pendente', icon: 'schedule', tone: 'warning' };
 const REFUND: SwipeAction = { id: 'refund', label: 'Estornar', icon: 'undo', tone: 'warning' };
 const REMOVE: SwipeAction = { id: 'delete', label: 'Excluir', icon: 'delete', tone: 'danger' };
+const CONFIRM_PLANNED: SwipeAction = { id: 'confirm', label: 'Já comprei', icon: 'shopping_bag', tone: 'success' };
+const SKIP_MONTH: SwipeAction = { id: 'skip', label: 'Pular mês', icon: 'event_busy', tone: 'warning' };
 
 /** Lançamentos de um mês: totais, busca, filtros por tipo e categoria e lista agrupada por dia. */
 @Component({
@@ -277,6 +281,10 @@ export class TransactionsComponent implements OnInit {
   actionsFor(transaction: Transaction): SwipeAction[] {
     // Estorno de compra não se edita (exclua e registre de novo); o avulso, sim (#116).
     if (isRefund(transaction)) return isStandaloneRefund(transaction) ? [EDIT, REMOVE] : [REMOVE];
+    // Planejado (#187): "Já comprei"; o que se repete pode pular só este mês.
+    if (transaction.planned) {
+      return transaction.recurringTransactionId != null ? [CONFIRM_PLANNED, EDIT, SKIP_MONTH, REMOVE] : [CONFIRM_PLANNED, EDIT, REMOVE];
+    }
     if (this.isCardPurchase(transaction)) {
       return transaction.type === 'EXPENSE' && refundableAmount(transaction) > 0 ? [EDIT, REFUND, REMOVE] : [EDIT, REMOVE];
     }
@@ -290,7 +298,42 @@ export class TransactionsComponent implements OnInit {
       case 'pending': return this.setStatus(transaction, 'PENDING');
       case 'refund': return this.openRefund(transaction);
       case 'delete': return this.remove(transaction);
+      case 'confirm': return this.openConfirmPlanned(transaction);
+      case 'skip': return this.skipMonth(transaction);
     }
+  }
+
+  /** "Já comprei" (#187): pede data e valor reais; a compra pode ir para outro mês, então recarrega. */
+  openConfirmPlanned(planned: Transaction): void {
+    this.dialog.open(ConfirmPlannedDialogComponent, {
+      data: { planned } satisfies ConfirmPlannedDialogData,
+      width: '440px',
+      maxWidth: '100vw',
+      panelClass: 'nexo-sheet',
+      autoFocus: 'dialog',
+      ariaLabelledBy: 'confirmPlannedTitle'
+    }).afterClosed().subscribe(result => {
+      if (result === DIALOG_UNAUTHORIZED) return this.redirectToLogin();
+      if (!result || typeof result !== 'object') return;
+      const confirmed = result as Transaction;
+      this.loadMonth();
+      this.notify(`Compra confirmada na fatura de ${monthName(confirmed.planningMonth)}.`);
+      const months = new Set([planned.planningMonth, confirmed.planningMonth]);
+      this.alertStore.checkChanges([...months].map(month => ({ categoryId: confirmed.categoryId, month }))).subscribe();
+    });
+  }
+
+  /** Pular este mês (#187): tira o planejado deste mês sem encerrar a repetição. */
+  private skipMonth(planned: Transaction): void {
+    this.transactionService.cancel(planned.id).subscribe({
+      next: () => {
+        this.transactions.update(list => list.filter(t => t.id !== planned.id));
+        this.notify(`"${planned.description}" pulado em ${monthName(planned.planningMonth)}. A repetição continua nos próximos meses.`,
+          'Desfazer', () => this.undoRemove(planned));
+        this.alertStore.checkChanges([{ categoryId: planned.categoryId, month: planned.planningMonth }]).subscribe();
+      },
+      error: error => this.handleActionError(error)
+    });
   }
 
   /** Abre a janela de estorno; ao salvar, mostra o estorno e atualiza o total estornado da compra. */
@@ -305,7 +348,14 @@ export class TransactionsComponent implements OnInit {
     }).afterClosed().subscribe(result => {
       if (result === DIALOG_UNAUTHORIZED) return this.redirectToLogin();
       if (!result || typeof result !== 'object') return;
-      const refund = result as Transaction;
+      const { refund, parcels } = result as RefundDialogResult;
+      if (parcels > 1) {
+        // Estorno de várias parcelas (#183): cada uma ganha o seu, em faturas diferentes; recarrega o mês.
+        this.loadMonth();
+        this.notify(`Estorno registrado em ${parcels} parcelas.`);
+        this.alertStore.checkChanges(this.refundMonths(refund)).subscribe();
+        return;
+      }
       const refunded = Math.round((Number(purchase.refundedAmount ?? 0) + Number(refund.amount)) * 100) / 100;
       this.transactions.update(list => {
         const updated = list.map(t => (t.id === purchase.id ? { ...t, refundedAmount: refunded } : t));
@@ -350,6 +400,10 @@ export class TransactionsComponent implements OnInit {
   badge(transaction: Transaction): string | null {
     const refund = refundLabel(transaction);
     if (refund) return refund;
+    if (transaction.planned) {
+      if (transaction.planReleased) return 'Não feito';
+      return transaction.recurringTransactionId != null ? 'Todo mês · planejado' : 'Planejado';
+    }
     if (this.isCardPurchase(transaction)) {
       const installment = installmentLabel(transaction);
       if (installment) return `${transaction.installmentNumber}/${transaction.installmentCount} · fatura de ${monthName(transaction.planningMonth)}`;
@@ -531,7 +585,37 @@ export class TransactionsComponent implements OnInit {
     });
   }
 
+  /**
+   * Meses em que entraram os estornos de várias parcelas (#183), como o back-end gravou (#192): o fechamento
+   * pode pular ou repetir um mês, então contar mês a mês deixaria alerta velho.
+   */
+  private refundMonths(refund: RefundResult): { categoryId: number; month: string }[] {
+    const months = new Set<string>([refund.planningMonth, ...(refund.refundMonths ?? [])]);
+    return [...months].map(month => ({ categoryId: refund.categoryId, month }));
+  }
+
+  /** Excluir uma parcela apaga a compra inteira (#112): pede confirmação dizendo quantas parcelas saem (#183). */
   private remove(transaction: Transaction): void {
+    const count = transaction.installmentPurchaseId != null ? transaction.installmentCount ?? 1 : 1;
+    if (count <= 1 || isRefund(transaction)) return this.confirmedRemove(transaction);
+    const total = transaction.installmentTotalAmount != null ? ` (${formatCurrency(Number(transaction.installmentTotalAmount))})` : '';
+    this.dialog.open(ConfirmDialogComponent, {
+      data: {
+        title: `Excluir "${transaction.description}"?`,
+        message: `É uma compra parcelada: as ${count} parcelas${total} serão apagadas, com os estornos delas.`,
+        confirmText: `Excluir ${count} parcelas`,
+        cancelText: 'Cancelar',
+        variant: 'danger',
+        icon: 'delete'
+      } satisfies ConfirmDialogData,
+      width: '440px',
+      maxWidth: '95vw'
+    }).afterClosed().subscribe(confirmed => {
+      if (confirmed) this.confirmedRemove(transaction);
+    });
+  }
+
+  private confirmedRemove(transaction: Transaction): void {
     this.transactionService.cancel(transaction.id).subscribe({
       next: () => {
         if (isRefund(transaction)) {

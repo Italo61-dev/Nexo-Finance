@@ -14,6 +14,13 @@ export interface BillingCycle {
   planningMonth: string;
 }
 
+/** Faturas de um cartão já salvo com um vencimento ainda não salvo (#184). */
+export interface CardSettingsPreview {
+  /** A fatura aberta tem movimento e continua com as datas atuais; o novo dia vale a partir da seguinte. */
+  currentKept: boolean;
+  cycles: BillingCycle[];
+}
+
 export type InvoiceStatus = 'OPEN' | 'CLOSED' | 'PAID';
 
 /** Espelha InvoiceResponseDTO da API. `id` vem nulo nas próximas faturas, que ainda são previsão. */
@@ -37,6 +44,10 @@ export interface Invoice {
   upcoming: boolean;
   /** Fechada, sem quitar e já passou do vencimento. */
   overdue: boolean;
+  /** Crédito de faturas anteriores usado nesta (#188): pagamento a mais que passou adiante. */
+  previousCredit?: number;
+  /** Quanto sobrou desta fatura como crédito para a seguinte (#188). */
+  creditLeft?: number;
 }
 
 export interface InvoicePayment {
@@ -63,12 +74,16 @@ export interface InvoicePurchase {
   /** Compra parcelada (#112). */
   installmentNumber?: number | null;
   installmentCount?: number | null;
+  /** Planejado cujo mês acabou sem confirmação ("Não feito", #187). */
+  planReleased?: boolean;
 }
 
 export interface InvoiceDetail {
   invoice: Invoice;
   purchases: InvoicePurchase[];
   payments: InvoicePayment[];
+  /** Gastos planejados com data nesta fatura (#187): à parte, fora do total a pagar. */
+  planned?: InvoicePurchase[];
 }
 
 export interface InvoicePaymentRequest {

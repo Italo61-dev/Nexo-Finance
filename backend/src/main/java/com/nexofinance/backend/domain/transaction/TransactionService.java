@@ -21,7 +21,11 @@ import com.nexofinance.backend.domain.category.exception.CategoryNotFoundExcepti
 import com.nexofinance.backend.domain.category.exception.SubcategoryNotFoundException;
 import com.nexofinance.backend.domain.transaction.dto.DayOrderRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.TransactionFilterRequestDTO;
+import com.nexofinance.backend.domain.transaction.dto.ConfirmPlannedRequestDTO;
+import com.nexofinance.backend.domain.transaction.dto.RefundOptionsDTO;
 import com.nexofinance.backend.domain.transaction.dto.RefundRequestDTO;
+import com.nexofinance.backend.domain.transaction.dto.RefundResultDTO;
+import com.nexofinance.backend.domain.transaction.dto.RefundScope;
 import com.nexofinance.backend.domain.transaction.dto.TransactionRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.TransactionResponseDTO;
 import com.nexofinance.backend.domain.transaction.exception.TransactionNotFoundException;
@@ -202,14 +206,136 @@ public class TransactionService {
      * Estorno de compra no cartão (#106): um lançamento separado, ligado à compra, que a compensa.
      * Entra na fatura da data do estorno (antes do fechamento, a atual; depois, a seguinte) e
      * libera o teto do mês de planejamento dessa fatura. A compra original continua registrada.
+     * Na compra parcelada (#183), cada parcela estornada ganha o seu estorno; a parcela de uma fatura
+     * futura é estornada na própria fatura, que fica zerada.
      */
-    public TransactionResponseDTO refundTransaction(Long id, RefundRequestDTO request, User user) {
+    public RefundResultDTO refundTransaction(Long id, RefundRequestDTO request, User user) {
         return concurrencyRetryExecutor.executeInTransactionWithRetry(() -> refundInTransaction(id, request, user));
     }
 
-    private TransactionResponseDTO refundInTransaction(Long id, RefundRequestDTO request, User user) {
+    /** Quanto ainda dá para estornar só desta parcela, dela em diante e da compra inteira (#183). */
+    @Transactional(readOnly = true)
+    public RefundOptionsDTO refundOptions(Long id, Long userId) {
+        Transaction purchase = transactionRepository.findByIdAndUserIdWithDetails(id, userId)
+                .orElseThrow(() -> new TransactionNotFoundException(id));
+        validateRefundable(purchase);
+        List<Transaction> parcels = purchase.isInstallment()
+                ? transactionRepository.findInstallments(purchase.getInstallmentPurchase().getId())
+                : List.of(purchase);
+        List<Refundable> remaining = refundableParcels(purchase, parcels, RefundScope.REMAINING);
+        List<Refundable> whole = refundableParcels(purchase, parcels, RefundScope.PURCHASE);
+        BigDecimal installment = refundableParcels(purchase, parcels, RefundScope.INSTALLMENT).stream()
+                .map(Refundable::left).findFirst().orElse(BigDecimal.ZERO);
+        return new RefundOptionsDTO(installment, total(remaining), remaining.size(), total(whole), whole.size());
+    }
+
+    /** Parcela com o que ainda falta estornar dela. */
+    private record Refundable(Transaction parcel, BigDecimal left) {
+    }
+
+    /**
+     * O que cada alcance estorna (#183), numa só regra para as opções e para o estorno: parcelas não excluídas,
+     * a partir da escolhida (ou da 1ª, na compra inteira), que ainda têm algo a estornar.
+     */
+    private List<Refundable> refundableParcels(Transaction opened, List<Transaction> parcels, RefundScope scope) {
+        int from = scope == RefundScope.PURCHASE ? 1 : installmentNumber(opened);
+        List<Transaction> chosen = parcels.stream()
+                .filter(t -> t.getStatus() != TransactionStatus.CANCELED)
+                .filter(t -> scope == RefundScope.INSTALLMENT ? t.getId().equals(opened.getId()) : installmentNumber(t) >= from)
+                .toList();
+        java.util.Map<Long, BigDecimal> refunded = transactionRepository.refundTotals(chosen);
+        List<Refundable> result = new ArrayList<>();
+        for (Transaction parcel : chosen) {
+            BigDecimal left = parcel.getAmount().subtract(Objects.requireNonNullElse(refunded.get(parcel.getId()), BigDecimal.ZERO));
+            if (left.signum() > 0) result.add(new Refundable(parcel, left));
+        }
+        return result;
+    }
+
+    private static BigDecimal total(List<Refundable> parcels) {
+        return parcels.stream().map(Refundable::left).reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private RefundResultDTO refundInTransaction(Long id, RefundRequestDTO request, User user) {
+        // Na parcelada, trava antes a compra toda (mesma ordem de editar e excluir): estornos, edições e
+        // exclusões da mesma compra passam um de cada vez. Depois trava o cartão, antes de ler as parcelas:
+        // a troca de vencimento muda as datas delas e não se cruza com o estorno (#192).
+        Optional<Long> group = transactionRepository.findInstallmentPurchaseId(id, user.getId());
+        if (group.isPresent()) {
+            installmentPurchaseRepository.lockById(group.get());
+            creditCardRepository.findIdByTransaction(id, user.getId()).ifPresent(creditCardRepository::lockById);
+        }
         Transaction purchase = transactionRepository.findForUpdate(id, user.getId())
                 .orElseThrow(() -> new TransactionNotFoundException(id));
+        List<Transaction> parcels = purchase.isInstallment()
+                ? transactionRepository.findInstallments(purchase.getInstallmentPurchase().getId())
+                : List.of(purchase);
+        validateRefundable(purchase);
+
+        RefundScope scope = purchase.isInstallment() && request.scope() != null ? request.scope() : RefundScope.INSTALLMENT;
+        LocalDate refundDate = request.refundDate();
+        LocalDate purchaseDate = purchase.isInstallment() ? purchase.getInstallmentPurchase().getPurchaseDate() : purchase.getReferenceDate();
+        if (refundDate.isBefore(purchaseDate)) {
+            throw new IllegalArgumentException("O estorno não pode ser antes da data da compra.");
+        }
+        LocalDate today = invoiceService.billingToday();
+        if (today != null && refundDate.isAfter(today)) {
+            throw new IllegalArgumentException("A data do estorno não pode ser no futuro.");
+        }
+
+        if (scope == RefundScope.INSTALLMENT) {
+            if (request.amount() == null) {
+                throw new IllegalArgumentException("Informe o valor do estorno");
+            }
+            BigDecimal amount = validateAndNormalizeAmount(request.amount());
+            BigDecimal available = refundableParcels(purchase, parcels, RefundScope.INSTALLMENT).stream()
+                    .map(Refundable::left).findFirst().orElse(BigDecimal.ZERO);
+            if (available.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException(purchase.isInstallment()
+                        ? "Esta parcela já foi estornada por inteiro."
+                        : "Esta compra já foi estornada por inteiro.");
+            }
+            if (amount.compareTo(available) > 0) {
+                throw new IllegalArgumentException(String.format(
+                        "O estorno passa do valor da %s. Ainda dá para estornar R$ %s.",
+                        purchase.isInstallment() ? "parcela" : "compra",
+                        available.setScale(2, RoundingMode.HALF_UP).toPlainString().replace('.', ',')));
+            }
+            Transaction saved = saveRefund(purchase, amount, refundDate, refundMonth(purchase, refundDate, user), user);
+            budgetCalculationService.recalculateContexts(user.getId(), List.of(
+                    new PlanningContext(purchase.getCategory().getId(), saved.getPlanningMonth())));
+            return new RefundResultDTO(TransactionResponseDTO.fromEntity(saved), List.of(saved.getPlanningMonth()));
+        }
+
+        // Várias parcelas: cada uma é estornada pelo que ainda falta, e o total nunca passa da compra.
+        List<PlanningContext> contexts = new ArrayList<>();
+        Transaction answer = null;
+        // O mês da fatura do dia do estorno é o mesmo para todas as parcelas já lançadas: calcula uma vez só.
+        String refundMonth = refundMonth(purchase, refundDate, user);
+        for (Refundable item : refundableParcels(purchase, parcels, scope)) {
+            Transaction saved = saveRefund(item.parcel(), item.left(), refundDate, refundMonth, user);
+            contexts.add(new PlanningContext(item.parcel().getCategory().getId(), saved.getPlanningMonth()));
+            if (answer == null || item.parcel().getId().equals(id)) answer = saved;
+        }
+        if (answer == null) {
+            throw new IllegalArgumentException(scope == RefundScope.PURCHASE
+                    ? "Esta compra já foi estornada por inteiro."
+                    : "Esta parcela e as próximas já foram estornadas por inteiro.");
+        }
+        budgetCalculationService.recalculateContexts(user.getId(), contexts);
+        log.info("Estorno de {} parcelas da compra parcelada ID {} registrado pelo usuário {}",
+                contexts.size(), purchase.getInstallmentPurchase().getId(), user.getId());
+        List<String> months = contexts.stream().map(PlanningContext::planningMonth).distinct().toList();
+        return new RefundResultDTO(TransactionResponseDTO.fromEntity(answer), months);
+    }
+
+    /** Mês de planejamento da fatura em que entra um estorno feito em {@code refundDate}. */
+    private String refundMonth(Transaction purchase, LocalDate refundDate, User user) {
+        return cardInvoicePlanningMonth(purchase.getFinancialAccount(), user.getId(), refundDate)
+                .orElseGet(() -> YearMonth.from(refundDate).toString());
+    }
+
+    private void validateRefundable(Transaction purchase) {
         FinancialAccount account = purchase.getFinancialAccount();
         if (purchase.isRefund()) {
             throw new IllegalArgumentException("Não dá para estornar um estorno.");
@@ -220,37 +346,33 @@ public class TransactionService {
         if (purchase.getStatus() == TransactionStatus.CANCELED) {
             throw new IllegalArgumentException("Esta compra foi excluída e não pode ser estornada.");
         }
-        LocalDate refundDate = request.refundDate();
-        if (refundDate.isBefore(purchase.getReferenceDate())) {
-            throw new IllegalArgumentException("O estorno não pode ser antes da data da compra.");
-        }
-        LocalDate today = invoiceService.billingToday();
-        if (today != null && refundDate.isAfter(today)) {
-            throw new IllegalArgumentException("A data do estorno não pode ser no futuro.");
-        }
-        BigDecimal amount = validateAndNormalizeAmount(request.amount());
-        BigDecimal available = purchase.getAmount().subtract(
-                Objects.requireNonNullElse(transactionRepository.sumActiveRefunds(purchase.getId()), BigDecimal.ZERO));
-        if (available.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("Esta compra já foi estornada por inteiro.");
-        }
-        if (amount.compareTo(available) > 0) {
-            throw new IllegalArgumentException(String.format(
-                    "O estorno passa do valor da compra. Ainda dá para estornar R$ %s.",
-                    available.setScale(2, RoundingMode.HALF_UP).toPlainString().replace('.', ',')));
-        }
+    }
 
-        String planningMonth = cardInvoicePlanningMonth(account, user.getId(), refundDate)
-                .orElseGet(() -> YearMonth.from(refundDate).toString());
+    private static int installmentNumber(Transaction parcel) {
+        return parcel.getInstallmentNumber() != null ? parcel.getInstallmentNumber() : 1;
+    }
+
+    /**
+     * Grava o estorno de uma compra ou parcela. A parcela de uma fatura futura é estornada na própria
+     * fatura (#183); as demais entram na fatura da data do estorno.
+     */
+    private Transaction saveRefund(Transaction purchase, BigDecimal amount, LocalDate refundDate, String refundMonth, User user) {
+        FinancialAccount account = purchase.getFinancialAccount();
+        boolean futureParcel = purchase.isInstallment() && purchase.getReferenceDate().isAfter(refundDate);
+        LocalDate date = futureParcel ? purchase.getReferenceDate() : refundDate;
+        String planningMonth = futureParcel ? purchase.getPlanningMonth() : refundMonth;
         String description = "Estorno: " + purchase.getDescription();
+        if (purchase.isInstallment()) {
+            description += " (" + installmentNumber(purchase) + "/" + purchase.getInstallmentPurchase().getInstallmentCount() + ")";
+        }
         Transaction refund = Transaction.builder()
                 .user(user)
                 .type(TransactionType.EXPENSE)
                 .description(description.length() > 255 ? description.substring(0, 255) : description)
                 .amount(amount)
-                .referenceDate(refundDate)
+                .referenceDate(date)
                 .planningMonth(planningMonth)
-                .paymentDate(refundDate)
+                .paymentDate(date)
                 .category(purchase.getCategory())
                 .subcategory(purchase.getSubcategory())
                 .financialAccount(account)
@@ -260,13 +382,9 @@ public class TransactionService {
                 .refundOf(purchase)
                 .build();
         Transaction saved = transactionRepository.saveAndFlush(refund);
-
-        budgetCalculationService.recalculateContexts(user.getId(), List.of(
-                new PlanningContext(purchase.getCategory().getId(), planningMonth)
-        ));
         log.info("Estorno ID {} da compra ID {} registrado pelo usuário {} no planejamento {}",
                 saved.getId(), purchase.getId(), user.getId(), planningMonth);
-        return TransactionResponseDTO.fromEntity(saved);
+        return saved;
     }
 
     private TransactionResponseDTO createTransactionInTransaction(TransactionRequestDTO request, User user) {
@@ -285,12 +403,17 @@ public class TransactionService {
         if (refund) {
             validateStandaloneRefund(request, account);
         }
+        boolean planned = Boolean.TRUE.equals(request.planned());
+        if (planned) {
+            validatePlanned(request.type(), account, refund, request.installments());
+        }
         if (wantsInstallments(request.installments())) {
             return createInstallments(request, user, description, amount, category, subcategory, account);
         }
         String planningMonth = cardInvoicePlanningMonth(account, user.getId(), request.referenceDate())
                 .orElseGet(() -> resolvePlanningMonth(request.planningMonth(), request.referenceDate()));
         TransactionStatus status = refund ? TransactionStatus.PAID
+                : planned ? TransactionStatus.PENDING
                 : request.status() != null ? request.status() : TransactionStatus.PENDING;
 
         Transaction transaction = Transaction.builder()
@@ -307,6 +430,7 @@ public class TransactionService {
                 .paymentMethod(resolvePaymentMethod(account, request.paymentMethod()))
                 .status(status)
                 .refund(refund)
+                .planned(planned)
                 .recurringTransaction(recurring)
                 .recurrenceMonth(recurrenceMonth)
                 .build();
@@ -330,6 +454,8 @@ public class TransactionService {
 
     private TransactionResponseDTO updateTransactionInTransaction(
             Long id, TransactionRequestDTO request, Long userId, boolean fromRecurrence) {
+        // Mesma trava do estorno (#183): editar a parcelada não se cruza com um estorno dela.
+        transactionRepository.findInstallmentPurchaseId(id, userId).ifPresent(installmentPurchaseRepository::lockById);
         String description = normalizeDescription(request.description());
         BigDecimal amount = validateAndNormalizeAmount(request.amount());
         validateRequiredFields(request.type(), request.referenceDate());
@@ -346,6 +472,10 @@ public class TransactionService {
             FinancialAccount refundAccount = resolveAllowedAccount(request.financialAccountId(), userId,
                     existing.getFinancialAccount() != null ? existing.getFinancialAccount().getId() : null);
             validateStandaloneRefund(request, refundAccount);
+        }
+        boolean planned = request.planned() != null ? request.planned() : existing.isPlanned();
+        if (planned && (existing.isInstallment() || wantsInstallments(request.installments()))) {
+            throw new IllegalArgumentException("Gasto planejado não pode ser parcelado. Lance à vista ou desmarque \"Planejado\".");
         }
         if (existing.isInstallment() || wantsInstallments(request.installments())) {
             return updateInstallments(existing, request, userId, description, amount);
@@ -381,7 +511,11 @@ public class TransactionService {
                         accountChanged ? null : existing.getReferenceDate(),
                         accountChanged ? null : existing.getPlanningMonth()
                 ));
+        if (planned) {
+            validatePlanned(request.type(), account, existing.isRefund(), request.installments());
+        }
         TransactionStatus newStatus = existing.isRefund() ? TransactionStatus.PAID
+                : planned ? TransactionStatus.PENDING
                 : request.status() != null ? request.status() : existing.getStatus();
 
         existing.setType(request.type());
@@ -395,6 +529,9 @@ public class TransactionService {
         existing.setFinancialAccount(account);
         existing.setPaymentMethod(resolvePaymentMethod(account, request.paymentMethod()));
         existing.setStatus(newStatus);
+        // Editado, o planejado volta a valer no teto; se o mês já passou, a liberação do fim do mês roda de novo.
+        existing.setPlanned(planned);
+        existing.setPlanReleased(false);
         if (existing.getRecurringTransaction() != null && !fromRecurrence) {
             existing.setManuallyEdited(true);
         }
@@ -418,6 +555,8 @@ public class TransactionService {
     }
 
     private void cancelTransactionInTransaction(Long id, Long userId) {
+        // Mesma trava do estorno (#183): excluir não se cruza com um estorno da mesma compra.
+        transactionRepository.findInstallmentPurchaseId(id, userId).ifPresent(installmentPurchaseRepository::lockById);
         Transaction existing = transactionRepository.findByIdAndUserIdWithDetails(id, userId)
                 .orElseThrow(() -> new TransactionNotFoundException(id));
 
@@ -469,6 +608,100 @@ public class TransactionService {
         if (today != null && request.referenceDate() != null && request.referenceDate().isAfter(today)) {
             throw new IllegalArgumentException("A data do estorno não pode ser no futuro.");
         }
+    }
+
+    /** Gasto planejado (#187): só despesa à vista no cartão de crédito. */
+    private void validatePlanned(TransactionType type, FinancialAccount account, boolean refund, Integer installments) {
+        if (type != TransactionType.EXPENSE || account == null || account.getType() != AccountType.CREDIT_CARD) {
+            throw new IllegalArgumentException("Gasto planejado só vale para despesa no cartão de crédito.");
+        }
+        if (refund) {
+            throw new IllegalArgumentException("Estorno não pode ser planejado.");
+        }
+        if (wantsInstallments(installments)) {
+            throw new IllegalArgumentException("Gasto planejado não pode ser parcelado. Lance à vista ou desmarque \"Planejado\".");
+        }
+    }
+
+    // ===== Gasto planejado (#187) =====
+
+    /**
+     * "Já comprei": o planejado vira compra de verdade, com a data e o valor reais, na fatura dessa data.
+     * O mesmo lançamento muda, então o teto troca o planejado pelo real sem contar duas vezes.
+     */
+    public TransactionResponseDTO confirmPlanned(Long id, ConfirmPlannedRequestDTO request, Long userId) {
+        return concurrencyRetryExecutor.executeInTransactionWithRetry(() -> confirmPlannedInTransaction(id, request, userId));
+    }
+
+    private TransactionResponseDTO confirmPlannedInTransaction(Long id, ConfirmPlannedRequestDTO request, Long userId) {
+        Transaction existing = transactionRepository.findForUpdate(id, userId)
+                .orElseThrow(() -> new TransactionNotFoundException(id));
+        if (!existing.isPlanned() || existing.getStatus() == TransactionStatus.CANCELED) {
+            throw new IllegalArgumentException("Este lançamento não é um gasto planejado.");
+        }
+        if (request.referenceDate() == null) {
+            throw new IllegalArgumentException("Informe a data da compra");
+        }
+        LocalDate today = invoiceService.billingToday();
+        if (today != null && request.referenceDate().isAfter(today)) {
+            throw new IllegalArgumentException("A data da compra não pode ser no futuro.");
+        }
+        BigDecimal amount = validateAndNormalizeAmount(request.amount());
+        String oldMonth = existing.getPlanningMonth();
+        String newMonth = cardInvoicePlanningMonth(existing.getFinancialAccount(), userId, request.referenceDate())
+                .orElseGet(() -> YearMonth.from(request.referenceDate()).toString());
+
+        existing.setPlanned(false);
+        existing.setPlanReleased(false);
+        existing.setAmount(amount);
+        existing.setReferenceDate(request.referenceDate());
+        existing.setPlanningMonth(newMonth);
+        if (existing.getRecurringTransaction() != null) {
+            existing.setManuallyEdited(true);
+        }
+        Transaction saved = transactionRepository.saveAndFlush(existing);
+        Long categoryId = saved.getCategory().getId();
+        budgetCalculationService.recalculateContexts(userId, List.of(
+                new PlanningContext(categoryId, oldMonth), new PlanningContext(categoryId, newMonth)));
+        log.info("Gasto planejado ID {} confirmado pelo usuário {} na fatura de planejamento {}", id, userId, newMonth);
+        return TransactionResponseDTO.fromEntity(saved);
+    }
+
+    /**
+     * Fim do mês sem confirmação (#187): o planejado de um mês que já acabou sai do teto e fica "Não feito".
+     * Ainda dá para confirmar depois com "Já comprei".
+     */
+    public void releaseExpiredPlans(Long userId) {
+        LocalDate today = invoiceService.billingToday();
+        String currentMonth = YearMonth.from(today).toString();
+        concurrencyRetryExecutor.executeInTransactionWithRetry(() -> {
+            List<Transaction> expired = transactionRepository.findPlansToRelease(userId, currentMonth);
+            if (expired.isEmpty()) return null;
+            List<PlanningContext> contexts = new ArrayList<>();
+            for (Transaction tx : expired) {
+                tx.setPlanReleased(true);
+                contexts.add(new PlanningContext(tx.getCategory().getId(), tx.getPlanningMonth()));
+            }
+            transactionRepository.saveAllAndFlush(expired);
+            budgetCalculationService.recalculateContexts(userId, contexts);
+            log.info("{} gasto(s) planejado(s) do usuário {} liberado(s) do teto no fim do mês", expired.size(), userId);
+            return null;
+        });
+    }
+
+    /**
+     * Planejados para perguntar "Você fez esse gasto?" (#187): os do mês atual nos últimos 3 dias do mês
+     * e os "Não feito" do mês anterior.
+     */
+    @Transactional(readOnly = true)
+    public List<TransactionResponseDTO> plannedToAsk(Long userId) {
+        LocalDate today = invoiceService.billingToday();
+        YearMonth current = YearMonth.from(today);
+        boolean monthEnding = !today.isBefore(current.atEndOfMonth().minusDays(2));
+        return transactionRepository.findPlannedToAsk(userId, current.minusMonths(1).toString(), current.toString()).stream()
+                .filter(tx -> tx.isPlanReleased() || (monthEnding && tx.getPlanningMonth().equals(current.toString())))
+                .map(TransactionResponseDTO::fromEntity)
+                .toList();
     }
 
     private boolean wantsInstallments(Integer installments) {

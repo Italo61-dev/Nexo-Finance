@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { EMPTY, Observable, expand, map, reduce } from 'rxjs';
-import { Page, Transaction, TransactionRequest, RefundRequest } from '../models/transaction.models';
+import { Page, Transaction, TransactionRequest, RefundRequest, RefundOptions, RefundResult, ConfirmPlannedRequest } from '../models/transaction.models';
 
 const PAGE_SIZE = 100;
 
@@ -37,9 +37,14 @@ export class TransactionService {
     return this.http.put<Transaction>(`${this.url}/${id}`, request);
   }
 
-  /** Registra o estorno de uma compra no cartão (#106). */
-  refund(id: number, request: RefundRequest): Observable<Transaction> {
-    return this.http.post<Transaction>(`${this.url}/${id}/refunds`, request);
+  /** Quanto ainda dá para estornar só desta parcela, dela em diante e da compra inteira (#183). */
+  refundOptions(id: number): Observable<RefundOptions> {
+    return this.http.get<RefundOptions>(`${this.url}/${id}/refunds/options`);
+  }
+
+  /** Registra o estorno de uma compra no cartão (#106); na parcelada, com o alcance escolhido (#183). */
+  refund(id: number, request: RefundRequest): Observable<RefundResult> {
+    return this.http.post<RefundResult>(`${this.url}/${id}/refunds`, request);
   }
 
   /** Guarda a nova ordem dos lançamentos de um dia (#160): o primeiro id fica em cima. */
@@ -48,6 +53,16 @@ export class TransactionService {
   }
 
   /** Cancela o lançamento: ele deixa de contar nos totais e nos tetos. */
+  /** "Já comprei" (#187): o planejado vira compra de verdade, na fatura da data real. */
+  confirmPlanned(id: number, request: ConfirmPlannedRequest): Observable<Transaction> {
+    return this.http.post<Transaction>(`${this.url}/${id}/confirm`, request);
+  }
+
+  /** Planejados para a pergunta "Você fez esse gasto?" do fim do mês (#187). */
+  plannedToAsk(): Observable<Transaction[]> {
+    return this.http.get<Transaction[]>(`${this.url}/planned/ask`);
+  }
+
   cancel(id: number): Observable<void> {
     return this.http.delete<void>(`${this.url}/${id}`);
   }

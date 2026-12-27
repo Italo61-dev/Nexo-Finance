@@ -3,6 +3,9 @@ export type TransactionStatus = 'PENDING' | 'PAID' | 'CANCELED';
 export type PaymentMethod = 'CASH' | 'PIX' | 'DEBIT_CARD' | 'CREDIT_CARD' | 'BOLETO' | 'TRANSFER' | 'OTHER';
 
 /** Espelha TransactionResponseDTO da API. */
+/** Resposta do estorno: o lançamento de estorno e os meses de planejamento em que os estornos entraram (#192). */
+export type RefundResult = Transaction & { refundMonths?: string[] };
+
 export interface Transaction {
   id: number;
   userId: number;
@@ -39,6 +42,10 @@ export interface Transaction {
   recurringTransactionId?: number | null;
   /** Posição escolhida dentro do dia (#160); nulo quando não foi reordenado. */
   dayPosition?: number | null;
+  /** Gasto planejado no cartão (#187): conta no teto, fora da fatura e do limite até "Já comprei". */
+  planned?: boolean;
+  /** Planejado cujo mês acabou sem confirmação: saiu do teto ("Não feito"). */
+  planReleased?: boolean;
 }
 
 /**
@@ -54,10 +61,26 @@ export function compareWithinDay(a: Transaction, b: Transaction): number {
   return pa - pb || b.id - a.id;
 }
 
-/** Estorno de compra no cartão: valor total ou parcial e a data. */
+/**
+ * Alcance do estorno numa compra parcelada (#183): só a parcela, ela e as próximas, ou a compra inteira.
+ * Fora da parcela única, cada parcela é estornada pelo que falta.
+ */
+export type RefundScope = 'INSTALLMENT' | 'REMAINING' | 'PURCHASE';
+
+/** Estorno de compra no cartão: valor total ou parcial e a data. Valor nulo fora da parcela única. */
 export interface RefundRequest {
-  amount: number;
+  amount: number | null;
   refundDate: string;
+  scope?: RefundScope;
+}
+
+/** Quanto ainda dá para estornar em cada alcance, e quantas parcelas ainda têm algo a estornar. */
+export interface RefundOptions {
+  installment: number;
+  remaining: number;
+  remainingCount: number;
+  purchase: number;
+  purchaseCount: number;
 }
 
 export function isRefund(transaction: Pick<Transaction, 'refundOfId' | 'refund'>): boolean {
@@ -74,10 +97,16 @@ export function expenseValue(transaction: Pick<Transaction, 'amount' | 'refundOf
   return isRefund(transaction) ? -Number(transaction.amount) : Number(transaction.amount);
 }
 
-/** Quanto ainda dá para estornar da compra. Parcela futura (data depois de hoje) ainda não pode ser estornada. */
+/**
+ * Quanto ainda dá para estornar da compra. Compra com data futura ainda não pode ser estornada; na parcelada,
+ * vale a data da compra: a parcela de uma fatura futura pode (#183), e o estorno cai na fatura dela.
+ */
 export function refundableAmount(transaction: Transaction): number {
   if (isRefund(transaction)) return 0;
-  if (transaction.referenceDate > todayIso()) return 0;
+  const purchaseDate = transaction.installmentPurchaseId != null
+    ? transaction.installmentPurchaseDate ?? transaction.referenceDate
+    : transaction.referenceDate;
+  if (purchaseDate > todayIso()) return 0;
   return Math.max(0, Math.round((Number(transaction.amount) - Number(transaction.refundedAmount ?? 0)) * 100) / 100);
 }
 
@@ -126,6 +155,14 @@ export interface TransactionRequest {
   refund?: boolean | null;
   /** Mês em que a entrada (#168) ou a conta a pagar (#178) conta. No cartão não vai: a API decide pela fatura. */
   planningMonth?: string | null;
+  /** Gasto planejado no cartão (#187). */
+  planned?: boolean | null;
+}
+
+/** "Já comprei" (#187): a data e o valor real do gasto planejado. */
+export interface ConfirmPlannedRequest {
+  referenceDate: string;
+  amount: number;
 }
 
 /** Página do Spring Data. */
@@ -162,6 +199,7 @@ export function toTransactionRequest(transaction: Transaction, changes: Partial<
     financialAccountId: transaction.financialAccountId,
     paymentMethod: transaction.paymentMethod,
     status: transaction.status,
+    planned: transaction.planned || null,
     ...(choosesPlanningMonth(transaction) ? { planningMonth: transaction.planningMonth } : {}),
     ...changes
   };

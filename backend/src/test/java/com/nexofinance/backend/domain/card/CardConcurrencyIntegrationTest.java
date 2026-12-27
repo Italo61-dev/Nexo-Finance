@@ -7,6 +7,7 @@ import com.nexofinance.backend.domain.category.CategoryRepository;
 import com.nexofinance.backend.domain.category.CategoryType;
 import com.nexofinance.backend.domain.transaction.TransactionService;
 import com.nexofinance.backend.domain.transaction.dto.RefundRequestDTO;
+import com.nexofinance.backend.domain.transaction.dto.RefundScope;
 import com.nexofinance.backend.domain.user.AuthProvider;
 import com.nexofinance.backend.domain.user.Role;
 import com.nexofinance.backend.domain.user.User;
@@ -40,6 +41,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -73,6 +75,7 @@ class CardConcurrencyIntegrationTest {
     private long cardId;
     private long purchaseId;
     private LocalDate today;
+    private long foodId;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -91,6 +94,7 @@ class CardConcurrencyIntegrationTest {
                         "{\"name\":\"Cartão concorrência\",\"bank\":\"NUBANK\",\"lastFourDigits\":\"2468\",\"creditLimit\":5000.00,\"dueDay\":10,\"closingDaysBeforeDue\":7}"))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
+        foodId = food.getId();
         cardId = Long.parseLong(card.replaceAll("(?s).*\"accountId\":(\\d+).*", "$1"));
         today = invoiceService.billingToday();
         String purchase = mockMvc.perform(json(post("/api/v1/transactions"),
@@ -111,6 +115,7 @@ class CardConcurrencyIntegrationTest {
         jdbc.update("DELETE FROM budget_months WHERE user_id = ?", id);
         jdbc.update("DELETE FROM transactions WHERE refund_of_id IS NOT NULL AND user_id = ?", id);
         jdbc.update("DELETE FROM transactions WHERE user_id = ?", id);
+        jdbc.update("DELETE FROM installment_purchases WHERE user_id = ?", id);
         jdbc.update("DELETE FROM credit_cards WHERE financial_account_id IN (SELECT id FROM financial_accounts WHERE user_id = ?)", id);
         jdbc.update("DELETE FROM financial_accounts WHERE user_id = ?", id);
         jdbc.update("DELETE FROM categories WHERE user_id = ?", id);
@@ -128,6 +133,97 @@ class CardConcurrencyIntegrationTest {
                 "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE refund_of_id = ? AND transaction_status <> 'CANCELED'",
                 BigDecimal.class, purchaseId);
         assertThat(refunded).isEqualByComparingTo("60.00");
+    }
+
+    @Test
+    @DisplayName("#183: estornos da compra inteira de R$ 300 em 3x, ao mesmo tempo, por parcelas diferentes: o estornado nunca passa de R$ 300")
+    void concurrentInstallmentRefundsNeverExceedPurchase() throws Exception {
+        mockMvc.perform(json(post("/api/v1/transactions"),
+                        "{\"type\":\"EXPENSE\",\"description\":\"Geladeira\",\"amount\":300.00,\"referenceDate\":\"" + today
+                                + "\",\"categoryId\":" + foodId + ",\"financialAccountId\":" + cardId + ",\"installments\":3}"))
+                .andExpect(status().isCreated());
+        List<Long> parcels = jdbc.queryForList(
+                "SELECT id FROM transactions WHERE user_id = ? AND installment_purchase_id IS NOT NULL ORDER BY installment_number",
+                Long.class, user.getId());
+        java.util.concurrent.atomic.AtomicInteger turn = new java.util.concurrent.atomic.AtomicInteger();
+
+        List<Boolean> results = runConcurrently(() -> transactionService.refundTransaction(
+                parcels.get(turn.getAndIncrement() % 2 == 0 ? 0 : 2),
+                new RefundRequestDTO(null, today, RefundScope.PURCHASE), user));
+
+        assertThat(results).containsOnlyOnce(true);
+        BigDecimal refunded = jdbc.queryForObject(
+                "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE user_id = ? AND refund_of_id IS NOT NULL AND transaction_status <> 'CANCELED'",
+                BigDecimal.class, user.getId());
+        assertThat(refunded).isEqualByComparingTo("300.00");
+    }
+
+    @Test
+    @DisplayName("#183: estornar a compra inteira e excluí-la ao mesmo tempo não deixa estorno ativo em parcela excluída")
+    void concurrentRefundAndDeleteStayConsistent() throws Exception {
+        mockMvc.perform(json(post("/api/v1/transactions"),
+                        "{\"type\":\"EXPENSE\",\"description\":\"Sofá\",\"amount\":300.00,\"referenceDate\":\"" + today
+                                + "\",\"categoryId\":" + foodId + ",\"financialAccountId\":" + cardId + ",\"installments\":3}"))
+                .andExpect(status().isCreated());
+        List<Long> parcels = jdbc.queryForList(
+                "SELECT id FROM transactions WHERE user_id = ? AND installment_purchase_id IS NOT NULL ORDER BY installment_number",
+                Long.class, user.getId());
+        java.util.concurrent.atomic.AtomicInteger turn = new java.util.concurrent.atomic.AtomicInteger();
+
+        runConcurrently(() -> {
+            if (turn.getAndIncrement() % 2 == 0) {
+                return transactionService.refundTransaction(parcels.get(1), new RefundRequestDTO(null, today, RefundScope.PURCHASE), user);
+            }
+            transactionService.cancelTransaction(parcels.get(2), user.getId());
+            return null;
+        });
+
+        Integer orphans = jdbc.queryForObject("""
+                SELECT COUNT(*) FROM transactions r JOIN transactions p ON p.id = r.refund_of_id
+                WHERE r.user_id = ? AND r.transaction_status <> 'CANCELED' AND p.transaction_status = 'CANCELED'
+                """, Integer.class, user.getId());
+        assertThat(orphans).isZero();
+        assertThat(jdbc.queryForList("SELECT DISTINCT transaction_status FROM transactions WHERE user_id = ? AND installment_purchase_id IS NOT NULL",
+                String.class, user.getId())).containsExactly("CANCELED");
+    }
+
+    @Test
+    @DisplayName("#192: estornar parcelas futuras e trocar o vencimento ao mesmo tempo: cada estorno fica na fatura da sua parcela")
+    void concurrentRefundAndSettingsChangeKeepRefundsWithParcels() throws Exception {
+        mockMvc.perform(json(put("/api/v1/credit-cards/" + cardId), settings(1, 11))).andExpect(status().isOk());
+        for (int round = 0; round < 6; round++) {
+            String description = "Notebook " + round;
+            mockMvc.perform(json(post("/api/v1/transactions"),
+                            "{\"type\":\"EXPENSE\",\"description\":\"" + description + "\",\"amount\":300.00,\"referenceDate\":\"" + today
+                                    + "\",\"categoryId\":" + foodId + ",\"financialAccountId\":" + cardId + ",\"installments\":3}"))
+                    .andExpect(status().isCreated());
+            Long first = jdbc.queryForObject(
+                    "SELECT id FROM transactions WHERE user_id = ? AND description = ? AND installment_number = 1",
+                    Long.class, user.getId(), description);
+            // Alterna entre as duas configurações: cada troca muda o dia das parcelas futuras
+            String body = round % 2 == 0 ? settings(20, 3) : settings(1, 11);
+            java.util.concurrent.atomic.AtomicInteger turn = new java.util.concurrent.atomic.AtomicInteger();
+
+            runConcurrently(() -> {
+                if (turn.getAndIncrement() % 2 == 0) {
+                    return transactionService.refundTransaction(first, new RefundRequestDTO(null, today, RefundScope.PURCHASE), user);
+                }
+                mockMvc.perform(json(put("/api/v1/credit-cards/" + cardId), body)).andExpect(status().isOk());
+                return null;
+            });
+
+            Integer misplaced = jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM transactions r JOIN transactions p ON p.id = r.refund_of_id
+                    WHERE r.user_id = ? AND r.transaction_status <> 'CANCELED' AND p.reference_date > ?
+                      AND (r.reference_date <> p.reference_date OR r.planning_month <> p.planning_month)
+                    """, Integer.class, user.getId(), today);
+            assertThat(misplaced).as("rodada %d", round).isZero();
+        }
+    }
+
+    private static String settings(int dueDay, int closingDays) {
+        return "{\"name\":\"Cartão concorrência\",\"bank\":\"NUBANK\",\"lastFourDigits\":\"2468\",\"creditLimit\":5000.00,\"dueDay\":"
+                + dueDay + ",\"closingDaysBeforeDue\":" + closingDays + "}";
     }
 
     @Test

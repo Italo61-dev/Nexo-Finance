@@ -121,6 +121,16 @@ public class Transaction {
     @Column(name = "DAY_POSITION")
     private Integer dayPosition;
 
+    /** Gasto planejado no cartão (#187): conta no teto, mas fica fora da fatura e do limite até "Já comprei". */
+    @Builder.Default
+    @Column(name = "IS_PLANNED", nullable = false)
+    private boolean planned = false;
+
+    /** O mês do planejado acabou sem confirmação: o valor saiu do teto ("Não feito"), mas ainda dá para confirmar (#187). */
+    @Builder.Default
+    @Column(name = "PLAN_RELEASED", nullable = false)
+    private boolean planReleased = false;
+
     @Builder.Default
     @Enumerated(EnumType.STRING)
     @Column(name = "TRANSACTION_STATUS", nullable = false, length = 20)

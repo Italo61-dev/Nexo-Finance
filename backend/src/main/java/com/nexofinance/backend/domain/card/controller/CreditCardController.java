@@ -2,6 +2,7 @@ package com.nexofinance.backend.domain.card.controller;
 
 import com.nexofinance.backend.domain.card.CreditCardService;
 import com.nexofinance.backend.domain.card.dto.BillingCycleDTO;
+import com.nexofinance.backend.domain.card.dto.CardSettingsPreviewDTO;
 import com.nexofinance.backend.domain.card.dto.CreditCardRequestDTO;
 import com.nexofinance.backend.domain.card.dto.CreditCardResponseDTO;
 import com.nexofinance.backend.domain.user.User;
@@ -73,6 +74,19 @@ public class CreditCardController {
             @AuthenticationPrincipal UserDetails principal
     ) {
         return ResponseEntity.ok(creditCardService.listCycles(accountId, resolveCurrentUser(principal).getId(), count));
+    }
+
+    /** Como as faturas deste cartão ficam com um vencimento e fechamento ainda não salvos (#184). */
+    @GetMapping("/{accountId}/cycles/preview")
+    public ResponseEntity<CardSettingsPreviewDTO> previewSettings(
+            @PathVariable Long accountId,
+            @RequestParam int dueDay,
+            @RequestParam int closingDaysBeforeDue,
+            @RequestParam(defaultValue = "3") int count,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        return ResponseEntity.ok(creditCardService.previewSettings(accountId, resolveCurrentUser(principal).getId(),
+                dueDay, closingDaysBeforeDue, count));
     }
 
     /** Fatura em que entra uma compra feita na data informada (padrão: hoje). */

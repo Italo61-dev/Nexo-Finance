@@ -4,11 +4,12 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { Subject, catchError, debounceTime, of, switchMap } from 'rxjs';
+import { Observable, Subject, catchError, debounceTime, map, of, switchMap } from 'rxjs';
 import { CreditCardService } from '../../core/services/credit-card.service';
 import {
   BillingCycle,
   CARD_BANKS,
+  CardSettingsPreview,
   CARD_COLORS,
   CardBank,
   CardColor,
@@ -80,6 +81,8 @@ export class CardWizardDialogComponent implements OnInit {
   readonly closingDays = signal(this.data.card?.closingDaysBeforeDue ?? DEFAULT_CLOSING_DAYS);
 
   readonly cycles = signal<BillingCycle[]>([]);
+  /** Na edição, a fatura aberta tem movimento e fica com as datas atuais (#184). */
+  readonly currentKept = signal(false);
   readonly cyclesError = signal<string | null>(null);
   readonly saving = signal(false);
   readonly saveError = signal<string | null>(null);
@@ -124,6 +127,18 @@ export class CardWizardDialogComponent implements OnInit {
     return this.isEdit && this.data.card ? 'Salvar alterações' : 'Cadastrar cartão';
   });
 
+  /** Aviso de que a fatura aberta continua com as datas de antes e o novo dia só vale na seguinte (#184). */
+  readonly keptNotice = computed(() => {
+    const [open, next] = this.cycles();
+    const card = this.data.card;
+    if (!this.currentKept() || !open || !next || !card) return null;
+    if (this.dueDay() === card.dueDay && this.closingDays() === card.closingDaysBeforeDue) return null;
+    if (this.dueDay() !== card.dueDay) {
+      return `Sua fatura atual continua vencendo em ${dayMonth(open.dueDate)}. O dia ${this.dueDay()} vale a partir de ${monthName(next.dueDate)}.`;
+    }
+    return `Sua fatura atual continua fechando em ${dayMonth(open.closingDate)}. O novo fechamento vale a partir da fatura de ${monthName(next.dueDate)}.`;
+  });
+
   readonly summary = computed(() => {
     const open = this.openCycle();
     return [
@@ -143,8 +158,8 @@ export class CardWizardDialogComponent implements OnInit {
       .pipe(
         debounceTime(150),
         switchMap(({ dueDay, closing }) => {
-          if (dueDay === null) return of<BillingCycle[] | null>([]);
-          return this.creditCardService.previewCycles(dueDay, closing, 3).pipe(
+          if (dueDay === null) return of<CardSettingsPreview | null>({ currentKept: false, cycles: [] });
+          return this.preview(dueDay, closing).pipe(
             catchError(error => {
               this.cyclesError.set(resolveHttpErrorMessage(error, 'Não foi possível calcular as faturas.'));
               return of(null);
@@ -153,14 +168,24 @@ export class CardWizardDialogComponent implements OnInit {
         }),
         takeUntilDestroyed(this.destroyRef)
       )
-      .subscribe(cycles => {
-        if (cycles === null) {
+      .subscribe(preview => {
+        if (preview === null) {
           this.cycles.set([]);
+          this.currentKept.set(false);
           return;
         }
         this.cyclesError.set(null);
-        this.cycles.set(cycles);
+        this.cycles.set(preview.cycles);
+        this.currentKept.set(preview.currentKept);
       });
+  }
+
+  /** Cartão já salvo: as datas que valem de verdade depois de salvar, olhando a fatura aberta (#184). */
+  private preview(dueDay: number, closing: number): Observable<CardSettingsPreview> {
+    if (this.data.accountId && this.data.card) {
+      return this.creditCardService.previewSettings(this.data.accountId, dueDay, closing, 3);
+    }
+    return this.creditCardService.previewCycles(dueDay, closing, 3).pipe(map(cycles => ({ currentKept: false, cycles })));
   }
 
   ngOnInit(): void {

@@ -48,7 +48,7 @@ public class ReportService {
                 FROM transactions t
                 JOIN categories c ON c.id = t.category_id
                 WHERE t.user_id = :userId AND t.planning_month = :month
-                  AND t.type = 'EXPENSE' AND t.transaction_status <> 'CANCELED'
+                  AND t.type = 'EXPENSE' AND t.transaction_status <> 'CANCELED' AND NOT t.is_planned
                 GROUP BY c.id, c.name
                 HAVING SUM(CASE WHEN t.is_refund THEN -t.amount ELSE t.amount END) > 0
                 ORDER BY amount DESC, c.name ASC
@@ -61,7 +61,7 @@ public class ReportService {
                        COALESCE(SUM(CASE WHEN t.type = 'EXPENSE' THEN (CASE WHEN t.is_refund THEN -t.amount ELSE t.amount END) ELSE 0 END), 0) AS expense
                 FROM transactions t
                 WHERE t.user_id = :userId AND t.planning_month BETWEEN :first AND :last
-                  AND t.transaction_status <> 'CANCELED'
+                  AND t.transaction_status <> 'CANCELED' AND NOT t.is_planned
                 GROUP BY t.planning_month
                 """, params, rs -> {
             totals.put(rs.getString("month"), new BigDecimal[]{rs.getBigDecimal("income"), rs.getBigDecimal("expense")});

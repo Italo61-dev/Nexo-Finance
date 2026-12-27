@@ -193,6 +193,14 @@ const DESCRIPTION_MAX = 255;
                          (valueChange)="pickAccount($any($event))" />
           </div>
 
+          @if (canPlan()) {
+            <label class="toggle">
+              <input type="checkbox" [checked]="planned()" (change)="setPlanned(checked($event))">
+              <span class="switch" aria-hidden="true"></span>
+              <span>Planejado (ainda não comprei)</span>
+            </label>
+          }
+
           @if (refundMode()) {
             <div class="invoice" role="status" aria-live="polite">
               <mat-icon aria-hidden="true">undo</mat-icon>
@@ -210,6 +218,20 @@ const DESCRIPTION_MAX = 255;
             @if (refundError()) {
               <p class="field-error" role="alert">{{ refundError() }}</p>
             }
+          } @else if (plans()) {
+            <div class="invoice" role="status" aria-live="polite">
+              <mat-icon aria-hidden="true">event_note</mat-icon>
+              @if (cycle(); as c) {
+                <p>
+                  Reserva o valor no teto de <strong>{{ month(c.planningMonth) }}</strong>{{ repeat() ? ' todo mês' : '' }},
+                  sem entrar na fatura nem usar o limite. Quando comprar, toque em <strong>Já comprei</strong>.
+                </p>
+              } @else if (cycleMissing()) {
+                <p>Complete os dados deste cartão na Carteira para saber em qual teto o planejado entra.</p>
+              } @else {
+                <p>Calculando a fatura…</p>
+              }
+            </div>
           } @else if (isCard() && !repeat()) {
             <div class="field">
               <label id="txInstallmentsLabel" for="txInstallments">Parcelas</label>
@@ -294,7 +316,7 @@ const DESCRIPTION_MAX = 255;
               @if (saving()) {
                 <mat-spinner diameter="18"></mat-spinner>
               }
-              {{ isEdit || editsRecurring ? 'Salvar alterações' : refundMode() ? 'Lançar estorno' : repeat() ? 'Salvar repetição' : type() === 'EXPENSE' ? 'Lançar despesa' : 'Lançar receita' }}
+              {{ isEdit || editsRecurring ? 'Salvar alterações' : refundMode() ? 'Lançar estorno' : repeat() ? 'Salvar repetição' : plans() ? 'Planejar despesa' : type() === 'EXPENSE' ? 'Lançar despesa' : 'Lançar receita' }}
             </button>
           </footer>
         </form>
@@ -476,6 +498,8 @@ export class TransactionFormDialogComponent implements OnInit {
   /** Estorno avulso: desconta da fatura e libera o teto da categoria. */
   readonly refundMode = signal(!!this.initial?.refund && this.initial?.refundOfId == null);
   readonly paid = signal(this.initial ? this.initial.status === 'PAID' : true);
+  /** Gasto planejado no cartão (#187): conta no teto, fora da fatura e do limite. */
+  readonly planned = signal(this.initial?.planned ?? this.recurring?.planned ?? false);
   private paidTouched = false;
   /** Conta no mês anterior ao da data: o salário de janeiro paga dezembro (#168); o wifi que vence em janeiro é de dezembro (#178). */
   readonly previousMonth = signal(this.initial
@@ -589,6 +613,9 @@ export class TransactionFormDialogComponent implements OnInit {
 
   readonly selectedAccount = computed(() => this.data.accounts.find(account => account.id === this.accountId()) ?? null);
   readonly isCard = computed(() => this.type() === 'EXPENSE' && this.selectedAccount()?.type === 'CREDIT_CARD');
+  /** Planejar vale para despesa à vista no cartão (#187): nem estorno, nem compra parcelada já lançada. */
+  readonly canPlan = computed(() => this.isCard() && !this.refundMode() && this.initial?.installmentPurchaseId == null);
+  readonly plans = computed(() => this.canPlan() && this.planned());
 
   /** À vista, 2x … 24x, com o valor de cada parcela. */
   readonly installmentOptions = computed<SelectOption<number>[]>(() => {
@@ -700,6 +727,11 @@ export class TransactionFormDialogComponent implements OnInit {
     return (event.target as HTMLInputElement).checked;
   }
 
+  setPlanned(value: boolean): void {
+    this.planned.set(value);
+    if (value) this.installments.set(1);
+  }
+
   save(): void {
     this.submitted.set(true);
     this.saveError.set(null);
@@ -727,8 +759,9 @@ export class TransactionFormDialogComponent implements OnInit {
       financialAccountId: this.accountId(),
       paymentMethod: card ? 'CREDIT_CARD' : this.initial?.paymentMethod ?? null,
       status,
-      installments: card && !refund ? this.installments() : null,
+      installments: card && !refund ? (this.plans() ? 1 : this.installments()) : null,
       refund: refund || null,
+      planned: this.plans(),
       ...(this.choosesMonth() ? { planningMonth: this.planningMonth() } : {})
     };
 
@@ -772,7 +805,8 @@ export class TransactionFormDialogComponent implements OnInit {
       dayOfMonth: this.repeatDay(),
       startMonth: this.editsRecurring ? null : this.date().slice(0, 7),
       endMonth: this.endMonth(),
-      countsForPreviousMonth: this.choosesMonth() && this.previousMonth()
+      countsForPreviousMonth: this.choosesMonth() && this.previousMonth(),
+      planned: this.plans()
     };
     this.saving.set(true);
     const call = this.recurring

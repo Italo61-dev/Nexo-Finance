@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -164,6 +165,31 @@ class DueAlertIntegrationTest {
         // Pagou tudo: some.
         pay(card, invoice.get("dueMonth").asString(), "200.00");
         assertThat(alerts(token1)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("#188: fatura coberta pelo crédito da anterior (pagamento a mais) não gera aviso de vencimento")
+    void invoiceCoveredByCreditHasNoAlert() throws Exception {
+        LocalDate dueSoon = today.plusDays(2);
+        if (dueSoon.getDayOfMonth() > 28) return;
+        long card = createCard(dueSoon.getDayOfMonth());
+        LocalDate older = today.minusDays(40);
+        LocalDate recent = today.minusDays(20);
+        long paidPurchase = transaction("Compra paga", "300.00", older, "PENDING", card);
+        transaction("Compra coberta", "100.00", recent, "PENDING", card);
+        JsonNode first = invoiceWith(card, older);
+        JsonNode second = invoiceWith(card, recent);
+        if (first.get("dueMonth").equals(second.get("dueMonth")) || !"CLOSED".equals(second.get("status").asString())) return;
+
+        assertThat(alerts(token1)).anyMatch(a -> a.get("kind").asString().equals("INVOICE"));
+        pay(card, first.get("dueMonth").asString(), "300.00");
+        mockMvc.perform(delete("/api/v1/transactions/" + paidPurchase).contextPath("/api/v1").header(HttpHeaders.AUTHORIZATION, token1))
+                .andExpect(status().isNoContent());
+
+        JsonNode covered = invoiceWith(card, recent);
+        assertThat(covered.get("remainingAmount").decimalValue()).isEqualByComparingTo("0");
+        assertThat(covered.get("previousCredit").decimalValue()).isEqualByComparingTo("100.00");
+        assertThat(alerts(token1)).noneMatch(a -> a.get("kind").asString().equals("INVOICE"));
     }
 
     @Test

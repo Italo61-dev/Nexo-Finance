@@ -61,11 +61,12 @@ public class BudgetCalculationService {
                 .stream()
                 .collect(Collectors.toMap(alert -> alert.getCategory().getId(), Function.identity()));
 
+        Map<Long, BigDecimal> planned = plannedByCategory(userId, normalizedMonth);
         List<BudgetDetailResponseDTO> details = budgets.stream()
                 .map(budget -> {
                     BigDecimal effectivePercentage = effectiveAlertPercentage(budget, userDefaultPercentage);
                     CategoryAlert alert = alertsByCategoryId.get(budget.getCategory().getId());
-                    return BudgetDetailResponseDTO.of(budget, effectivePercentage, alert);
+                    return BudgetDetailResponseDTO.of(budget, effectivePercentage, alert, planned.get(budget.getCategory().getId()));
                 })
                 .toList();
 
@@ -179,6 +180,12 @@ public class BudgetCalculationService {
                     .build());
             recalculateAlertForBudget(copy, effectiveAlertPercentage(copy, userDefaultPercentage));
         }
+    }
+
+    /** Quanto do gasto de cada categoria no mês ainda é planejado (#187). */
+    public Map<Long, BigDecimal> plannedByCategory(Long userId, String planningMonth) {
+        return categoryBudgetRepository.sumPlannedByCategory(userId, planningMonth).stream()
+                .collect(Collectors.toMap(CategoryBudgetRepository.PlannedRow::getCategoryId, CategoryBudgetRepository.PlannedRow::getAmount));
     }
 
     @Transactional

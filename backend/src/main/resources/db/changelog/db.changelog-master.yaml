@@ -59,3 +59,5 @@ databaseChangeLog:
       file: db/changelog/migrations/029-add-previous-month-to-recurring.yaml
   - include:
       file: db/changelog/migrations/030-create-tables-account-pots.yaml
+  - include:
+      file: db/changelog/migrations/031-add-planned-to-transactions.yaml

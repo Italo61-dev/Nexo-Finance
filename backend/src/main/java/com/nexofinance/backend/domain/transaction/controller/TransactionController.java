@@ -4,7 +4,10 @@ import com.nexofinance.backend.domain.transaction.TransactionService;
 import com.nexofinance.backend.domain.transaction.TransactionStatus;
 import com.nexofinance.backend.domain.transaction.TransactionType;
 import com.nexofinance.backend.domain.transaction.dto.TransactionFilterRequestDTO;
+import com.nexofinance.backend.domain.transaction.dto.ConfirmPlannedRequestDTO;
+import com.nexofinance.backend.domain.transaction.dto.RefundOptionsDTO;
 import com.nexofinance.backend.domain.transaction.dto.RefundRequestDTO;
+import com.nexofinance.backend.domain.transaction.dto.RefundResultDTO;
 import com.nexofinance.backend.domain.transaction.dto.TransactionRequestDTO;
 import com.nexofinance.backend.domain.transaction.dto.TransactionResponseDTO;
 import com.nexofinance.backend.domain.user.User;
@@ -31,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
+import java.util.List;
 
 @RestController
 @RequestMapping("/transactions")
@@ -103,20 +107,49 @@ public class TransactionController {
         return ResponseEntity.ok(transactionService.updateTransaction(id, request, user.getId()));
     }
 
-    /** Estorno de compra no cartão (#106). */
+    /** Quanto ainda dá para estornar em cada alcance: só a parcela, ela e as próximas, ou a compra inteira (#183). */
+    @GetMapping("/{id}/refunds/options")
+    public ResponseEntity<RefundOptionsDTO> refundOptions(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        User user = resolveCurrentUser(principal);
+        return ResponseEntity.ok(transactionService.refundOptions(id, user.getId()));
+    }
+
+    /** Estorno de compra no cartão (#106); na parcelada, com o alcance escolhido (#183). */
     @PostMapping("/{id}/refunds")
-    public ResponseEntity<TransactionResponseDTO> refundTransaction(
+    public ResponseEntity<RefundResultDTO> refundTransaction(
             @PathVariable Long id,
             @Valid @RequestBody RefundRequestDTO request,
             @AuthenticationPrincipal UserDetails principal
     ) {
         User user = resolveCurrentUser(principal);
-        TransactionResponseDTO refund = transactionService.refundTransaction(id, request, user);
+        RefundResultDTO refund = transactionService.refundTransaction(id, request, user);
         URI location = ServletUriComponentsBuilder.fromCurrentContextPath()
                 .path("/transactions/{refundId}")
-                .buildAndExpand(refund.id())
+                .buildAndExpand(refund.refund().id())
                 .toUri();
         return ResponseEntity.created(location).body(refund);
+    }
+
+    /** "Já comprei" (#187): o gasto planejado vira compra de verdade, com a data e o valor reais. */
+    @PostMapping("/{id}/confirm")
+    public ResponseEntity<TransactionResponseDTO> confirmPlanned(
+            @PathVariable Long id,
+            @Valid @RequestBody ConfirmPlannedRequestDTO request,
+            @AuthenticationPrincipal UserDetails principal
+    ) {
+        User user = resolveCurrentUser(principal);
+        return ResponseEntity.ok(transactionService.confirmPlanned(id, request, user.getId()));
+    }
+
+    /** Planejados para a pergunta "Você fez esse gasto?" do fim do mês (#187). */
+    @GetMapping("/planned/ask")
+    public ResponseEntity<List<TransactionResponseDTO>> plannedToAsk(@AuthenticationPrincipal UserDetails principal) {
+        User user = resolveCurrentUser(principal);
+        recurringService.prepareForUser(user.getId());
+        return ResponseEntity.ok(transactionService.plannedToAsk(user.getId()));
     }
 
     @DeleteMapping("/{id}")

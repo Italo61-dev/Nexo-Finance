@@ -180,6 +180,9 @@
                   </div>
                 </div>
               }
+              @if (keptNotice(); as notice) {
+                <p class="kept-notice" role="status">{{ notice }}</p>
+              }
               <p class="note">Compra no dia do fechamento vai para a fatura seguinte. Vencimento em fim de semana, feriado nacional ou Carnaval passa para o próximo dia útil, e o fechamento acompanha.</p>
             </div>
           }
@@ -197,6 +200,9 @@
               </div>
             }
           </dl>
+          @if (keptNotice(); as notice) {
+            <p class="kept-notice" role="status">{{ notice }}</p>
+          }
           @if (saveError()) {
             <p class="error" role="alert">{{ saveError() }}</p>
           }
